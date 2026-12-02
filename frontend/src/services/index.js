@@ -1,7 +1,12 @@
 import { apiAccountingService, apiAuthService } from "./api/apiService";
 import { configurationDemo } from "./mock/demoData";
 import { mockAccountingService, mockAuthService } from "./mock/mockService";
-export const modeDemo = import.meta.env.VITE_DATA_SOURCE !== "api";
+const source = import.meta.env.VITE_DATA_SOURCE || "mock";
+if (source !== "mock" && source !== "api")
+  throw new Error(
+    `VITE_DATA_SOURCE invalide : ${source}. Utilisez mock ou api.`,
+  );
+export const modeDemo = source === "mock";
 export const accountingService = modeDemo
   ? mockAccountingService
   : apiAccountingService;
