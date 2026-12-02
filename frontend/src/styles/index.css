@@ -259,6 +259,16 @@ tbody tr:hover {
   border-radius: 12px;
   color: var(--rose);
 }
+.field-error {
+  color: var(--rose);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.input[aria-invalid="true"],
+.select[aria-invalid="true"],
+.account-combobox .input[aria-invalid="true"] {
+  border-color: var(--rose);
+}
 .auth {
   min-height: 100vh;
   display: grid;

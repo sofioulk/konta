@@ -111,6 +111,14 @@ body {
   text-align: right;
   font-size: 13.5px;
 }
+.entry-amount-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.entry-line-error {
+  grid-column: 2 / -1;
+}
 .entry-line .icon-btn:disabled {
   visibility: hidden;
 }
