@@ -4,7 +4,6 @@ import { ServiceError } from "../errors";
 import { apiAuthService as auth } from "./apiService";
 import { http } from "./httpClient";
 
-
 beforeEach(() => vi.restoreAllMocks());
 
 describe("confirmation Sanctum du profil", () => {
@@ -50,4 +49,3 @@ describe("confirmation Sanctum du profil", () => {
     },
   );
 });
-
