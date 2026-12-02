@@ -3,6 +3,8 @@ const entier = (value) => {
     throw new Error("Montant hors limites : centimes entiers requis.");
   return value;
 };
+export const additionnerCentimes = (total, montant) =>
+  entier(entier(total) + entier(montant));
 export const formatAmount = (v) =>
   new Intl.NumberFormat("fr-FR", {
     minimumFractionDigits: 2,

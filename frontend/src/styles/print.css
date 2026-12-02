@@ -1,4 +1,5 @@
 @media print {
+  .balance-print-scope { display: block !important; }
   [data-noprint],
   .sidebar,
   .topbar,
@@ -33,6 +34,13 @@
   .glass {
     box-shadow: none;
     backdrop-filter: none;
+  }
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    filter: none !important;
+    backdrop-filter: none !important;
+    text-shadow: none !important;
   }
   .page {
     animation: none;

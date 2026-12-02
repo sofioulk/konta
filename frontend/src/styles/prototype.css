@@ -358,6 +358,9 @@ p {
   padding-left: 10px;
   background: var(--surface2);
 }
+.period-select.invalid {
+  border-color: var(--rose);
+}
 .period-select select {
   height: 34px;
   max-width: 144px;
@@ -602,6 +605,7 @@ kbd {
   color: var(--text);
 }
 .segmented [aria-selected="true"],
+.segmented [aria-pressed="true"],
 .segmented .selected {
   background: var(--surface3);
 }
@@ -766,10 +770,20 @@ kbd {
   display: grid;
   margin-top: 12px;
 }
-.more-links a {
+.more-links a,
+.more-links button {
   padding: 14px;
   display: flex;
   gap: 12px;
+}
+.balance-print-scope { display: none; }
+.more-links button {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 .print-heading {
   font-size: 18px;
