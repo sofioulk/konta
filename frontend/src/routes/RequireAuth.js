@@ -17,12 +17,30 @@ export function RequireAuth() {
 function AuthenticatedData() {
   const data = useData();
   return (
-    <StateView
-      chargement={data.chargement}
-      erreur={data.erreur}
-      reessayer={() => void data.rafraichir().catch(() => {})}
-    >
-      <Outlet />
-    </StateView>
+    <>
+      {data.erreurActualisation && (
+        <div className="error" role="alert">
+          {data.erreurActualisation}{" "}
+          <button
+            className="btn"
+            onClick={() => void data.rafraichir().catch(() => {})}
+          >
+            Réessayer
+          </button>
+        </div>
+      )}
+      {data.actualisation && (
+        <span className="sr-only" role="status">
+          Actualisation des données…
+        </span>
+      )}
+      <StateView
+        chargement={data.chargement}
+        erreur={data.erreur}
+        reessayer={() => void data.rafraichir().catch(() => {})}
+      >
+        <Outlet />
+      </StateView>
+    </>
   );
 }
