@@ -13,13 +13,6 @@ import {
   utilisateurDemo,
 } from "../mock/demoData";
 import { chargerCollection, lirePageCollection } from "./collections";
-import { calculerGrandLivre } from "@/domain/ledger";
-import { calculerBalance } from "@/domain/balance";
-import { calculerTva } from "@/domain/tva";
-const periode = { debut: "2026-11-01", fin: "2026-11-30" };
-const grandLivre = calculerGrandLivre(comptesDemo[0], ecrituresDemo, periode);
-const balance = calculerBalance(comptesDemo, ecrituresDemo, periode);
-const resumeTva = calculerTva(comptesDemo, ecrituresDemo, periode);
 beforeEach(() => vi.restoreAllMocks());
 describe("contrat REST Laravel", () => {
   it("envoie les cookies Sanctum et le jeton XSRF", () => {
@@ -97,30 +90,6 @@ describe("contrat REST Laravel", () => {
       })),
     });
     expect(ecrituresDemo[0].lignes[0].debitCentimes).toBe(120000);
-  });
-  it("adresse tous les rapports avec les bornes demandées", async () => {
-    const responses = {
-      "/api/rapports/journal": [],
-      "/api/rapports/grand-livre": grandLivre,
-      "/api/rapports/balance": balance,
-      "/api/tva/resume": resumeTva,
-    };
-    const get = vi.spyOn(http, "get").mockImplementation(async (url) => ({
-      data: { data: responses[url] },
-    }));
-    await accounting.rapportJournal(periode);
-    await accounting.rapportGrandLivre("3421", periode);
-    await accounting.rapportBalance(periode);
-    await accounting.resumeTva(periode);
-    expect(get.mock.calls).toEqual([
-      ["/api/rapports/journal", { params: periode }],
-      [
-        "/api/rapports/grand-livre",
-        { params: { ...periode, compteId: "3421" } },
-      ],
-      ["/api/rapports/balance", { params: periode }],
-      ["/api/tva/resume", { params: periode }],
-    ]);
   });
   it.each([401, 403, 404, 409, 422])(
     "traduit HTTP %i et conserve les erreurs de champs",

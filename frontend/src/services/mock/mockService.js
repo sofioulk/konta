@@ -6,9 +6,6 @@ import {
 } from "./demoData";
 import { ServiceError } from "@/services/errors";
 import { validerEcriture } from "@/domain/entryValidation";
-import { calculerBalance } from "@/domain/balance";
-import { calculerGrandLivre } from "@/domain/ledger";
-import { dansPeriode } from "@/domain/selectors";
 import { calculerTva } from "@/domain/tva";
 import { dateValide } from "@/utils/dates";
 import {
@@ -27,20 +24,6 @@ const session = () => {
   return current;
 };
 export const mockAccountingService = {
-  async rapportJournal(periode) {
-    return clone(dansPeriode(entries, periode));
-  },
-  async rapportGrandLivre(compteId, periode) {
-    const compte = comptes.find((c) => c.id === compteId);
-    if (!compte) throw new ServiceError("Compte introuvable.", 404);
-    return clone(calculerGrandLivre(compte, entries, periode));
-  },
-  async rapportBalance(periode) {
-    return clone(calculerBalance(comptes, entries, periode));
-  },
-  async resumeTva(periode) {
-    return calculerTva(comptes, entries, periode);
-  },
   async listerComptes() {
     await wait();
     return clone(comptes);

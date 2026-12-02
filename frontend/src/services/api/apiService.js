@@ -8,13 +8,9 @@ import { csrf, http } from "./httpClient";
 import { chargerCollection } from "./collections";
 import {
   normaliserCompte,
-  normaliserBalance,
   normaliserDeclarationTva,
   normaliserEcriture,
-  normaliserGrandLivre,
   normaliserJournal,
-  normaliserRapportJournal,
-  normaliserResumeTva,
   normaliserUtilisateur,
 } from "./normalize";
 const data = (r) =>
@@ -22,30 +18,6 @@ const data = (r) =>
     ? r.data.data
     : r.data;
 export const apiAccountingService = {
-  async rapportJournal(periode) {
-    return normaliserRapportJournal(
-      data(await http.get("/api/rapports/journal", { params: periode })),
-    );
-  },
-  async rapportGrandLivre(compteId, periode) {
-    return normaliserGrandLivre(
-      data(
-        await http.get("/api/rapports/grand-livre", {
-          params: { ...periode, compteId },
-        }),
-      ),
-    );
-  },
-  async rapportBalance(periode) {
-    return normaliserBalance(
-      data(await http.get("/api/rapports/balance", { params: periode })),
-    );
-  },
-  async resumeTva(periode) {
-    return normaliserResumeTva(
-      data(await http.get("/api/tva/resume", { params: periode })),
-    );
-  },
   async listerComptes() {
     return (await chargerCollection("/api/comptes")).map(normaliserCompte);
   },
