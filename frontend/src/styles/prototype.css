@@ -369,6 +369,9 @@ p {
   background: transparent;
   font-size: 13px;
 }
+.period-select .period-year {
+  max-width: 55px;
+}
 .search-trigger {
   padding: 0 10px;
   color: var(--muted);
@@ -776,7 +779,9 @@ kbd {
   display: flex;
   gap: 12px;
 }
-.balance-print-scope { display: none; }
+.balance-print-scope {
+  display: none;
+}
 .more-links button {
   color: inherit;
   background: transparent;
