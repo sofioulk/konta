@@ -53,10 +53,17 @@ export default function Dashboard() {
           <SpotlightCard className="dashboard-situation">
             <div className="row-between">
               <h2>Situation de la période</h2>
-              {etat.equilibree && (
-                <span className="badge integrity">
+              {(d.entries.length > 0 || !d.balance.equilibree) && (
+                <span
+                  className={
+                    d.balance.equilibree ? "badge integrity" : "error"
+                  }
+                  role="status"
+                >
                   <ShieldCheck size={14} />
-                  Débit = Crédit
+                  {d.balance.equilibree
+                    ? "Débit = Crédit"
+                    : "Anomalie comptable"}
                 </span>
               )}
             </div>
@@ -109,38 +116,49 @@ export default function Dashboard() {
                 <ArrowUpRight size={14} />
               </button>
             </div>
-            <div>
-              <p className="muted">
-                {d.tva.montantNetCentimes >= 0
-                  ? "Net à payer"
-                  : "Crédit de TVA"}
+            {d.tvaErreur && (
+              <p className="error" role="alert">
+                {d.tvaErreur}
               </p>
-              <div className="kpi">
-                <NumberTicker
-                  value={Math.abs(d.tva.montantNetCentimes)}
-                  format={formatAmount}
-                />
-                <small className="muted"> DH</small>
-              </div>
-            </div>
-            <div className="tax-gauge">
-              <span
-                style={{
-                  transform: `scaleX(${d.tva.tvaCollecteeCentimes > 0 ? Math.min(1, Math.max(0, d.tva.tvaDeductibleCentimes / d.tva.tvaCollecteeCentimes)) : 0})`,
-                }}
-              />
-            </div>
-            <div className="tax-pair">
-              {[
-                ["Collectée", d.tva.tvaCollecteeCentimes],
-                ["Déductible", d.tva.tvaDeductibleCentimes],
-              ].map(([label, v]) => (
-                <div key={label}>
-                  <span className="muted">{label}</span>
-                  <p className="mono">{formatAmount(Number(v))}</p>
+            )}
+            {d.tva && (
+              <div>
+                <p className="muted">
+                  {d.tva.montantNetCentimes >= 0
+                    ? "Net à payer"
+                    : "Crédit de TVA"}
+                </p>
+                <div className="kpi">
+                  <NumberTicker
+                    value={Math.abs(d.tva.montantNetCentimes)}
+                    format={formatAmount}
+                  />
+                  <small className="muted"> DH</small>
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
+            {d.tva && (
+              <div className="tax-gauge">
+                <span
+                  style={{
+                    transform: `scaleX(${d.tva.tvaCollecteeCentimes > 0 ? Math.min(1, Math.max(0, d.tva.tvaDeductibleCentimes / d.tva.tvaCollecteeCentimes)) : 0})`,
+                  }}
+                />
+              </div>
+            )}
+            {d.tva && (
+              <div className="tax-pair">
+                {[
+                  ["Collectée", d.tva.tvaCollecteeCentimes],
+                  ["Déductible", d.tva.tvaDeductibleCentimes],
+                ].map(([label, v]) => (
+                  <div key={label}>
+                    <span className="muted">{label}</span>
+                    <p className="mono">{formatAmount(Number(v))}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </SpotlightCard>
           <SpotlightCard className="dashboard-chart">
             <div className="row-between">

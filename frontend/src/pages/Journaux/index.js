@@ -20,20 +20,12 @@ export default function Journaux() {
           " · cliquez un journal pour voir ses écritures"
         }
         actions={
-          <div className="segmented" role="tablist" aria-label="Présentation">
-            <button
-              role="tab"
-              aria-selected={cards}
-              onClick={() => setCards(true)}
-            >
+          <div className="segmented" role="group" aria-label="Présentation">
+            <button aria-pressed={cards} onClick={() => setCards(true)}>
               <LayoutGrid size={14} />
               Cartes
             </button>
-            <button
-              role="tab"
-              aria-selected={!cards}
-              onClick={() => setCards(false)}
-            >
+            <button aria-pressed={!cards} onClick={() => setCards(false)}>
               <List size={14} />
               Tableau
             </button>

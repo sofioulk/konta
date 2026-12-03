@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { BookText, Lock, Plus, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -6,7 +6,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { useData } from "@/context/DataContext";
 import { accountingService } from "@/services";
-import { traduireErreur } from "@/services/errors";
+import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
 const types = [
   "Actif",
   "Passif",
@@ -16,6 +16,8 @@ const types = [
   "Capitaux",
 ];
 export default function Comptes() {
+  const formRef = useRef(null);
+  const focusValidation = useRef(false);
   const d = useData(),
     nav = useNavigate(),
     [q, setQ] = useState(""),
@@ -23,11 +25,11 @@ export default function Comptes() {
     [sort, setSort] = useState("numeroCompte"),
     [selected, setSelected] = useState(null),
     [error, setError] = useState(""),
+    [fieldErrors, setFieldErrors] = useState({}),
     [busy, setBusy] = useState(false),
     [confirm, setConfirm] = useState(false),
-    usage = (id) =>
-      d.ecritures.flatMap((e) => e.lignes).filter((l) => l.compteId === id)
-        .length,
+    usageCounts = new Map(),
+    usage = (id) => usageCounts.get(id) ?? 0,
     rows = d.comptes
       .filter(
         (c) =>
@@ -37,11 +39,29 @@ export default function Comptes() {
             .includes(q.toLowerCase()),
       )
       .sort((a, b) => a[sort].localeCompare(b[sort], "fr"));
+  for (const ecriture of d.ecritures)
+    for (const ligne of ecriture.lignes)
+      usageCounts.set(
+        ligne.compteId,
+        (usageCounts.get(ligne.compteId) ?? 0) + 1,
+      );
+  useEffect(() => {
+    if (focusValidation.current) {
+      const target =
+        formRef.current?.querySelector(
+          '[aria-invalid="true"]:not(:disabled)',
+        ) ?? formRef.current?.querySelector('[role="alert"]');
+      target?.focus();
+      focusValidation.current = false;
+    }
+  }, [fieldErrors, error]);
   const save = async (e) => {
     e.preventDefault();
     if (!selected) return;
     setBusy(true);
     setError("");
+    setFieldErrors({});
+    focusValidation.current = false;
     try {
       await accountingService.enregistrerCompte(
         selected,
@@ -50,7 +70,10 @@ export default function Comptes() {
       await d.rafraichir();
       setSelected(null);
     } catch (e) {
-      setError(traduireErreur(e).message);
+      const result = lireErreurFormulaire(e);
+      setError(result.message);
+      focusValidation.current = true;
+      setFieldErrors(result.champs);
     } finally {
       setBusy(false);
     }
@@ -71,9 +94,9 @@ export default function Comptes() {
             variant="primary"
             onClick={() => {
               setError("");
+              setFieldErrors({});
               setConfirm(false);
               setSelected({
-                id: crypto.randomUUID(),
                 numeroCompte: "",
                 libelleCompte: "",
                 typeCompte: "Actif",
@@ -164,6 +187,7 @@ export default function Comptes() {
                     onClick={() => {
                       setSelected({ ...c });
                       setError("");
+                      setFieldErrors({});
                       setConfirm(false);
                     }}
                   >
@@ -190,27 +214,55 @@ export default function Comptes() {
           }
           fermer={() => setSelected(null)}
         >
-          <form className="auth-form" onSubmit={save}>
+          <form ref={formRef} className="auth-form" onSubmit={save}>
             <label className="label">
               Numéro de compte
               <input
                 className="input"
+                aria-label="Numéro de compte"
                 value={selected.numeroCompte}
                 disabled={usage(selected.id) > 0}
-                onChange={(e) =>
-                  setSelected({ ...selected, numeroCompte: e.target.value })
+                aria-invalid={Boolean(fieldErrors.numeroCompte)}
+                aria-describedby={
+                  fieldErrors.numeroCompte ? "account-number-error" : undefined
                 }
+                onChange={(e) => {
+                  setSelected({ ...selected, numeroCompte: e.target.value });
+                  setFieldErrors((errors) => ({
+                    ...errors,
+                    numeroCompte: undefined,
+                  }));
+                }}
               />
+              {fieldErrors.numeroCompte && (
+                <small id="account-number-error" className="field-error">
+                  {fieldErrors.numeroCompte}
+                </small>
+              )}
             </label>
             <label className="label">
               Libellé du compte
               <input
                 className="input"
+                aria-label="Libellé du compte"
                 value={selected.libelleCompte}
-                onChange={(e) =>
-                  setSelected({ ...selected, libelleCompte: e.target.value })
+                aria-invalid={Boolean(fieldErrors.libelleCompte)}
+                aria-describedby={
+                  fieldErrors.libelleCompte ? "account-label-error" : undefined
                 }
+                onChange={(e) => {
+                  setSelected({ ...selected, libelleCompte: e.target.value });
+                  setFieldErrors((errors) => ({
+                    ...errors,
+                    libelleCompte: undefined,
+                  }));
+                }}
               />
+              {fieldErrors.libelleCompte && (
+                <small id="account-label-error" className="field-error">
+                  {fieldErrors.libelleCompte}
+                </small>
+              )}
             </label>
             <label className="label">
               Type
@@ -218,17 +270,30 @@ export default function Comptes() {
                 aria-label="Type de compte"
                 className="select"
                 value={selected.typeCompte}
-                onChange={(e) =>
+                aria-invalid={Boolean(fieldErrors.typeCompte)}
+                aria-describedby={
+                  fieldErrors.typeCompte ? "account-type-error" : undefined
+                }
+                onChange={(e) => {
                   setSelected({
                     ...selected,
                     typeCompte: e.target.value,
-                  })
-                }
+                  });
+                  setFieldErrors((errors) => ({
+                    ...errors,
+                    typeCompte: undefined,
+                  }));
+                }}
               >
                 {types.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
+              {fieldErrors.typeCompte && (
+                <small id="account-type-error" className="field-error">
+                  {fieldErrors.typeCompte}
+                </small>
+              )}
             </label>
             {usage(selected.id) > 0 && (
               <p className="muted">
@@ -237,7 +302,7 @@ export default function Comptes() {
               </p>
             )}
             {error && (
-              <p className="error" role="alert">
+              <p className="error" role="alert" tabIndex={-1}>
                 {error}
               </p>
             )}

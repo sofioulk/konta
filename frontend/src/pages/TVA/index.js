@@ -1,32 +1,52 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Sparkles, Printer, History, Lock, Info } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { SpotlightCard } from "@/components/motion/SpotlightCard";
 import { HoloBadge } from "@/components/motion/HoloBadge";
 import { useRapports } from "@/hooks/useRapports";
-import { useAuth } from "@/context/AuthContext";
+import { usePeriod } from "@/context/PeriodContext";
 import { configuration, accountingService } from "@/services";
-import { traduireErreur } from "@/services/errors";
+import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
 import { formatMoney } from "@/utils/money";
 import { formatDate, periodLabel } from "@/utils/dates";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 export default function TVA() {
-  const d = useRapports(),
-    { utilisateur } = useAuth(),
-    [preview, setPreview] = useState(null),
-    [history, setHistory] = useState([]),
-    [message, setMessage] = useState(""),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+  const errorRef = useRef(null);
+  const focusError = useRef(false);
+  const d = useRapports();
+  const { erreurPeriode, setErreurPeriode } = usePeriod();
+  const [preview, setPreview] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const reduced = useReducedMotion();
   const [pendingSnapshot, setPendingSnapshot] = useState(null);
+  const historyVersion = useRef(0);
+  useEffect(() => {
+    if (erreurPeriode)
+      document.querySelector('select[aria-label="Période"]')?.focus();
+  }, [erreurPeriode]);
+  useEffect(() => {
+    if (focusError.current && error) {
+      errorRef.current?.focus();
+      focusError.current = false;
+    }
+  }, [error]);
+  useEffect(() => () => setErreurPeriode(""), []);
+  useEffect(() => {
+    setPreview(null);
+  }, [d.bornes.debut]);
   useEffect(() => {
     if (!pendingSnapshot) return;
     const timer = setTimeout(
       () => {
-        setHistory((h) => [pendingSnapshot, ...h]);
-        setPreview(null);
+        setPreview((current) =>
+          current === pendingSnapshot.preview ? null : current,
+        );
         setPendingSnapshot(null);
         setBusy(false);
         setMessage("Instantané figé enregistré");
@@ -35,42 +55,62 @@ export default function TVA() {
     );
     return () => clearTimeout(timer);
   }, [pendingSnapshot, reduced]);
+  const loadHistory = async () => {
+    const requestVersion = ++historyVersion.current;
+    setHistoryLoading(true);
+    setHistoryError("");
+    try {
+      const result = await accountingService.listerDeclarationsTva();
+      if (requestVersion === historyVersion.current) setHistory(result);
+    } catch (e) {
+      if (requestVersion === historyVersion.current)
+        setHistoryError(traduireErreur(e).message);
+    } finally {
+      if (requestVersion === historyVersion.current) setHistoryLoading(false);
+    }
+  };
   useEffect(() => {
-    let active = true;
-    accountingService
-      .listerDeclarationsTva()
-      .then((h) => {
-        if (active) setHistory(h);
-      })
-      .catch((e) => {
-        if (active) setError(traduireErreur(e).message);
-      });
+    void loadHistory();
     return () => {
-      active = false;
+      historyVersion.current++;
     };
   }, []);
   const generate = () => {
+    if (!d.tva) return;
     setMessage("");
+    setErreurPeriode("");
     setPreview({
-      id: crypto.randomUUID(),
       periodeDebut: d.bornes.debut,
       periodeFin: d.bornes.fin,
       tvaCollecteeCentimes: d.tva.tvaCollecteeCentimes,
       tvaDeductibleCentimes: d.tva.tvaDeductibleCentimes,
       montantNetCentimes: d.tva.montantNetCentimes,
       dateGeneration: new Date().toISOString(),
-      utilisateurId: utilisateur.id,
     });
   };
   const save = async () => {
     if (!preview || busy) return;
     setBusy(true);
     setError("");
+    focusError.current = false;
     try {
       const saved = await accountingService.creerDeclarationTva(preview);
-      setPendingSnapshot(saved);
+      historyVersion.current++;
+      setHistoryLoading(false);
+      setHistory((current) =>
+        current.some((item) => item.id === saved.id)
+          ? current
+          : [saved, ...current],
+      );
+      setPendingSnapshot({ saved, preview });
     } catch (e) {
-      setError(traduireErreur(e).message);
+      const result = lireErreurFormulaire(e);
+      setError(result.message);
+      const periodError = [result.champs.periodeDebut, result.champs.periodeFin]
+        .filter(Boolean)
+        .join(" ");
+      focusError.current = !periodError;
+      setErreurPeriode(periodError);
       setBusy(false);
     }
   };
@@ -87,7 +127,11 @@ export default function TVA() {
               <Printer size={16} />
               Imprimer
             </Button>
-            <Button variant="primary" onClick={generate} disabled={busy}>
+            <Button
+              variant="primary"
+              onClick={generate}
+              disabled={busy || !d.tva}
+            >
               <Sparkles size={16} />
               Générer un récapitulatif TVA
             </Button>
@@ -102,8 +146,13 @@ export default function TVA() {
         </span>
       </div>
       {error && (
-        <div role="alert" className="error">
+        <div ref={errorRef} role="alert" className="error" tabIndex={-1}>
           {error}
+        </div>
+      )}
+      {d.tvaErreur && (
+        <div className="error" role="alert">
+          {d.tvaErreur}
         </div>
       )}
       {message && (
@@ -111,42 +160,44 @@ export default function TVA() {
           {message}
         </div>
       )}
-      <div className="grid-cards tax-metrics">
-        {[
-          ["TVA collectée · 4455", d.tva.tvaCollecteeCentimes],
-          ["TVA déductible · 3455", d.tva.tvaDeductibleCentimes],
-          [
-            d.tva.montantNetCentimes >= 0
-              ? "TVA nette à payer"
-              : "Crédit de TVA",
-            Math.abs(d.tva.montantNetCentimes),
-          ],
-        ].map(([l, v], i) => (
-          <SpotlightCard key={l}>
-            <p className="muted">{l}</p>
-            <div className="metric">{formatMoney(Number(v))}</div>
-            {i === 2 && (
-              <div className="tax-gauge">
-                <span
-                  style={{
-                    transform:
-                      "scaleX(" +
-                      Math.min(
-                        1,
-                        Math.max(
-                          0,
-                          d.tva.tvaDeductibleCentimes /
-                            Math.max(d.tva.tvaCollecteeCentimes, 1),
-                        ),
-                      ) +
-                      ")",
-                  }}
-                />
-              </div>
-            )}
-          </SpotlightCard>
-        ))}
-      </div>
+      {d.tva && (
+        <div className="grid-cards tax-metrics">
+          {[
+            ["TVA collectée · 4455", d.tva.tvaCollecteeCentimes],
+            ["TVA déductible · 3455", d.tva.tvaDeductibleCentimes],
+            [
+              d.tva.montantNetCentimes >= 0
+                ? "TVA nette à payer"
+                : "Crédit de TVA",
+              Math.abs(d.tva.montantNetCentimes),
+            ],
+          ].map(([l, v], i) => (
+            <SpotlightCard key={l}>
+              <p className="muted">{l}</p>
+              <div className="metric">{formatMoney(Number(v))}</div>
+              {i === 2 && (
+                <div className="tax-gauge">
+                  <span
+                    style={{
+                      transform:
+                        "scaleX(" +
+                        Math.min(
+                          1,
+                          Math.max(
+                            0,
+                            d.tva.tvaDeductibleCentimes /
+                              Math.max(d.tva.tvaCollecteeCentimes, 1),
+                          ),
+                        ) +
+                        ")",
+                    }}
+                  />
+                </div>
+              )}
+            </SpotlightCard>
+          ))}
+        </div>
+      )}
       {preview && (
         <div
           className={"tax-preview glass" + (pendingSnapshot ? " flying" : "")}
@@ -159,6 +210,12 @@ export default function TVA() {
                 {periodLabel(preview.periodeDebut.slice(0, 7))} · généré le{" "}
                 {formatDate(preview.dateGeneration)}
               </p>
+              {erreurPeriode && (
+                <p id="tva-period-error" className="field-error">
+                  {erreurPeriode} Sélectionnez une période, puis générez un
+                  nouveau récapitulatif.
+                </p>
+              )}
             </div>
             <HoloBadge>Instantané figé</HoloBadge>
           </header>
@@ -178,7 +235,13 @@ export default function TVA() {
             Document interne indicatif — Non destiné au dépôt fiscal
           </p>
           <footer className="actions" data-noprint>
-            <Button onClick={() => setPreview(null)} disabled={busy}>
+            <Button
+              onClick={() => {
+                setPreview(null);
+                setErreurPeriode("");
+              }}
+              disabled={busy}
+            >
               Fermer
             </Button>
             <Button variant="primary" disabled={busy} onClick={save}>
@@ -194,31 +257,46 @@ export default function TVA() {
             <History size={17} /> Historique des instantanés
           </span>
         </h2>
+        {historyLoading && (
+          <p className="muted" role="status">
+            Chargement de l’historique…
+          </p>
+        )}
+        {historyError && (
+          <p className="error" role="alert">
+            {historyError}{" "}
+            <button className="btn" onClick={() => void loadHistory()}>
+              Réessayer
+            </button>
+          </p>
+        )}
         {history.length ? (
-          history.map((h) => (
-            <div className="snapshot-row" key={h.id}>
-              <Lock size={16} />
-              <div>
-                <strong>
-                  Récapitulatif {periodLabel(h.periodeDebut.slice(0, 7))}
-                </strong>
-                <p className="muted mono">
-                  Figé le {formatDate(h.dateGeneration)}
-                </p>
+          history
+            .filter((item) => item.id !== pendingSnapshot?.saved.id)
+            .map((h) => (
+              <div className="snapshot-row" key={h.id}>
+                <Lock size={16} />
+                <div>
+                  <strong>
+                    Récapitulatif {periodLabel(h.periodeDebut.slice(0, 7))}
+                  </strong>
+                  <p className="muted mono">
+                    Figé le {formatDate(h.dateGeneration)}
+                  </p>
+                </div>
+                <span className="mono">
+                  Coll. {formatMoney(h.tvaCollecteeCentimes)} · Déd.{" "}
+                  {formatMoney(h.tvaDeductibleCentimes)} · Net{" "}
+                  {formatMoney(h.montantNetCentimes)}
+                </span>
               </div>
-              <span className="mono">
-                Coll. {formatMoney(h.tvaCollecteeCentimes)} · Déd.{" "}
-                {formatMoney(h.tvaDeductibleCentimes)} · Net{" "}
-                {formatMoney(h.montantNetCentimes)}
-              </span>
-            </div>
-          ))
-        ) : (
+            ))
+        ) : !historyLoading && !historyError ? (
           <p className="muted">
             Aucun instantané enregistré. Générez un récapitulatif puis
             enregistrez-le pour le figer.
           </p>
-        )}
+        ) : null}
       </section>
     </div>
   );

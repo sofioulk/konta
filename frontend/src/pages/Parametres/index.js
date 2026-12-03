@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Moon, Sun, RotateCcw } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -6,8 +6,11 @@ import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { configuration, accountingService, modeDemo } from "@/services";
-import { traduireErreur } from "@/services/errors";
+import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
 export default function Parametres() {
+  const formRef = useRef(null);
+  const errorRef = useRef(null);
+  const focusValidation = useRef(false);
   const { theme, toggle } = useTheme(),
     auth = useAuth(),
     d = useData(),
@@ -15,16 +18,32 @@ export default function Parametres() {
     [email, setEmail] = useState(auth.utilisateur?.email ?? ""),
     [msg, setMsg] = useState(""),
     [error, setError] = useState(""),
+    [fieldErrors, setFieldErrors] = useState({}),
     [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (focusValidation.current) {
+      const target =
+        formRef.current?.querySelector('[aria-invalid="true"]') ??
+        errorRef.current;
+      target?.focus();
+      focusValidation.current = false;
+    }
+  }, [fieldErrors, error]);
   const save = async (e) => {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setMsg("");
+    setFieldErrors({});
+    focusValidation.current = false;
     try {
       await auth.modifierProfil(nom, email);
       setMsg("Profil enregistré.");
     } catch (e) {
-      setError(traduireErreur(e).message);
+      const result = lireErreurFormulaire(e, { name: "nom" });
+      setError(result.message);
+      focusValidation.current = true;
+      setFieldErrors(result.champs);
     } finally {
       setBusy(false);
     }
@@ -54,31 +73,57 @@ export default function Parametres() {
         </p>
       )}
       {error && (
-        <p role="alert" className="error">
+        <p ref={errorRef} role="alert" className="error" tabIndex={-1}>
           {error}
         </p>
       )}
       <div className="settings-grid">
-        <form className="glass card" onSubmit={save}>
+        <form ref={formRef} className="glass card" onSubmit={save}>
           <h2>Profil</h2>
           <label className="label">
             Nom
             <input
               className="input"
+              aria-label="Nom"
               value={nom}
-              onChange={(e) => setNom(e.target.value)}
+              onChange={(e) => {
+                setNom(e.target.value);
+                setFieldErrors((errors) => ({ ...errors, nom: undefined }));
+              }}
+              aria-invalid={Boolean(fieldErrors.nom)}
+              aria-describedby={
+                fieldErrors.nom ? "profile-name-error" : undefined
+              }
               required
             />
+            {fieldErrors.nom && (
+              <small id="profile-name-error" className="field-error">
+                {fieldErrors.nom}
+              </small>
+            )}
           </label>
           <label className="label">
             E-mail
             <input
               className="input"
+              aria-label="E-mail"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setFieldErrors((errors) => ({ ...errors, email: undefined }));
+              }}
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={
+                fieldErrors.email ? "profile-email-error" : undefined
+              }
               required
             />
+            {fieldErrors.email && (
+              <small id="profile-email-error" className="field-error">
+                {fieldErrors.email}
+              </small>
+            )}
           </label>
           <Button type="submit" variant="primary" disabled={busy}>
             Enregistrer

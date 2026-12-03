@@ -4,13 +4,14 @@ import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import { MagneticButton } from "@/components/motion/MagneticButton";
 import { LoginNetwork } from "@/components/motion/LoginNetwork";
 import { useAuth } from "@/context/AuthContext";
-import { traduireErreur } from "@/services/errors";
+import { lireErreurFormulaire } from "@/services/errors";
 import { configuration, modeDemo } from "@/services";
 import { ParticleFlight } from "@/components/motion/ParticleFlight";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Logo } from "@/components/brand/Logo";
 export function AuthPage({ inscription = false }) {
   const form = useRef(null);
+  const focusValidation = useRef(false);
   const reduced = useReducedMotion();
   const [flight, setFlight] = useState(null);
   const [destination, setDestination] = useState(null);
@@ -23,6 +24,7 @@ export function AuthPage({ inscription = false }) {
     ),
     [show, setShow] = useState(false),
     [error, setError] = useState(""),
+    [fieldErrors, setFieldErrors] = useState({}),
     [busy, setBusy] = useState(false),
     auth = useAuth(),
     nav = useNavigate(),
@@ -37,11 +39,22 @@ export function AuthPage({ inscription = false }) {
     const timer = setTimeout(() => nav(destination), reduced ? 0 : 720);
     return () => clearTimeout(timer);
   }, [destination, nav, reduced]);
+  useEffect(() => {
+    if (focusValidation.current) {
+      const target =
+        form.current?.querySelector('[aria-invalid="true"]') ??
+        form.current?.querySelector('[role="alert"]');
+      target?.focus();
+      focusValidation.current = false;
+    }
+  }, [fieldErrors, error]);
   const submit = async (e) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || auth.chargement) return;
     setBusy(true);
     setError("");
+    setFieldErrors({});
+    focusValidation.current = false;
     try {
       if (inscription) await auth.inscription(nom, email, pwd);
       else await auth.connexion(email, pwd);
@@ -51,7 +64,14 @@ export function AuthPage({ inscription = false }) {
         (loc.state?.from?.pathname ?? "/") + (loc.state?.from?.search ?? ""),
       );
     } catch (e) {
-      setError(traduireErreur(e).message);
+      const result = lireErreurFormulaire(e, {
+        name: "nom",
+        password: "pwd",
+        passwordConfirmation: "pwd",
+      });
+      setError(result.message);
+      focusValidation.current = true;
+      setFieldErrors(result.champs);
       setBusy(false);
     }
   };
@@ -96,36 +116,70 @@ export function AuthPage({ inscription = false }) {
                 Nom complet
                 <input
                   className="input"
+                  aria-label="Nom complet"
                   autoComplete="name"
                   value={nom}
-                  onChange={(e) => setNom(e.target.value)}
+                  onChange={(e) => {
+                    setNom(e.target.value);
+                    setFieldErrors((errors) => ({ ...errors, nom: undefined }));
+                  }}
+                  aria-invalid={Boolean(fieldErrors.nom)}
+                  aria-describedby={
+                    fieldErrors.nom ? "auth-nom-error" : undefined
+                  }
                   placeholder="Votre nom"
                   required
                 />
+                {fieldErrors.nom && (
+                  <small id="auth-nom-error" className="field-error">
+                    {fieldErrors.nom}
+                  </small>
+                )}
               </label>
             )}
             <label className="label">
               Adresse e-mail
               <input
                 className="input"
+                aria-label="Adresse e-mail"
                 type="email"
                 autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setFieldErrors((errors) => ({ ...errors, email: undefined }));
+                }}
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={
+                  fieldErrors.email ? "auth-email-error" : undefined
+                }
                 required
               />
+              {fieldErrors.email && (
+                <small id="auth-email-error" className="field-error">
+                  {fieldErrors.email}
+                </small>
+              )}
             </label>
             <label className="label">
               Mot de passe
               <div className="password-field">
                 <input
                   className="input"
+                  aria-label="Mot de passe"
                   type={show ? "text" : "password"}
                   autoComplete={
                     inscription ? "new-password" : "current-password"
                   }
                   value={pwd}
-                  onChange={(e) => setPwd(e.target.value)}
+                  onChange={(e) => {
+                    setPwd(e.target.value);
+                    setFieldErrors((errors) => ({ ...errors, pwd: undefined }));
+                  }}
+                  aria-invalid={Boolean(fieldErrors.pwd)}
+                  aria-describedby={
+                    fieldErrors.pwd ? "auth-pwd-error" : undefined
+                  }
                   required
                   minLength={6}
                 />
@@ -142,6 +196,11 @@ export function AuthPage({ inscription = false }) {
                   {show ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
+              {fieldErrors.pwd && (
+                <small id="auth-pwd-error" className="field-error">
+                  {fieldErrors.pwd}
+                </small>
+              )}
             </label>
             {inscription && (
               <div>
@@ -161,11 +220,15 @@ export function AuthPage({ inscription = false }) {
               </div>
             )}
             {(error || auth.erreur) && (
-              <div className="error" role="alert">
+              <div className="error" role="alert" tabIndex={-1}>
                 {error || auth.erreur}
               </div>
             )}
-            <MagneticButton type="submit" variant="primary" disabled={busy}>
+            <MagneticButton
+              type="submit"
+              variant="primary"
+              disabled={busy || auth.chargement}
+            >
               {busy
                 ? "Connexion…"
                 : inscription

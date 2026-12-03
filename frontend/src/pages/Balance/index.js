@@ -3,37 +3,39 @@ import { Printer, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { useRapports } from "@/hooks/useRapports";
-import { formatAmount } from "@/utils/money";
+import { formatAmount, additionnerCentimes } from "@/utils/money";
 import { periodLabel } from "@/utils/dates";
 export default function Balance() {
-  const d = useRapports(),
-    [classe, setClasse] = useState("Toutes"),
-    [hide, setHide] = useState(false),
-    rows = d.comptes
-      .map(
-        (c) =>
-          d.balance.lignes.find((l) => l.compte.id === c.id) ?? {
-            compte: c,
-            soldeInitialCentimes: 0,
-            mouvementDebitCentimes: 0,
-            mouvementCreditCentimes: 0,
-            soldeDebiteurCentimes: 0,
-            soldeCrediteurCentimes: 0,
-          },
-      )
-      .filter(
-        (l) =>
-          (classe === "Toutes" || l.compte.numeroCompte.startsWith(classe)) &&
-          (!hide ||
-            l.soldeInitialCentimes ||
-            l.mouvementDebitCentimes ||
-            l.mouvementCreditCentimes),
-      )
-      .sort((a, b) =>
-        a.compte.numeroCompte.localeCompare(b.compte.numeroCompte),
-      ),
-    sum = (k) => rows.reduce((s, l) => s + l[k], 0),
-    amount = (v) => (v ? formatAmount(v) : "—");
+  const d = useRapports();
+  const [classe, setClasse] = useState("Toutes");
+  const [hide, setHide] = useState(false);
+  const classes = [
+    ...new Set(d.comptes.map((compte) => compte.numeroCompte[0])),
+  ].sort();
+  const rows = d.comptes
+    .map(
+      (compte) =>
+        d.balance.lignes.find((ligne) => ligne.compte.id === compte.id) ?? {
+          compte,
+          soldeInitialCentimes: 0,
+          mouvementDebitCentimes: 0,
+          mouvementCreditCentimes: 0,
+          soldeDebiteurCentimes: 0,
+          soldeCrediteurCentimes: 0,
+        },
+    )
+    .filter(
+      (ligne) =>
+        (classe === "Toutes" || ligne.compte.numeroCompte.startsWith(classe)) &&
+        (!hide ||
+          ligne.soldeInitialCentimes ||
+          ligne.mouvementDebitCentimes ||
+          ligne.mouvementCreditCentimes),
+    )
+    .sort((a, b) => a.compte.numeroCompte.localeCompare(b.compte.numeroCompte));
+  const sum = (key) =>
+    rows.reduce((total, ligne) => additionnerCentimes(total, ligne[key]), 0);
+  const amount = (value) => (value ? formatAmount(value) : "—");
   return (
     <div className="page balance-page">
       <PageHeader
@@ -57,9 +59,17 @@ export default function Balance() {
           </>
         }
       />
+      <p className="balance-print-scope">
+        Portée :{" "}
+        {classe === "Toutes" ? "toutes les classes" : `classe ${classe}`}
+        {hide
+          ? " · comptes avec mouvement ou solde initial"
+          : " · tous les comptes"}
+        . Les sous-totaux filtrés ne sont pas un contrôle global d’équilibre.
+      </p>
       <div className="filters">
         <div className="chips">
-          {["Toutes", "3", "4", "5", "6", "7"].map((c) => (
+          {["Toutes", ...classes].map((c) => (
             <button
               key={c}
               aria-pressed={classe === c}
@@ -76,7 +86,7 @@ export default function Balance() {
             checked={hide}
             onChange={(e) => setHide(e.target.checked)}
           />{" "}
-          Masquer les comptes à zéro
+          Masquer les comptes inactifs
         </label>
       </div>
       <div className="glass table-wrap">
@@ -123,10 +133,11 @@ export default function Balance() {
           </tbody>
           <tfoot>
             <tr>
-              <th colSpan={2}>Totaux</th>
-              <th className="mono">
-                {amount(rows.reduce((s, l) => s + l.soldeInitialCentimes, 0))}
+              <th colSpan={2}>
+                Totaux{classe !== "Toutes" ? ` · classe ${classe}` : ""}
+                {hide ? " · comptes actifs" : ""}
               </th>
+              <th className="mono">{amount(sum("soldeInitialCentimes"))}</th>
               {[
                 "mouvementDebitCentimes",
                 "mouvementCreditCentimes",

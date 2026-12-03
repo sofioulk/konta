@@ -6,13 +6,15 @@ import { useRapports } from "@/hooks/useRapports";
 import { calculerGrandLivre } from "@/domain/ledger";
 import { LedgerLifeline } from "@/components/charts/LedgerLifeline";
 import { formatDate, periodLabel } from "@/utils/dates";
-import { formatMoney, formatAmount } from "@/utils/money";
+import { formatMoney, formatAmount, additionnerCentimes } from "@/utils/money";
 export default function GrandLivre() {
-  const d = useRapports(),
-    [params, setParams] = useSearchParams(),
-    compte =
-      d.comptes.find((c) => c.id === params.get("compte")) ?? d.comptes[0],
-    gl = compte ? calculerGrandLivre(compte, d.ecritures, d.bornes) : null;
+  const d = useRapports();
+  const [params, setParams] = useSearchParams();
+  const requestedId = params.get("compte");
+  const compte = requestedId
+    ? d.comptes.find((c) => c.id === requestedId)
+    : d.comptes[0];
+  const gl = compte ? calculerGrandLivre(compte, d.ecritures, d.bornes) : null;
   return (
     <div className="page">
       <PageHeader
@@ -49,6 +51,11 @@ export default function GrandLivre() {
         }
       />
 
+      {requestedId && !compte && (
+        <div className="error" role="alert">
+          Compte introuvable.
+        </div>
+      )}
       {gl && (
         <div className="ledger-grid">
           <div className="glass table-wrap">
@@ -113,12 +120,18 @@ export default function GrandLivre() {
                   </th>
                   <th className="mono">
                     {formatMoney(
-                      gl.lignes.reduce((s, l) => s + l.debitCentimes, 0),
+                      gl.lignes.reduce(
+                        (s, l) => additionnerCentimes(s, l.debitCentimes),
+                        0,
+                      ),
                     )}
                   </th>
                   <th className="mono">
                     {formatMoney(
-                      gl.lignes.reduce((s, l) => s + l.creditCentimes, 0),
+                      gl.lignes.reduce(
+                        (s, l) => additionnerCentimes(s, l.creditCentimes),
+                        0,
+                      ),
                     )}
                   </th>
                   <th className="mono">

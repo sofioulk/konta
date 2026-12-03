@@ -7,8 +7,8 @@ import { formatDate, periodLabel } from "@/utils/dates";
 import { formatAmount, formatMoney } from "@/utils/money";
 import { journalColor, totaux } from "@/domain/selectors";
 export default function JournalComptable() {
-  const d = useRapports(),
-    [closed, setClosed] = useState([]);
+  const d = useRapports();
+  const [closed, setClosed] = useState([]);
   return (
     <div className="page journal-book">
       <PageHeader

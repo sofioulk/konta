@@ -20,6 +20,20 @@ const S = ({ children }) => (
     {children}
   </Suspense>
 );
+function RouteError() {
+  return (
+    <div className="glass card empty" role="alert">
+      <h1>Impossible d’afficher cet écran</h1>
+      <p>Réessayez ou revenez à l’accueil.</p>
+      <button className="btn" onClick={() => window.location.reload()}>
+        Réessayer
+      </button>{" "}
+      <Link className="btn" to="/">
+        Accueil
+      </Link>
+    </div>
+  );
+}
 export const router = createBrowserRouter([
   {
     path: "*",
@@ -35,6 +49,7 @@ export const router = createBrowserRouter([
   },
   {
     path: "/connexion",
+    errorElement: <RouteError />,
     element: (
       <S>
         <AuthPage />
@@ -43,6 +58,7 @@ export const router = createBrowserRouter([
   },
   {
     path: "/inscription",
+    errorElement: <RouteError />,
     element: (
       <S>
         <AuthPage inscription />
@@ -51,6 +67,7 @@ export const router = createBrowserRouter([
   },
   {
     element: <RequireAuth />,
+    errorElement: <RouteError />,
     children: [
       {
         element: <AppShell />,
