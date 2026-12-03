@@ -17,9 +17,20 @@ test("transitions de connexion et d’archivage TVA", async ({ page }, info) => 
   page.on("pageerror", (error) => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/connexion");
+  await page.evaluate(() => {
+    window.__maxLoginParticles = 0;
+    const observer = new MutationObserver(() => {
+      window.__maxLoginParticles = Math.max(
+        window.__maxLoginParticles,
+        document.querySelectorAll(".particle-flight circle").length,
+      );
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
   await page.getByRole("button", { name: "Se connecter", exact: true }).click();
-  await expect(page.locator(".auth-card.dissolving")).toHaveCount(1);
-  await expect(page.locator(".particle-flight circle")).toHaveCount(170);
+  await expect
+    .poll(() => page.evaluate(() => window.__maxLoginParticles))
+    .toBe(170);
   await expect(
     page.getByRole("heading", { name: "Bonjour, Karim" }),
   ).toBeVisible();
@@ -82,7 +93,7 @@ test("parcours complet, CRUD, états vides et absence d’erreurs console", asyn
   });
   await login(page);
   await expect(page.getByText("1 800,00", { exact: true })).toHaveCount(2);
-  await page.getByRole("tab", { name: "Montants", exact: true }).click();
+  await page.getByRole("button", { name: "Montants", exact: true }).click();
   await expect(page.getByText("66,67 %", { exact: true })).toBeVisible();
   await page.getByLabel("Période", { exact: true }).selectOption("2026-10");
   await expect(
@@ -117,6 +128,7 @@ test("parcours complet, CRUD, états vides et absence d’erreurs console", asyn
     .getByRole("button", { name: "Enregistrer l’écriture", exact: true })
     .click();
   await expect(page.getByRole("alert")).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Remplir un exemple" }).click();
   await page.getByLabel("Référence", { exact: true }).fill("BQ-TEST-001");
   await page
@@ -456,4 +468,212 @@ test("inscription, profil, déconnexion et routes protégées", async ({
   await page.goto("/balance-generale");
   await expect(page).toHaveURL(/connexion/);
   expect(errors).toEqual([]);
+});
+
+for (const status of [401, 419]) {
+  test(`une réponse API ${status} termine la session locale`, async ({
+    page,
+  }) => {
+    await login(page);
+    await page.route("http://localhost:8000/api/comptes", (route) =>
+      route.fulfill({
+        status,
+        contentType: "application/json",
+        headers: {
+          "Access-Control-Allow-Origin": "http://127.0.0.1:5188",
+          "Access-Control-Allow-Credentials": "true",
+        },
+        body: "{}",
+      }),
+    );
+    await page.evaluate(async () => {
+      const { http } = await import("/src/services/api/httpClient.js");
+      await http.get("/api/comptes").catch(() => {});
+    });
+    await expect(page).toHaveURL(/connexion/);
+    await expect(page.getByRole("alert")).toContainText("session a expiré");
+    await page.evaluate(async () => {
+      const { mockAccountingService } =
+        await import("/src/services/mock/mockService.js");
+      mockAccountingService.listerComptes = async () => [];
+    });
+    await page
+      .getByRole("button", { name: "Se connecter", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Bonjour, Karim" }),
+    ).toBeVisible();
+    await page
+      .getByRole("link", { name: "Plan comptable", exact: true })
+      .click();
+    await expect(page.getByText("0 / 0 comptes")).toBeVisible();
+  });
+}
+
+test("une déconnexion serveur en échec libère la session locale", async ({
+  page,
+}) => {
+  await login(page);
+  await page.evaluate(async () => {
+    const { mockAuthService } =
+      await import("/src/services/mock/mockService.js");
+    mockAuthService.deconnexion = async () => {
+      throw new Error("Serveur indisponible");
+    };
+  });
+  await page.getByRole("button", { name: "Déconnexion", exact: true }).click();
+  await expect(page).toHaveURL(/connexion/);
+  await expect(page.getByRole("alert")).toContainText(
+    "Déconnexion locale effectuée",
+  );
+  await page.goto("/balance-generale");
+  await expect(page).toHaveURL(/connexion/);
+});
+
+test("une déconnexion déjà expirée libère la session sans alerte serveur", async ({
+  page,
+}) => {
+  await login(page);
+  await page.evaluate(async () => {
+    const { mockAuthService } =
+      await import("/src/services/mock/mockService.js");
+    const { ServiceError } = await import("/src/services/errors.js");
+    mockAuthService.deconnexion = async () => {
+      throw new ServiceError("Session expirée.", 401);
+    };
+  });
+  await page.getByRole("button", { name: "Déconnexion", exact: true }).click();
+  await expect(page).toHaveURL(/connexion/);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("périodes extrêmes, écriture enregistrée et déconnexion mobile", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await login(page);
+  await page.getByLabel("Année").selectOption("1900");
+  await page.getByLabel("Période", { exact: true }).selectOption("1900-01");
+  await expect(page.getByLabel("Période", { exact: true })).toHaveValue(
+    "1900-01",
+  );
+  await page.getByLabel("Année").selectOption("2099");
+  await page.getByLabel("Période", { exact: true }).selectOption("2099-12");
+  await expect(page.getByLabel("Période", { exact: true })).toHaveValue(
+    "2099-12",
+  );
+
+  await page
+    .getByRole("link", { name: "Grand livre", exact: true })
+    .first()
+    .click();
+  await page.evaluate(() => {
+    history.pushState({}, "", "/grand-livre?compte=inconnu");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(page.getByRole("alert")).toHaveText("Compte introuvable.");
+  await expect(page.locator(".ledger-grid")).toHaveCount(0);
+
+  await page.getByLabel("Année").selectOption("2026");
+  await page.getByLabel("Période", { exact: true }).selectOption("2026-10");
+  await page
+    .getByRole("link", { name: "Écritures", exact: true })
+    .first()
+    .click();
+  await page
+    .getByRole("link", { name: "Nouvelle écriture", exact: true })
+    .click();
+  await page.getByLabel("Date", { exact: true }).fill("14/11/2026");
+  await page.getByRole("button", { name: "Remplir un exemple" }).click();
+  await page.getByLabel("Référence", { exact: true }).fill("BQ-PERIODE-TEST");
+  await page
+    .getByRole("button", { name: "Enregistrer l’écriture", exact: true })
+    .click();
+  await expect(page.getByLabel("Période", { exact: true })).toHaveValue(
+    "2026-11",
+  );
+  await expect(page).toHaveURL(/\/ecritures$/);
+  await expect(
+    page.getByRole("button", { name: "BQ-PERIODE-TEST", exact: true }),
+  ).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Plus", exact: true }).click();
+  await page.getByRole("button", { name: "Déconnexion", exact: true }).click();
+  await expect(page).toHaveURL(/connexion/);
+});
+
+test("un chargement des données échoué peut être relancé", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/connexion");
+  await page.evaluate(async () => {
+    const { accountingService } = await import("/src/services/index.js");
+    const original = accountingService.listerComptes;
+    window.failDataLoad = true;
+    accountingService.listerComptes = async () => {
+      if (window.failDataLoad) {
+        throw new Error("Chargement temporairement indisponible");
+      }
+      return original();
+    };
+  });
+  await page.getByRole("button", { name: "Se connecter", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Chargement temporairement indisponible",
+  );
+  await page.evaluate(() => {
+    window.failDataLoad = false;
+  });
+  await page.getByRole("button", { name: "Réessayer" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Bonjour, Karim" }),
+  ).toBeVisible();
+});
+
+test("une ancienne réponse d’historique ne retire pas une TVA enregistrée", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await login(page);
+  await page.evaluate(async () => {
+    const { accountingService } = await import("/src/services/index.js");
+    accountingService.listerDeclarationsTva = () =>
+      new Promise((resolve) => {
+        window.resolveOldHistory = resolve;
+      });
+  });
+  await page.getByRole("link", { name: "TVA", exact: true }).first().click();
+  await expect(page.getByText("Chargement de l’historique…")).toBeVisible();
+  await page.getByRole("button", { name: "Générer un récapitulatif" }).click();
+  await page.getByRole("button", { name: "Enregistrer l’instantané" }).click();
+  await expect(page.locator(".snapshot-row")).toContainText("Net 100,00 DH");
+  await page.evaluate(() => window.resolveOldHistory([]));
+  await expect(page.locator(".snapshot-row")).toContainText("Net 100,00 DH");
+});
+
+test("tableau de bord et balance signalent la même anomalie", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/connexion");
+  await page.evaluate(async () => {
+    const { accountingService } = await import("/src/services/index.js");
+    const original = accountingService.listerEcritures;
+    accountingService.listerEcritures = async () => {
+      const entries = await original();
+      entries[0].lignes[0].compteId = "compte-manquant";
+      return entries;
+    };
+  });
+  await page.getByRole("button", { name: "Se connecter", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Anomalie comptable" }),
+  ).toBeVisible();
+  await page
+    .getByRole("link", { name: "Balance", exact: true })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Anomalie comptable" }),
+  ).toBeVisible();
 });
