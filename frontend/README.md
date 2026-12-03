@@ -30,7 +30,7 @@ Pour personnaliser la configuration, copier `.env.example` vers `.env` (sans éc
 | `VITE_API_URL` | `http://localhost:8000` | Origine du backend, sans suffixe `/api` |
 | `VITE_COMPANY_NAME` | `Mon entreprise` | Nom d’affichage en mode API |
 
-Les variables `VITE_*` sont publiques : ne jamais y placer de secret.
+Les variables `VITE_*` sont publiques : ne jamais y placer de secret. `VITE_DATA_SOURCE` absent vaut `mock` ; toute autre valeur que `mock` ou `api` arrête explicitement le démarrage.
 
 ### Démonstration
 
@@ -74,50 +74,48 @@ Passer `VITE_DATA_SOURCE=api`, définir l’origine du backend et redémarrer Vi
 | Méthode | Chemin | Contrat |
 | --- | --- | --- |
 | GET | `/sanctum/csrf-cookie` | Initialisation CSRF |
-| POST | `/api/login` | `{ email, password }` |
-| POST | `/api/register` | `{ name, email, password, password_confirmation }` |
+| POST | `/api/login` | `{ email, password }` ; le corps de réponse est ignoré |
+| POST | `/api/register` | `{ name, email, password, password_confirmation }` ; le corps de réponse est ignoré |
 | POST | `/api/logout` | Fin de session |
-| GET / PATCH | `/api/user` | Profil `{ id, nom, email }` ; PATCH `{ nom, email }` |
+| GET / PATCH | `/api/user` | Profil `{ id, name, email }` Eloquent ou `{ id, nom, email }` ; PATCH `{ nom, email }` |
 | GET / POST | `/api/comptes` | Liste / création de Compte |
 | PUT / DELETE | `/api/comptes/:id` | Modification / suppression |
 | GET | `/api/journaux` | Liste de Journal |
-| GET / POST | `/api/ecritures` | Historique complet / création d’Ecriture |
+| GET / POST | `/api/ecritures` | Historique paginé ou complet / création d’Ecriture |
 | GET / PUT / DELETE | `/api/ecritures/:id` | Lecture / modification / suppression |
-| GET | `/api/rapports/journal` | `Ecriture[]` |
-| GET | `/api/rapports/grand-livre` | `GrandLivreCompte` |
-| GET | `/api/rapports/balance` | `Balance` |
-| GET | `/api/tva/resume` | `ResumeTva` |
 | GET / POST | `/api/declarations-tva` | Liste / instantané immuable |
 
-Paramètres des rapports : `debut=AAAA-MM-JJ&fin=AAAA-MM-JJ` ; le grand livre ajoute `compteId`. Les DTO des réponses sont dans `domain/ledger.js`, `domain/balance.js` et `domain/tva.js`.
+Pour les quatre listes (`comptes`, `journaux`, `ecritures`, `declarations-tva`), le contrat est plus strict : renvoyer un tableau JSON brut s’il est complet, `{ "data": [...], "meta": { "complete": true } }` s’il est enveloppé mais complet, ou une pagination Laravel *length-aware* avec `data`, `meta.current_page`, `meta.last_page`, `meta.total` et `meta.per_page` (ces champs peuvent aussi être à la racine comme dans la réponse native du paginateur). Tous les éléments paginés doivent avoir un `id` stable. Après toute réponse réussie de connexion ou d’inscription (200, 201 ou 204), le client lit **toujours** `GET /api/user`. Ce GET doit renvoyer un profil `{ id, name, email }` ou `{ id, nom, email }` ; un simple message de succès de la mutation ne fait pas office de profil. Si le GET échoue ou renvoie un profil invalide, l’authentification n’est pas confirmée côté client et l’erreur reste affichable dans le formulaire.
 
-Les réponses peuvent être directement l’objet/la liste ou `{ "data": ... }`. La connexion et l’inscription acceptent aussi HTTP 204 : le client demande ensuite `GET /api/user`. Les identifiants sont des chaînes ; fournir `nom` pour l’utilisateur, même si le modèle Laravel utilise `name`.
+L’adaptateur convertit les `id` numériques de Laravel en chaînes avant toute comparaison avec un paramètre d’URL ou une clé étrangère. Il accepte `name` ou `nom` pour l’utilisateur, ainsi que les clés camelCase du frontend ou snake_case Eloquent pour les comptes, journaux, écritures, lignes et instantanés TVA. Les champs obligatoires restent nécessaires : les numéros de compte sont des chaînes de 4 à 10 chiffres (pour conserver d’éventuels zéros initiaux), les montants sont des entiers JSON en centimes sûrs, et les dates d’écriture sont au format `AAAA-MM-JJ`, de 1900 à 2099. Un total hors de la plage sûre est une erreur. Une réponse manquante ou incompatible produit une erreur de contrat plutôt qu’un écran partiellement calculé. Des ressources Laravel qui émettent directement les champs camelCase canoniques restent préférables pour une API stable ; `frontend/src/services/api/normalize.js` définit précisément la compatibilité actuelle.
 
-**Attention à la pagination :** les écrans calculent actuellement les rapports localement, également en mode API, depuis l’historique chargé. `GET /api/ecritures` doit donc renvoyer **toutes** les écritures accessibles, y compris celles antérieures à la période pour les soldes d’ouverture. Les méthodes des endpoints de rapports sont implémentées et testées, mais pas encore consommées par ces écrans. Pour un historique volumineux, adapter les hooks aux rapports serveur ou charger toutes les pages avant calcul.
+**Pagination et rapports :** les écrans calculent actuellement les rapports localement, également en mode API. L’adaptateur charge donc **toutes** les pages de chaque liste avant de la rendre au contexte, y compris les écritures antérieures à la période pour les soldes d’ouverture. Il demande d’abord l’URL de base, puis `?page=2`, `?page=3`, etc. ; une réponse enveloppée sans métadonnées, un total incomplet, des identifiants répétés ou des totaux qui changent entre pages provoquent une erreur au lieu d’un rapport partiel. Le backend doit fournir un ordre déterministe et une vue cohérente pendant ce parcours. Les endpoints de rapports serveur ne font pas partie du contrat frontend actuel.
 
 ### JSON et règles serveur
 
-Exemple d’écriture (identifiants illustratifs à remplacer par ceux du serveur) :
+Les DTO de requête de création et de modification sont distincts des DTO de réponse. `POST /api/comptes` et `PUT /api/comptes/:id` reçoivent uniquement `{ "numeroCompte": "1234", "libelleCompte": "Compte", "typeCompte": "Actif" }`. Pour `PUT`, l’ID est uniquement dans l’URL. `POST /api/declarations-tva` reçoit uniquement `{ "periodeDebut": "2026-11-01", "periodeFin": "2026-11-30" }` ; le serveur recalcule et fige les montants à la création.
+
+`POST /api/ecritures` et `PUT /api/ecritures/:id` reçoivent le même corps. `PUT` remplace la collection entière des lignes ; l’ID de l’écriture est uniquement dans l’URL. Exemple de requête :
 
 ```json
 {
-  "id": "e1",
   "dateEcriture": "2026-11-05",
   "reference": "VE-2026-001",
   "libelleEcriture": "Vente de marchandises",
   "journalId": "jVE",
-  "utilisateurId": "u1",
   "lignes": [
-    { "id": "l1", "compteId": "c3421", "debitCentimes": 120000, "creditCentimes": 0, "ordre": 1 },
-    { "id": "l2", "compteId": "c7111", "debitCentimes": 0, "creditCentimes": 100000, "ordre": 2 },
-    { "id": "l3", "compteId": "c4455", "debitCentimes": 0, "creditCentimes": 20000, "ordre": 3 }
+    { "compteId": "c3421", "debitCentimes": 120000, "creditCentimes": 0, "ordre": 1 },
+    { "compteId": "c7111", "debitCentimes": 0, "creditCentimes": 100000, "ordre": 2 },
+    { "compteId": "c4455", "debitCentimes": 0, "creditCentimes": 20000, "ordre": 3 }
   ]
 }
 ```
 
-Les montants sont des **entiers JSON**, jamais des chaînes décimales ni des montants en DH. Le serveur doit refaire toutes les validations, l’unicité des références, les contrôles d’accès et la protection des comptes utilisés, et enregistrer chaque écriture avec ses lignes dans une transaction. Les identifiants reçus sont remplacés dans l’UI par ceux de la réponse confirmée du service. Les déclarations doivent rester immuables et être calculées/validées par le serveur.
+Les réponses confirmées contiennent les IDs attribués par Laravel (`id` du compte, de l’écriture, de chaque ligne et de la déclaration), `utilisateurId` pour une écriture/déclaration, ainsi que `dateGeneration` et les montants calculés pour une déclaration TVA. Le frontend remplace ses brouillons par ces réponses. Les IDs temporaires des lignes utilisés comme clés React ne quittent jamais le navigateur. Les fonctions `src/services/mutationDtos.js` définissent les corps de requête ; `src/types/index.js` distingue brouillons et entités de réponse.
 
-Les erreurs 401/403/404/409/422 ont un message français côté client. Pour 422, fournir `{ "message": "...", "errors": { "reference": ["..."] } }` avec des messages français. La validation client ne constitue pas une protection serveur.
+Laravel doit attribuer les IDs, déduire `utilisateurId` de l’utilisateur Sanctum authentifié et ignorer/refuser toute identité ou tout montant TVA envoyé par le client. Il doit vérifier que le compte et le journal référencés appartiennent au périmètre autorisé de cet utilisateur (et, si un dossier/tenant est ajouté, au même dossier), et que l’écriture modifiée lui appartient selon la règle d’autorisation retenue. Il doit valider `ordre` comme suite unique `1..n` des lignes reçues. Les montants sont des **entiers JSON** en centimes, jamais des chaînes décimales ni des montants en DH. Le serveur refait toutes les validations, l’unicité des références après suppression des espaces aux extrémités et comparaison sans distinction de casse, la protection des comptes utilisés et l’équilibre débit/crédit, puis écrit l’écriture et ses lignes dans une transaction. Une mise à jour invalide ne doit laisser aucune suppression partielle. Les déclarations sont immuables et calculées/validées à partir des écritures autorisées sur la période. La TVA simplifiée utilise exactement les comptes 4455 et 3455 ; leur absence est une erreur de configuration.
+
+Les erreurs 401/403/404/409/422 ont un message français côté client. Pour 422, fournir `{ "message": "...", "errors": { "reference": ["..."] } }` avec des messages français ; les lignes utilisent notamment `lignes.N.compteId`, `lignes.N.debitCentimes` et `lignes.N.creditCentimes`. Le client conserve les champs d’un formulaire rejeté. La validation client ne constitue pas une protection serveur.
 
 ### CORS et Sanctum
 
