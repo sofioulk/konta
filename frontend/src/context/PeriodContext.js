@@ -1,15 +1,29 @@
 import { createContext, useContext, useState } from "react";
 import { configuration } from "@/services";
+import { joursDansMois } from "@/utils/dates";
 const C = createContext({
   periode: configuration.periodeInitiale,
   setPeriode: (_v) => {},
+  erreurPeriode: "",
+  setErreurPeriode: (_v) => {},
 });
 export function PeriodProvider({ children }) {
-  const [periode, setPeriode] = useState(configuration.periodeInitiale);
-  return <C.Provider value={{ periode, setPeriode }}>{children}</C.Provider>;
+  const [periode, updatePeriode] = useState(configuration.periodeInitiale);
+  const [erreurPeriode, setErreurPeriode] = useState("");
+  const setPeriode = (value) => {
+    updatePeriode(value);
+    setErreurPeriode("");
+  };
+  return (
+    <C.Provider
+      value={{ periode, setPeriode, erreurPeriode, setErreurPeriode }}
+    >
+      {children}
+    </C.Provider>
+  );
 }
 export const usePeriod = () => useContext(C);
 export const periodeVersBornes = (p) => ({
   debut: `${p}-01`,
-  fin: `${p}-${new Date(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0).getDate()}`,
+  fin: `${p}-${joursDansMois(p)}`,
 });

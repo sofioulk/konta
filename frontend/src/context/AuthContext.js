@@ -1,26 +1,48 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { traduireErreur } from "@/services/errors";
 import { authService } from "@/services";
+import { onSessionExpired } from "@/services/api/httpClient";
 const C = createContext(null);
 export function AuthProvider({ children }) {
-  const [utilisateur, setUtilisateur] = useState(null),
-    [chargement, setChargement] = useState(true),
-    [erreur, setErreur] = useState(null);
+  const authVersion = useRef(0);
+  const [utilisateur, setUtilisateur] = useState(null);
+  const [chargement, setChargement] = useState(true);
+  const [erreur, setErreur] = useState(null);
+  useEffect(
+    () =>
+      onSessionExpired((error) => {
+        setUtilisateur(null);
+        setErreur(error.message);
+      }),
+    [],
+  );
   useEffect(() => {
     let active = true;
+    const checkVersion = ++authVersion.current;
     authService
       .utilisateur()
       .then((user) => {
-        if (active) setUtilisateur(user);
+        if (active && checkVersion === authVersion.current)
+          setUtilisateur(user);
       })
       .catch((e) => {
-        if (active) setErreur(traduireErreur(e).message);
+        if (active && checkVersion === authVersion.current)
+          setErreur(traduireErreur(e).message);
       })
       .finally(() => {
-        if (active) setChargement(false);
+        if (active && checkVersion === authVersion.current)
+          setChargement(false);
       });
     return () => {
       active = false;
+      authVersion.current++;
     };
   }, []);
   const value = useMemo(
@@ -28,19 +50,37 @@ export function AuthProvider({ children }) {
       utilisateur,
       chargement,
       erreur,
-      modifierProfil: async (nom, email) =>
-        setUtilisateur(await authService.modifierProfil(nom, email)),
+      modifierProfil: async (nom, email) => {
+        authVersion.current++;
+        setUtilisateur(await authService.modifierProfil(nom, email));
+      },
       connexion: async (e, p) => {
+        authVersion.current++;
+        setChargement(false);
         setUtilisateur(await authService.connexion(e, p));
         setErreur(null);
       },
       inscription: async (n, e, p) => {
+        authVersion.current++;
+        setChargement(false);
         setUtilisateur(await authService.inscription(n, e, p));
         setErreur(null);
       },
       deconnexion: async () => {
-        await authService.deconnexion();
-        setUtilisateur(null);
+        authVersion.current++;
+        try {
+          await authService.deconnexion();
+          setErreur(null);
+        } catch (e) {
+          const error = traduireErreur(e);
+          setErreur(
+            error.statut === 401
+              ? null
+              : "Déconnexion locale effectuée ; le serveur n’a pas confirmé la fin de session.",
+          );
+        } finally {
+          setUtilisateur(null);
+        }
       },
     }),
     [utilisateur, chargement, erreur],

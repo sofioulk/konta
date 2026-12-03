@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { accountingService } from "@/services";
@@ -16,56 +17,65 @@ export function DataProvider({ children }) {
   );
 }
 function DataSession({ children }) {
-  const { utilisateur } = useAuth(),
-    [data, setData] = useState({
-      comptes: [],
-      journaux: [],
-      ecritures: [],
-    }),
-    [chargement, setChargement] = useState(true),
-    [erreur, setErreur] = useState(null);
-  const rafraichir = useCallback(async () => {
-    setChargement(true);
-    setErreur(null);
-    try {
-      const [comptes, journaux, ecritures] = await Promise.all([
-        accountingService.listerComptes(),
-        accountingService.listerJournaux(),
-        accountingService.listerEcritures(),
-      ]);
-      setData({ comptes, journaux, ecritures });
-    } catch (e) {
-      setErreur(traduireErreur(e).message);
-      throw e;
-    } finally {
-      setChargement(false);
-    }
-  }, []);
-  useEffect(() => {
-    let active = true;
-    if (!utilisateur) return;
-    Promise.all([
+  const { utilisateur } = useAuth();
+  const [data, setData] = useState({
+    comptes: [],
+    journaux: [],
+    ecritures: [],
+  });
+  const [chargement, setChargement] = useState(true);
+  const [actualisation, setActualisation] = useState(false);
+  const [erreur, setErreur] = useState(null);
+  const [erreurActualisation, setErreurActualisation] = useState(null);
+  const version = useRef(0);
+  const mounted = useRef(false);
+  const hasLoaded = useRef(false);
+  const chargerDonnees = async () => {
+    const [comptes, journaux, ecritures] = await Promise.all([
       accountingService.listerComptes(),
       accountingService.listerJournaux(),
       accountingService.listerEcritures(),
-    ])
-      .then(([comptes, journaux, ecritures]) => {
-        if (active) {
-          setData({ comptes, journaux, ecritures });
-          setErreur(null);
-        }
-      })
-      .catch((e) => {
-        if (active) setErreur(traduireErreur(e).message);
-      })
-      .finally(() => {
-        if (active) setChargement(false);
-      });
+    ]);
+    return { comptes, journaux, ecritures };
+  };
+  const rafraichir = useCallback(async () => {
+    const requestVersion = ++version.current;
+    const initial = !hasLoaded.current;
+    if (initial) setChargement(true);
+    else setActualisation(true);
+    setErreurActualisation(null);
+    try {
+      const result = await chargerDonnees();
+      if (mounted.current && requestVersion === version.current) {
+        setData(result);
+        setErreur(null);
+        hasLoaded.current = true;
+      }
+    } catch (e) {
+      if (mounted.current && requestVersion === version.current) {
+        if (initial) setErreur(traduireErreur(e).message);
+        else setErreurActualisation(traduireErreur(e).message);
+      }
+      throw e;
+    } finally {
+      if (mounted.current && requestVersion === version.current) {
+        setChargement(false);
+        setActualisation(false);
+      }
+    }
+  }, []);
+  useEffect(() => {
+    mounted.current = true;
+    if (!utilisateur) return;
+    void rafraichir().catch(() => {});
     return () => {
-      active = false;
+      mounted.current = false;
+      version.current++;
     };
-  }, [utilisateur]);
+  }, [utilisateur?.id, rafraichir]);
   const enregistrer = async (e) => {
+    version.current++;
+    setActualisation(false);
     const saved = data.ecritures.some((x) => x.id === e.id)
       ? await accountingService.modifierEcriture(e)
       : await accountingService.creerEcriture(e);
@@ -73,8 +83,11 @@ function DataSession({ children }) {
       ...d,
       ecritures: [...d.ecritures.filter((x) => x.id !== saved.id), saved],
     }));
+    return saved;
   };
   const supprimer = async (id) => {
+    version.current++;
+    setActualisation(false);
     await accountingService.supprimerEcriture(id);
     setData((d) => ({
       ...d,
@@ -86,7 +99,9 @@ function DataSession({ children }) {
       value={{
         ...data,
         chargement,
+        actualisation,
         erreur,
+        erreurActualisation,
         rafraichir,
         enregistrer,
         supprimer,
