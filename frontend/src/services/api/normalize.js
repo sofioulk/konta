@@ -157,11 +157,11 @@ export function normaliserDeclarationTva(value) {
       field(declaration, "periodeFin", "periode_fin"),
       "declarationTva.periodeFin",
     ),
-    tvaCollecteeCentimes: cents(
+    tvaCollecteeCentimes: signedCents(
       field(declaration, "tvaCollecteeCentimes", "tva_collectee_centimes"),
       "declarationTva.tvaCollecteeCentimes",
     ),
-    tvaDeductibleCentimes: cents(
+    tvaDeductibleCentimes: signedCents(
       field(declaration, "tvaDeductibleCentimes", "tva_deductible_centimes"),
       "declarationTva.tvaDeductibleCentimes",
     ),

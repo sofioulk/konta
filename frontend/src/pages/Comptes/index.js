@@ -5,7 +5,6 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { useData } from "@/context/DataContext";
-import { accountingService } from "@/services";
 import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
 const types = [
   "Actif",
@@ -63,12 +62,9 @@ export default function Comptes() {
     setFieldErrors({});
     focusValidation.current = false;
     try {
-      await accountingService.enregistrerCompte(
-        selected,
-        d.comptes.some((c) => c.id === selected.id),
-      );
-      await d.rafraichir();
+      await d.enregistrerCompte(selected);
       setSelected(null);
+      void d.rafraichir().catch(() => {});
     } catch (e) {
       const result = lireErreurFormulaire(e);
       setError(result.message);
@@ -321,9 +317,9 @@ export default function Comptes() {
                     }
                     setBusy(true);
                     try {
-                      await accountingService.supprimerCompte(selected.id);
-                      await d.rafraichir();
+                      await d.supprimerCompte(selected.id);
                       setSelected(null);
+                      void d.rafraichir().catch(() => {});
                     } catch (e) {
                       setError(traduireErreur(e).message);
                     } finally {
