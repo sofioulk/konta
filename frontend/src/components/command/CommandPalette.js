@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
 import { useData } from "@/context/DataContext";
@@ -17,6 +17,7 @@ const routes = [
   ["Paramètres", "/parametres"],
 ];
 export function CommandPalette({ fermer }) {
+  const listRef = useRef(null);
   const [q, setQ] = useState(""),
     [i, setI] = useState(0),
     nav = useNavigate(),
@@ -45,6 +46,11 @@ export function CommandPalette({ fermer }) {
     else nav(to);
     fermer();
   };
+  useEffect(() => {
+    listRef.current
+      ?.querySelector('[aria-selected="true"]')
+      ?.scrollIntoView({ block: "nearest" });
+  }, [i, items.length]);
   return (
     <Dialog
       titre="Palette de commandes"
@@ -83,12 +89,18 @@ export function CommandPalette({ fermer }) {
           }}
         />
       </div>
-      <div className="command-list" role="listbox" id="command-results">
+      <div
+        ref={listRef}
+        className="command-list"
+        role="listbox"
+        id="command-results"
+      >
         {items.map(([label, to], n) => (
           <button
             id={"command-" + n}
             role="option"
             aria-selected={i === n}
+            tabIndex={-1}
             key={label + to}
             className={"command-item " + (i === n ? "active" : "")}
             onClick={() => go(to)}

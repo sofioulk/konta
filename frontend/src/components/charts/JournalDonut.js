@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { journalColor } from "@/domain/selectors";
-import { formatAmount } from "@/utils/money";
+import { formatAmount, additionnerCentimes } from "@/utils/money";
 export function JournalDonut({ data }) {
   const [amount, setAmount] = useState(false),
     total = data.reduce(
-      (s, d) => s + (amount ? d.montantCentimes : d.nombre),
+      (s, d) =>
+        amount ? additionnerCentimes(s, d.montantCentimes) : s + d.nombre,
       0,
     );
   let offset = 0;
@@ -14,21 +15,13 @@ export function JournalDonut({ data }) {
         <h2>Activité par journal</h2>
         <div
           className="segmented"
-          role="tablist"
+          role="group"
           aria-label="Mesure du graphique"
         >
-          <button
-            role="tab"
-            aria-selected={!amount}
-            onClick={() => setAmount(false)}
-          >
+          <button aria-pressed={!amount} onClick={() => setAmount(false)}>
             Écritures
           </button>
-          <button
-            role="tab"
-            aria-selected={amount}
-            onClick={() => setAmount(true)}
-          >
+          <button aria-pressed={amount} onClick={() => setAmount(true)}>
             Montants
           </button>
         </div>

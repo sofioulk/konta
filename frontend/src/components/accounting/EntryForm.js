@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Trash2, Sparkles, Check } from "lucide-react";
 import { AccountCombobox } from "@/components/accounting/AccountCombobox";
@@ -10,7 +10,6 @@ import { BalanceRing } from "@/components/motion/BalanceRing";
 import { FlowBeams } from "@/components/motion/FlowBeams";
 import { ParticleBurst } from "@/components/motion/ParticleBurst";
 import { useData } from "@/context/DataContext";
-import { useAuth } from "@/context/AuthContext";
 import { usePeriod } from "@/context/PeriodContext";
 import { validerEcriture } from "@/domain/entryValidation";
 import { preparerFlux, totaliserSaisie } from "@/domain/flow";
@@ -21,7 +20,7 @@ import {
   formatMoney,
   formatAmount,
 } from "@/utils/money";
-import { traduireErreur } from "@/services/errors";
+import { lireErreurFormulaire } from "@/services/errors";
 import { configuration } from "@/services";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 const empty = () => ({
@@ -31,13 +30,14 @@ const empty = () => ({
   credit: "",
 });
 export function EntryForm({ existing }) {
-  const d = useData(),
-    { utilisateur } = useAuth(),
-    { periode } = usePeriod(),
-    nav = useNavigate(),
-    reduced = useReducedMotion(),
-    initialJournal =
-      d.journaux.find((j) => j.codeJournal === "VE") ?? d.journaux[0];
+  const formRef = useRef(null);
+  const focusValidation = useRef(false);
+  const d = useData();
+  const { periode, setPeriode } = usePeriod();
+  const nav = useNavigate();
+  const reduced = useReducedMotion();
+  const initialJournal =
+    d.journaux.find((j) => j.codeJournal === "VE") ?? d.journaux[0];
   const suggest = (jid, date) => {
     const code = d.journaux.find((j) => j.id === jid)?.codeJournal ?? "",
       prefix = code + "-" + date.slice(0, 4) + "-";
@@ -50,97 +50,120 @@ export function EntryForm({ existing }) {
       n++;
     return prefix + String(n).padStart(3, "0");
   };
-  const [date, setDate] = useState(
-      existing?.dateEcriture ??
-        (configuration.dateInitiale.startsWith(periode)
-          ? configuration.dateInitiale
-          : periode + "-15"),
-    ),
-    [journal, setJournal] = useState(
-      existing?.journalId ?? initialJournal?.id ?? "",
-    ),
-    [ref, setRef] = useState(
-      existing?.reference ??
-        suggest(
-          initialJournal?.id ?? "",
-          configuration.dateInitiale.startsWith(periode)
-            ? configuration.dateInitiale
-            : periode + "-15",
-        ),
-    ),
-    [auto, setAuto] = useState(!existing),
-    [label, setLabel] = useState(existing?.libelleEcriture ?? ""),
-    [lines, setLines] = useState(() =>
-      existing
-        ? existing.lignes.map((l) => ({
-            id: l.id,
-            compteId: l.compteId,
-            debit: l.debitCentimes ? centimesToDhInput(l.debitCentimes) : "",
-            credit: l.creditCentimes ? centimesToDhInput(l.creditCentimes) : "",
-          }))
-        : [empty(), empty()],
-    ),
-    [errors, setErrors] = useState([]),
-    [busy, setBusy] = useState(false),
-    [saved, setSaved] = useState(false);
+  const initialDate = configuration.dateInitiale.startsWith(periode)
+    ? configuration.dateInitiale
+    : periode + "-15";
+  const [date, setDate] = useState(existing?.dateEcriture ?? initialDate);
+  const [journal, setJournal] = useState(
+    existing?.journalId ?? initialJournal?.id ?? "",
+  );
+  const [reference, setReference] = useState(
+    existing?.reference ?? suggest(initialJournal?.id ?? "", initialDate),
+  );
+  const [auto, setAuto] = useState(!existing);
+  const [label, setLabel] = useState(existing?.libelleEcriture ?? "");
+  const [lignesSaisie, setLignesSaisie] = useState(() =>
+    existing
+      ? existing.lignes.map((l) => ({
+          id: l.id,
+          compteId: l.compteId,
+          debit: l.debitCentimes ? centimesToDhInput(l.debitCentimes) : "",
+          credit: l.creditCentimes ? centimesToDhInput(l.creditCentimes) : "",
+        }))
+      : [empty(), empty()],
+  );
+  const [errors, setErrors] = useState([]);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
   useEffect(() => {
     if (saved) {
       const t = setTimeout(() => nav("/ecritures"), reduced ? 100 : 1700);
       return () => clearTimeout(t);
     }
   }, [saved, nav, reduced]);
-  const parsed = lines.map((l, i) => ({
-      id: l.id,
-      compteId: l.compteId,
-      debitCentimes: parseMoneyInput(l.debit) ?? NaN,
-      creditCentimes: parseMoneyInput(l.credit) ?? NaN,
-      ordre: i + 1,
-    })),
-    totals = totaliserSaisie(parsed),
-    total = { d: totals.debitCentimes, c: totals.creditCentimes },
-    etat = etatEquilibre(total.d, total.c),
-    invalid = totals.invalide;
-  const change = (i, k, v) =>
-    setLines((ls) =>
-      ls.map((l, n) =>
-        n === i
-          ? {
-              ...l,
-              [k]: v,
-              ...(k === "debit" && v
-                ? { credit: "" }
-                : k === "credit" && v
-                  ? { debit: "" }
-                  : {}),
-            }
-          : l,
-      ),
+  useEffect(() => {
+    if (focusValidation.current) {
+      const target =
+        formRef.current?.querySelector('[aria-invalid="true"]') ??
+        formRef.current?.querySelector('[role="alert"]');
+      target?.focus();
+      focusValidation.current = false;
+    }
+  }, [fieldErrors, errors]);
+  const lignesCalculees = lignesSaisie.map((l, i) => ({
+    id: l.id,
+    compteId: l.compteId,
+    debitCentimes: parseMoneyInput(l.debit) ?? NaN,
+    creditCentimes: parseMoneyInput(l.credit) ?? NaN,
+    ordre: i + 1,
+  }));
+  const totauxSaisie = totaliserSaisie(lignesCalculees);
+  const etatBalance = etatEquilibre(
+    totauxSaisie.debitCentimes,
+    totauxSaisie.creditCentimes,
+  );
+  const montantsInvalides = totauxSaisie.invalide;
+  const change = (i, k, v) => {
+    setLignesSaisie((ls) =>
+      ls.map((line, index) => {
+        if (index !== i) return line;
+        const updated = { ...line, [k]: v };
+        if (k === "debit" && v) updated.credit = "";
+        if (k === "credit" && v) updated.debit = "";
+        return updated;
+      }),
     );
+    setFieldErrors((errors) => ({
+      ...errors,
+      [`lignes.${i}.${k}`]: undefined,
+      [`lignes.${i}`]: undefined,
+    }));
+  };
   const submit = async (e) => {
     e.preventDefault();
     if (busy) return;
     const entry = {
-        id: existing?.id ?? crypto.randomUUID(),
+        ...(existing ? { id: existing.id } : {}),
         dateEcriture: date,
-        reference: ref.trim(),
+        reference: reference.trim(),
         libelleEcriture: label.trim(),
         journalId: journal,
-        utilisateurId: utilisateur.id,
-        lignes: parsed,
+        lignes: lignesCalculees,
       },
       errs = validerEcriture(entry, d.ecritures, d.comptes, d.journaux);
     setErrors(errs.map((e) => e.message));
+    setFieldErrors(Object.fromEntries(errs.map((e) => [e.champ, e.message])));
+    focusValidation.current = true;
     if (errs.length) return;
     setBusy(true);
     try {
       await d.enregistrer(entry);
+      setPeriode(entry.dateEcriture.slice(0, 7));
       setSaved(true);
     } catch (e) {
-      setErrors([traduireErreur(e).message]);
+      const result = lireErreurFormulaire(e, {
+        debitCentimes: "debit",
+        creditCentimes: "credit",
+      });
+      setErrors([result.message]);
+      focusValidation.current = true;
+      setFieldErrors(result.champs);
       setBusy(false);
     }
   };
   const example = () => {
+    const hasDraft = Boolean(
+      existing ||
+      (!auto && reference.trim()) ||
+      label.trim() ||
+      lignesSaisie.some((line) => line.compteId || line.debit || line.credit),
+    );
+    if (
+      hasDraft &&
+      !window.confirm("Remplacer la saisie actuelle par un exemple ?")
+    )
+      return;
     const bank = d.comptes.find((c) => c.numeroCompte === "5141"),
       client = d.comptes.find((c) => c.numeroCompte === "3421"),
       jq = d.journaux.find((j) => j.codeJournal === "BQ"),
@@ -151,16 +174,17 @@ export function EntryForm({ existing }) {
         )?.debitCentimes;
     if (!bank || !client || !jq || !value) return;
     setJournal(jq.id);
-    setRef(suggest(jq.id, date));
+    setReference(suggest(jq.id, date));
     setLabel("Encaissement client — virement");
-    setLines([
+    setLignesSaisie([
       { ...empty(), compteId: bank.id, debit: centimesToDhInput(value) },
       { ...empty(), compteId: client.id, credit: centimesToDhInput(value) },
     ]);
     setErrors([]);
+    setFieldErrors({});
   };
   return (
-    <form className="page" onSubmit={submit} noValidate>
+    <form ref={formRef} className="page" onSubmit={submit} noValidate>
       <PageHeader
         titre={existing ? "Modifier l’écriture" : "Nouvelle écriture"}
         description="Chaque ligne porte soit un débit, soit un crédit. L’anneau se referme quand l’écriture est équilibrée."
@@ -179,10 +203,19 @@ export function EntryForm({ existing }) {
                 Journal
                 <select
                   className="select"
+                  aria-label="Journal"
                   value={journal}
+                  aria-invalid={Boolean(fieldErrors.journalId)}
+                  aria-describedby={
+                    fieldErrors.journalId ? "entry-journal-error" : undefined
+                  }
                   onChange={(e) => {
                     setJournal(e.target.value);
-                    if (auto) setRef(suggest(e.target.value, date));
+                    if (auto) setReference(suggest(e.target.value, date));
+                    setFieldErrors((errors) => ({
+                      ...errors,
+                      journalId: undefined,
+                    }));
                   }}
                 >
                   {d.journaux.map((j) => (
@@ -191,37 +224,83 @@ export function EntryForm({ existing }) {
                     </option>
                   ))}
                 </select>
+                {fieldErrors.journalId && (
+                  <small id="entry-journal-error" className="field-error">
+                    {fieldErrors.journalId}
+                  </small>
+                )}
               </label>
               <label className="label">
                 Date
                 <DateInput
                   value={date}
+                  invalid={Boolean(fieldErrors.dateEcriture)}
+                  errorId="entry-date-error"
                   onChange={(value) => {
                     setDate(value);
-                    if (auto) setRef(suggest(journal, value));
+                    if (auto) setReference(suggest(journal, value));
+                    setFieldErrors((errors) => ({
+                      ...errors,
+                      dateEcriture: undefined,
+                    }));
                   }}
                 />
+                {fieldErrors.dateEcriture && (
+                  <small id="entry-date-error" className="field-error">
+                    {fieldErrors.dateEcriture}
+                  </small>
+                )}
               </label>
               <label className="label">
                 Référence
                 <input
                   className="input"
-                  value={ref}
+                  aria-label="Référence"
+                  value={reference}
+                  aria-invalid={Boolean(fieldErrors.reference)}
+                  aria-describedby={
+                    fieldErrors.reference ? "entry-reference-error" : undefined
+                  }
                   onChange={(e) => {
-                    setRef(e.target.value);
+                    setReference(e.target.value);
                     setAuto(false);
+                    setFieldErrors((errors) => ({
+                      ...errors,
+                      reference: undefined,
+                    }));
                   }}
                 />
+                {fieldErrors.reference && (
+                  <small id="entry-reference-error" className="field-error">
+                    {fieldErrors.reference}
+                  </small>
+                )}
               </label>
             </div>
             <label className="label" style={{ marginTop: 14 }}>
               Libellé
               <input
                 className="input"
+                aria-label="Libellé"
                 value={label}
-                onChange={(e) => setLabel(e.target.value)}
+                onChange={(e) => {
+                  setLabel(e.target.value);
+                  setFieldErrors((errors) => ({
+                    ...errors,
+                    libelleEcriture: undefined,
+                  }));
+                }}
+                aria-invalid={Boolean(fieldErrors.libelleEcriture)}
+                aria-describedby={
+                  fieldErrors.libelleEcriture ? "entry-label-error" : undefined
+                }
                 placeholder="Ex. Facture client F-2026-119"
               />
+              {fieldErrors.libelleEcriture && (
+                <small id="entry-label-error" className="field-error">
+                  {fieldErrors.libelleEcriture}
+                </small>
+              )}
             </label>
           </div>
           <div className="glass card">
@@ -230,7 +309,7 @@ export function EntryForm({ existing }) {
               <span className="muted">Montants en DH · format 1 200,00</span>
             </header>
             <div className="entry-lines">
-              {lines.map((l, i) => (
+              {lignesSaisie.map((l, i) => (
                 <div className="entry-line" key={l.id}>
                   <span className="line-number mono muted">{i + 1}</span>
                   <AccountCombobox
@@ -238,41 +317,72 @@ export function EntryForm({ existing }) {
                     value={l.compteId}
                     onChange={(v) => change(i, "compteId", v)}
                     label={"Compte ligne " + (i + 1)}
+                    error={fieldErrors[`lignes.${i}.compteId`]}
+                    errorId={`entry-line-${i}-account-error`}
                   />
                   {["debit", "credit"].map((k) => (
-                    <input
-                      key={k}
-                      className={"input mono amount-input " + k}
-                      inputMode="decimal"
-                      aria-label={
-                        (k === "debit" ? "Débit" : "Crédit") +
-                        " ligne " +
-                        (i + 1)
-                      }
-                      aria-invalid={parseMoneyInput(l[k]) === null}
-                      value={l[k]}
-                      onChange={(e) => change(i, k, e.target.value)}
-                      placeholder={k === "debit" ? "Débit" : "Crédit"}
-                    />
+                    <div className={"entry-amount-field " + k} key={k}>
+                      <input
+                        className="input mono amount-input"
+                        inputMode="decimal"
+                        aria-label={
+                          (k === "debit" ? "Débit" : "Crédit") +
+                          " ligne " +
+                          (i + 1)
+                        }
+                        aria-invalid={
+                          parseMoneyInput(l[k]) === null ||
+                          Boolean(fieldErrors[`lignes.${i}.${k}`]) ||
+                          Boolean(fieldErrors[`lignes.${i}`])
+                        }
+                        aria-describedby={
+                          fieldErrors[`lignes.${i}.${k}`]
+                            ? `entry-line-${i}-${k}-error`
+                            : fieldErrors[`lignes.${i}`]
+                              ? `entry-line-${i}-error`
+                              : undefined
+                        }
+                        value={l[k]}
+                        onChange={(e) => change(i, k, e.target.value)}
+                        placeholder={k === "debit" ? "Débit" : "Crédit"}
+                      />
+                      {fieldErrors[`lignes.${i}.${k}`] && (
+                        <small
+                          id={`entry-line-${i}-${k}-error`}
+                          className="field-error"
+                        >
+                          {fieldErrors[`lignes.${i}.${k}`]}
+                        </small>
+                      )}
+                    </div>
                   ))}
                   <button
                     className="icon-btn"
                     type="button"
-                    disabled={lines.length <= 2}
+                    disabled={lignesSaisie.length <= 2}
                     aria-label={"Supprimer ligne " + (i + 1)}
-                    onClick={() =>
-                      setLines((ls) => ls.filter((x) => x.id !== l.id))
-                    }
+                    onClick={() => {
+                      setLignesSaisie((ls) => ls.filter((x) => x.id !== l.id));
+                      setFieldErrors({});
+                    }}
                   >
                     <Trash2 size={15} />
                   </button>
+                  {fieldErrors[`lignes.${i}`] && (
+                    <small
+                      id={`entry-line-${i}-error`}
+                      className="field-error entry-line-error"
+                    >
+                      {fieldErrors[`lignes.${i}`]}
+                    </small>
+                  )}
                 </div>
               ))}
             </div>
             <footer className="entry-lines-footer row-between">
               <Button
                 type="button"
-                onClick={() => setLines((ls) => [...ls, empty()])}
+                onClick={() => setLignesSaisie((ls) => [...ls, empty()])}
               >
                 <Plus size={15} />
                 Ajouter une ligne
@@ -280,17 +390,17 @@ export function EntryForm({ existing }) {
               <div className="mono">
                 <span>
                   <span className="muted">Débit </span>
-                  {formatAmount(total.d)}
+                  {formatAmount(totauxSaisie.debitCentimes)}
                 </span>
                 <span>
                   <span className="muted">Crédit </span>
-                  {formatAmount(total.c)}
+                  {formatAmount(totauxSaisie.creditCentimes)}
                 </span>
               </div>
             </footer>
           </div>
           {errors.length > 0 && (
-            <div role="alert" className="error">
+            <div role="alert" className="error" tabIndex={-1}>
               {errors.map((e, i) => (
                 <p key={i}>{e}</p>
               ))}
@@ -320,8 +430,8 @@ export function EntryForm({ existing }) {
             <h2>Équilibre</h2>
             <span className="muted">Débit = Crédit</span>
           </header>
-          <BalanceRing etat={etat} large />
-          {invalid && (
+          <BalanceRing etat={etatBalance} large />
+          {montantsInvalides && (
             <p className="rose" aria-live="polite">
               Un montant est invalide.
             </p>
@@ -329,18 +439,21 @@ export function EntryForm({ existing }) {
           <div className="tax-pair">
             <div>
               <span className="muted">Débit</span>
-              <p className="mono">{formatMoney(total.d)}</p>
+              <p className="mono">{formatMoney(totauxSaisie.debitCentimes)}</p>
             </div>
             <div>
               <span className="muted">Crédit</span>
-              <p className="mono">{formatMoney(total.c)}</p>
+              <p className="mono">{formatMoney(totauxSaisie.creditCentimes)}</p>
             </div>
           </div>
         </aside>
       </div>
       {saved && (
         <>
-          <FlowBeams reference={ref} flux={preparerFlux(parsed, d.comptes)} />
+          <FlowBeams
+            reference={reference}
+            flux={preparerFlux(lignesCalculees, d.comptes)}
+          />
           <ParticleBurst />
         </>
       )}

@@ -1,10 +1,21 @@
-import { useId, useState } from "react";
-export function AccountCombobox({ comptes, value, onChange, label }) {
+import { useEffect, useId, useRef, useState } from "react";
+export function AccountCombobox({
+  comptes,
+  value,
+  onChange,
+  label,
+  error,
+  errorId,
+}) {
   const id = useId(),
+    listRef = useRef(null),
     [open, setOpen] = useState(false),
     [query, setQuery] = useState(""),
     [active, setActive] = useState(0);
   const selected = comptes.find((c) => c.id === value);
+  const selectedLabel = selected
+    ? selected.numeroCompte + " — " + selected.libelleCompte
+    : "";
   const options = comptes
     .filter((c) =>
       (c.numeroCompte + " " + c.libelleCompte)
@@ -12,6 +23,12 @@ export function AccountCombobox({ comptes, value, onChange, label }) {
         .includes(query.toLocaleLowerCase("fr")),
     )
     .sort((a, b) => a.numeroCompte.localeCompare(b.numeroCompte));
+  useEffect(() => {
+    if (open)
+      listRef.current
+        ?.querySelector('[aria-selected="true"]')
+        ?.scrollIntoView({ block: "nearest" });
+  }, [open, active, options.length]);
   const pick = (c) => {
     onChange(c.id);
     setOpen(false);
@@ -24,24 +41,21 @@ export function AccountCombobox({ comptes, value, onChange, label }) {
         className="input"
         role="combobox"
         aria-label={label}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
         aria-expanded={open}
         aria-controls={id}
         aria-autocomplete="list"
         aria-activedescendant={
           open && options[active] ? id + "-" + active : undefined
         }
-        value={
-          open
-            ? query
-            : selected
-              ? selected.numeroCompte + " — " + selected.libelleCompte
-              : ""
-        }
+        value={open ? query || selectedLabel : selectedLabel}
         placeholder="Rechercher un compte…"
-        onFocus={() => {
+        onFocus={(e) => {
           setOpen(true);
           setQuery("");
           setActive(0);
+          e.target.select();
         }}
         onChange={(e) => {
           setQuery(e.target.value);
@@ -74,8 +88,14 @@ export function AccountCombobox({ comptes, value, onChange, label }) {
           }
         }}
       />
+      {error && (
+        <small id={errorId} className="field-error">
+          {error}
+        </small>
+      )}
       {open && (
         <div
+          ref={listRef}
           id={id}
           role="listbox"
           aria-label={label}

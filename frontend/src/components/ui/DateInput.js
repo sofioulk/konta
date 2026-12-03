@@ -1,12 +1,14 @@
 import { Calendar } from "lucide-react";
 import { dateFrVersIso, dateValide, formatDate } from "@/utils/dates";
-export function DateInput({ value, onChange }) {
+export function DateInput({ value, onChange, errorId, invalid = false }) {
   return (
     <div className="date-input">
       <input
         className="input"
         type="text"
         aria-label="Date"
+        aria-invalid={invalid}
+        aria-describedby={invalid ? errorId : undefined}
         inputMode="numeric"
         placeholder="JJ/MM/AAAA"
         value={/^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDate(value) : value}
@@ -16,6 +18,8 @@ export function DateInput({ value, onChange }) {
       <input
         className="native-date-picker"
         type="date"
+        min="1900-01-01"
+        max="2099-12-31"
         aria-label="Choisir une date dans le calendrier"
         value={dateValide(value) ? value : ""}
         onChange={(e) => onChange(e.target.value)}
