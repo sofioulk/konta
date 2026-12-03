@@ -78,6 +78,13 @@ assert.equal(snapshot.value.tvaDeductibleCentimes, -200);
 assert.equal(snapshot.value.montantNetCentimes, -300);
 assert.equal((await first.call("DELETE", `/api/ecritures/${reversal.value.id}`)).status, 204);
 assert.equal((await first.call("GET", "/api/declarations-tva")).value[0].montantNetCentimes, -300);
+assert.equal((await first.call("POST", "/api/logout")).status, 204);
+assert.equal((await first.call("GET", "/api/user")).status, 401);
+await first.call("GET", "/sanctum/csrf-cookie");
+assert.equal((await first.call("POST", "/api/login", {
+  email: `konta-${tag}-one@example.ma`, password: "password123",
+})).status, 200);
+assert.equal((await first.call("GET", "/api/ecritures")).value.length, 1);
 
 const second = client();
 await second.call("GET", "/sanctum/csrf-cookie");
@@ -91,4 +98,4 @@ assert.deepEqual((await second.call("GET", "/api/declarations-tva")).value, []);
 assert.equal((await second.call("GET", `/api/ecritures/${opening.value.id}`)).status, 404);
 assert.equal((await second.call("DELETE", `/api/ecritures/${opening.value.id}`)).status, 404);
 assert.equal((await second.call("DELETE", `/api/comptes/${account["5141"]}`)).status, 404);
-console.log("Live API flow passed: persistence, opening balance, balance, VAT reversal and freeze, validation, user isolation.");
+console.log("Live API flow passed: cookies, logout/login, persistence, opening balance, balance, VAT reversal and freeze, validation, user isolation.");

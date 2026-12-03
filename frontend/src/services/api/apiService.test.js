@@ -9,10 +9,9 @@ import { AxiosError } from "axios";
 import {
   comptesDemo,
   ecrituresDemo,
-  journauxDemo,
   utilisateurDemo,
 } from "../mock/demoData";
-import { chargerCollection, lirePageCollection } from "./collections";
+import { chargerCollection } from "./collections";
 import { normaliserDeclarationTva } from "./normalize";
 beforeEach(() => vi.restoreAllMocks());
 describe("contrat REST Laravel", () => {
@@ -354,193 +353,25 @@ describe("DTO Laravel vers modèle frontend", () => {
   });
 });
 
-describe("collections paginées", () => {
-  const page = (current, last, total, items) => ({
-    data: {
-      data: items,
-      links: {
-        next: current < last ? `/api/ecritures?page=${current + 1}` : null,
-      },
-      meta: {
-        current_page: current,
-        last_page: last,
-        total,
-        per_page: 2,
-      },
-    },
-  });
-
-  it("conserve les métadonnées Laravel pour contrôler la complétude", () => {
-    expect(
-      lirePageCollection(
-        page(1, 2, 3, [{ id: "a" }]).data,
-        "/api/ecritures",
-        1,
-      ),
-    ).toEqual({
-      items: [{ id: "a" }],
-      pagination: {
-        currentPage: 1,
-        lastPage: 2,
-        total: 3,
-        perPage: 2,
-        next: "/api/ecritures?page=2",
-      },
+describe("collections complètes", () => {
+  it("charge une seule liste brute complète", async () => {
+    const get = vi.spyOn(http, "get").mockResolvedValue({
+      data: [{ id: "older" }, { id: "current" }],
     });
-  });
-
-  it.each([
-    ["listerComptes", "/api/comptes", comptesDemo[0]],
-    ["listerJournaux", "/api/journaux", journauxDemo[0]],
-    ["listerEcritures", "/api/ecritures", ecrituresDemo[0]],
-    [
-      "listerDeclarationsTva",
-      "/api/declarations-tva",
-      {
-        id: "t1",
-        periodeDebut: "2026-11-01",
-        periodeFin: "2026-11-30",
-        tvaCollecteeCentimes: 20000,
-        tvaDeductibleCentimes: 10000,
-        montantNetCentimes: 10000,
-        dateGeneration: "2026-11-30T12:00:00.000Z",
-        utilisateurId: "u1",
-      },
-    ],
-  ])(
-    "charge toutes les pages avant de rendre %s",
-    async (method, path, fixture) => {
-      const items = ["older", "current", "latest"].map((id) => ({
-        ...fixture,
-        id,
-      }));
-      const get = vi
-        .spyOn(http, "get")
-        .mockImplementation(async (_url, options) =>
-          options?.params?.page === 2
-            ? page(2, 2, 3, items.slice(2))
-            : page(1, 2, 3, items.slice(0, 2)),
-        );
-      expect(await accounting[method]()).toEqual(items);
-      expect(get.mock.calls).toEqual([[path], [path, { params: { page: 2 } }]]);
-    },
-  );
-
-  it("accepte une liste brute ou une enveloppe explicitement complète", async () => {
-    const get = vi.spyOn(http, "get");
-    get.mockResolvedValueOnce({ data: [{ id: "a" }] });
-    expect(await chargerCollection("/api/comptes")).toEqual([{ id: "a" }]);
-    get.mockResolvedValueOnce({
-      data: { data: [{ id: "b" }], meta: { complete: true } },
-    });
-    expect(await chargerCollection("/api/comptes")).toEqual([{ id: "b" }]);
-  });
-
-  it.each([
-    [{ data: [{ id: 1 }, { id: "1" }], meta: { complete: true } }],
-    [[{ id: "a" }, { id: "a" }]],
-    [[{ id: " " }]],
-  ])(
-    "rejette les identifiants invalides ou dupliqués sans pagination",
-    async (body) => {
-      vi.spyOn(http, "get").mockResolvedValue({ data: body });
-      await expect(chargerCollection("/api/comptes")).rejects.toMatchObject({
-        statut: 502,
-      });
-    },
-  );
-
-  it("accepte aussi la pagination native de Laravel à la racine", async () => {
-    const get = vi.spyOn(http, "get");
-    get.mockResolvedValueOnce({
-      data: {
-        current_page: 1,
-        last_page: 2,
-        total: 3,
-        per_page: 2,
-        next_page_url: "/api/comptes?page=2",
-        data: [{ id: "a" }, { id: "b" }],
-      },
-    });
-    get.mockResolvedValueOnce({
-      data: {
-        current_page: 2,
-        last_page: 2,
-        total: 3,
-        per_page: 2,
-        next_page_url: null,
-        data: [{ id: "c" }],
-      },
-    });
-    expect(await chargerCollection("/api/comptes")).toEqual([
-      { id: "a" },
-      { id: "b" },
-      { id: "c" },
+    expect(await chargerCollection("/api/ecritures")).toEqual([
+      { id: "older" },
+      { id: "current" },
     ]);
+    expect(get).toHaveBeenCalledOnce();
   });
 
   it.each([
-    [{ data: [{ id: "a" }] }, "métadonnées"],
-    [page(2, 2, 1, [{ id: "a" }]).data, "métadonnées"],
-    [{ data: null }, "liste data"],
-    [
-      { data: [{ id: "a" }], meta: { complete: true, current_page: 1 } },
-      "paginée",
-    ],
-  ])("rejette une page ambiguë ou malformée", async (body, message) => {
-    vi.spyOn(http, "get").mockResolvedValue({ data: body });
-    await expect(accounting.listerEcritures()).rejects.toMatchObject({
-      statut: 502,
-      message: expect.stringContaining(message),
-    });
-  });
-
-  it("rejette un total incomplet au lieu de calculer un rapport partiel", async () => {
-    vi.spyOn(http, "get").mockResolvedValue(page(1, 1, 2, [{ id: "a" }]));
-    await expect(accounting.listerEcritures()).rejects.toMatchObject({
-      statut: 502,
-    });
-  });
-
-  it("rejette les doublons ou les totaux changeants entre pages", async () => {
-    const get = vi.spyOn(http, "get");
-    get.mockResolvedValueOnce(page(1, 2, 3, [{ id: "a" }, { id: "b" }]));
-    get.mockResolvedValueOnce(page(2, 2, 3, [{ id: "a" }]));
-    await expect(accounting.listerEcritures()).rejects.toMatchObject({
-      statut: 502,
-    });
-    get.mockResolvedValueOnce(page(1, 2, 3, [{ id: "a" }, { id: "b" }]));
-    get.mockResolvedValueOnce(page(2, 2, 4, [{ id: "c" }, { id: "d" }]));
-    await expect(accounting.listerEcritures()).rejects.toMatchObject({
-      statut: 502,
-    });
-  });
-
-  it("rejette une page intermédiaire vide", async () => {
-    const get = vi.spyOn(http, "get");
-    get.mockResolvedValueOnce(page(1, 3, 5, [{ id: "a" }, { id: "b" }]));
-    get.mockResolvedValueOnce(page(2, 3, 5, []));
-    await expect(accounting.listerEcritures()).rejects.toMatchObject({
-      statut: 502,
-    });
-    expect(get).toHaveBeenCalledTimes(2);
-  });
-
-  it("rejette une page intermédiaire courte même si le total est atteint ensuite", async () => {
-    const get = vi.spyOn(http, "get");
-    get.mockResolvedValueOnce(page(1, 3, 5, [{ id: "a" }]));
-    get.mockResolvedValueOnce(page(2, 3, 5, [{ id: "b" }, { id: "c" }]));
-    get.mockResolvedValueOnce(page(3, 3, 5, [{ id: "d" }, { id: "e" }]));
-    await expect(chargerCollection("/api/ecritures")).rejects.toMatchObject({
-      statut: 502,
-    });
-    expect(get).toHaveBeenCalledTimes(1);
-  });
-
-  it("rejette un lien next incohérent avec la page courante", async () => {
-    const body = page(1, 2, 3, [{ id: "a" }, { id: "b" }]);
-    body.data.links.next = null;
-    vi.spyOn(http, "get").mockResolvedValue(body);
+    { data: { data: [{ id: "a" }] } },
+    { data: null },
+    { data: [{ id: "a" }, { id: "a" }] },
+    { data: [{ id: " " }] },
+  ])("refuse une réponse incomplète ou invalide", async (response) => {
+    vi.spyOn(http, "get").mockResolvedValue(response);
     await expect(chargerCollection("/api/ecritures")).rejects.toMatchObject({
       statut: 502,
     });
