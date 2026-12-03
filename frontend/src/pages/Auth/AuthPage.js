@@ -240,7 +240,7 @@ export function AuthPage({ inscription = false }) {
               <button
                 type="button"
                 className="text-btn"
-                onClick={() => setError("Disponible dans la version connectée")}
+                onClick={() => setError("La récupération du mot de passe n’est pas disponible dans cette version.")}
               >
                 Mot de passe oublié ?
               </button>
