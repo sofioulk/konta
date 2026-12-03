@@ -30,40 +30,64 @@ import { useEffect, useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { MagneticButton } from "@/components/motion/MagneticButton";
 import { periodLabel } from "@/utils/dates";
-import { traduireErreur } from "@/services/errors";
 import { Logo } from "@/components/brand/Logo";
 const nav = [
-  ["/", "Tableau de bord", LayoutDashboard, "Pilotage"],
-  ["/comptes", "Plan comptable", Library, "Référentiels"],
-  ["/journaux", "Journaux", BookOpen, "Référentiels"],
-  ["/ecritures", "Écritures", PenLine, "Saisie"],
-  ["/journal-comptable", "Journal comptable", ScrollText, "États"],
-  ["/grand-livre", "Grand livre", BookText, "États"],
-  ["/balance-generale", "Balance", Scale, "États"],
-  ["/tva", "TVA", Receipt, "Fiscalité"],
+  {
+    to: "/",
+    label: "Tableau de bord",
+    Icon: LayoutDashboard,
+    group: "Pilotage",
+  },
+  {
+    to: "/comptes",
+    label: "Plan comptable",
+    Icon: Library,
+    group: "Référentiels",
+  },
+  { to: "/journaux", label: "Journaux", Icon: BookOpen, group: "Référentiels" },
+  { to: "/ecritures", label: "Écritures", Icon: PenLine, group: "Saisie" },
+  {
+    to: "/journal-comptable",
+    label: "Journal comptable",
+    Icon: ScrollText,
+    group: "États",
+  },
+  { to: "/grand-livre", label: "Grand livre", Icon: BookText, group: "États" },
+  { to: "/balance-generale", label: "Balance", Icon: Scale, group: "États" },
+  { to: "/tva", label: "TVA", Icon: Receipt, group: "Fiscalité" },
 ];
+const years = Array.from({ length: 200 }, (_, index) => 2099 - index);
 export function AppShell() {
-  const { theme, toggle } = useTheme(),
-    { periode, setPeriode } = usePeriod(),
-    auth = useAuth(),
-    [cmd, setCmd] = useState(false),
-    [more, setMore] = useState(false),
-    [logoutError, setLogoutError] = useState(""),
-    [loggingOut, setLoggingOut] = useState(false),
-    [collapsed, setCollapsed] = useState(() => innerWidth < 1100),
-    navTo = useNavigate(),
-    loc = useLocation(),
-    current = nav.find(([to]) =>
-      to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(to),
-    );
+  const { theme, toggle } = useTheme();
+  const { periode, setPeriode, erreurPeriode } = usePeriod();
+  const auth = useAuth();
+  const [cmd, setCmd] = useState(false);
+  const [more, setMore] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => innerWidth < 1100);
+  const navTo = useNavigate();
+  const loc = useLocation();
+  const current = nav.find(({ to }) =>
+    to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(to),
+  );
+  const logout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await auth.deconnexion();
+      navTo("/connexion");
+    } finally {
+      setLoggingOut(false);
+    }
+  };
   useEffect(() => {
-    const open = () => setCmd(true),
-      key = (e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-          e.preventDefault();
-          setCmd((v) => !v);
-        }
-      };
+    const open = () => setCmd(true);
+    const key = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmd((v) => !v);
+      }
+    };
     addEventListener("keydown", key);
     addEventListener("konta-command", open);
     return () => {
@@ -111,9 +135,9 @@ export function AppShell() {
             <Lock size={13} className="side-label muted" />
           </div>
           <nav className="nav" aria-label="Navigation principale">
-            {nav.map(([to, label, Icon, group], i) => (
+            {nav.map(({ to, label, Icon, group }, i) => (
               <div key={to}>
-                {(i === 0 || group !== nav[i - 1][3]) && (
+                {(i === 0 || group !== nav[i - 1].group) && (
                   <div className="nav-label">{group}</div>
                 )}
                 <NavLink end={to === "/"} title={label} to={to}>
@@ -124,7 +148,11 @@ export function AppShell() {
             ))}
           </nav>
           <div className="sidebar-bottom">
-            <NavLink className="settings-link" to="/parametres">
+            <NavLink
+              className="settings-link"
+              to="/parametres"
+              aria-label="Paramètres"
+            >
               <Settings size={18} />
               <span className="side-label">Paramètres</span>
             </NavLink>
@@ -135,21 +163,10 @@ export function AppShell() {
                 <small>{auth.utilisateur?.email}</small>
               </div>
               <button
-                className="icon-btn side-label"
+                className="icon-btn"
                 aria-label="Déconnexion"
                 disabled={loggingOut}
-                onClick={async () => {
-                  setLoggingOut(true);
-                  setLogoutError("");
-                  try {
-                    await auth.deconnexion();
-                    navTo("/connexion");
-                  } catch (error) {
-                    setLogoutError(traduireErreur(error).message);
-                  } finally {
-                    setLoggingOut(false);
-                  }
-                }}
+                onClick={logout}
               >
                 <LogOut size={16} />
               </button>
@@ -168,7 +185,7 @@ export function AppShell() {
             <nav className="breadcrumbs" aria-label="Fil d’Ariane">
               <span>{configuration.entreprise}</span>
               <ChevronRight size={14} />
-              <span>{current?.[3] ?? "Compte"}</span>
+              <span>{current?.group ?? "Compte"}</span>
               <ChevronRight size={14} />
               <strong>
                 {loc.pathname.endsWith("nouvelle")
@@ -179,28 +196,45 @@ export function AppShell() {
                       ? "TVA et déclarations"
                       : loc.pathname === "/balance-generale"
                         ? "Balance générale"
-                        : (current?.[1] ?? "Paramètres")}
+                        : (current?.label ?? "Paramètres")}
               </strong>
             </nav>
             <div className="top-actions">
-              <label className="period-select">
+              <label
+                className={"period-select" + (erreurPeriode ? " invalid" : "")}
+              >
                 <Calendar size={15} />
                 <select
+                  className="period-year"
+                  aria-label="Année"
+                  value={periode.slice(0, 4)}
+                  onChange={(event) =>
+                    setPeriode(event.target.value + periode.slice(4))
+                  }
+                >
+                  {years.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </select>
+                <select
                   aria-label="Période"
+                  aria-invalid={Boolean(erreurPeriode)}
+                  aria-describedby={
+                    erreurPeriode ? "tva-period-error" : undefined
+                  }
                   value={periode}
                   onChange={(e) => setPeriode(e.target.value)}
                 >
-                  {Array.from(
-                    { length: 12 },
-                    (_, i) =>
-                      periode.slice(0, 4) +
-                      "-" +
-                      String(i + 1).padStart(2, "0"),
-                  ).map((p) => (
-                    <option key={p} value={p}>
-                      {periodLabel(p)}
-                    </option>
-                  ))}
+                  {Array.from({ length: 12 }, (_, index) => {
+                    const month = `${periode.slice(0, 4)}-${String(index + 1).padStart(2, "0")}`;
+                    return (
+                      <option key={month} value={month}>
+                        {periodLabel(month).replace(/\s+\d{4}$/, "")}
+                      </option>
+                    );
+                  })}
                 </select>
               </label>
               <button
@@ -231,13 +265,8 @@ export function AppShell() {
             </div>
           </header>
           <main className="content">
-            {logoutError && (
-              <div className="error" role="alert">
-                {logoutError}
-              </div>
-            )}
             <div className="print-heading">
-              KONTA — {current?.[1]}
+              KONTA — {current?.label}
               <p>
                 {configuration.entreprise} · {periodLabel(periode)} · Document
                 interne indicatif
@@ -248,7 +277,7 @@ export function AppShell() {
         </div>
       </div>
       <nav className="mobile-nav" aria-label="Navigation mobile" data-noprint>
-        {[nav[0], nav[3], nav[5], nav[7]].map(([to, label, Icon]) => (
+        {[nav[0], nav[3], nav[5], nav[7]].map(({ to, label, Icon }) => (
           <NavLink end={to === "/"} key={to} to={to}>
             <Icon size={20} />
             <span>{to === "/" ? "Accueil" : label}</span>
@@ -270,21 +299,29 @@ export function AppShell() {
         <Dialog titre="Plus" fermer={() => setMore(false)}>
           <nav className="more-links">
             {[
-              ...nav.filter(([p]) =>
+              ...nav.filter(({ to }) =>
                 [
                   "/comptes",
                   "/journaux",
                   "/journal-comptable",
                   "/balance-generale",
-                ].includes(p),
+                ].includes(to),
               ),
-              ["/parametres", "Paramètres", Settings, "Compte"],
-            ].map(([to, label, I]) => (
+              { to: "/parametres", label: "Paramètres", Icon: Settings },
+            ].map(({ to, label, Icon }) => (
               <NavLink key={to} to={to} onClick={() => setMore(false)}>
-                <I size={18} />
+                <Icon size={18} />
                 {label}
               </NavLink>
             ))}
+            <button
+              className="more-logout"
+              onClick={logout}
+              disabled={loggingOut}
+            >
+              <LogOut size={18} />
+              Déconnexion
+            </button>
           </nav>
         </Dialog>
       )}

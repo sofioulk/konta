@@ -94,6 +94,28 @@ function DataSession({ children }) {
       ecritures: d.ecritures.filter((e) => e.id !== id),
     }));
   };
+  const enregistrerCompte = async (compte) => {
+    version.current++;
+    setActualisation(false);
+    const saved = await accountingService.enregistrerCompte(
+      compte,
+      data.comptes.some((item) => item.id === compte.id),
+    );
+    setData((current) => ({
+      ...current,
+      comptes: [...current.comptes.filter((item) => item.id !== saved.id), saved],
+    }));
+    return saved;
+  };
+  const supprimerCompte = async (id) => {
+    version.current++;
+    setActualisation(false);
+    await accountingService.supprimerCompte(id);
+    setData((current) => ({
+      ...current,
+      comptes: current.comptes.filter((item) => item.id !== id),
+    }));
+  };
   return (
     <C.Provider
       value={{
@@ -105,6 +127,8 @@ function DataSession({ children }) {
         rafraichir,
         enregistrer,
         supprimer,
+        enregistrerCompte,
+        supprimerCompte,
       }}
     >
       {children}

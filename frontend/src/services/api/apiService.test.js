@@ -13,8 +13,25 @@ import {
   utilisateurDemo,
 } from "../mock/demoData";
 import { chargerCollection, lirePageCollection } from "./collections";
+import { normaliserDeclarationTva } from "./normalize";
 beforeEach(() => vi.restoreAllMocks());
 describe("contrat REST Laravel", () => {
+  it("accepte les montants TVA signés des extournes", () => {
+    expect(normaliserDeclarationTva({
+      id: 1,
+      periodeDebut: "2026-11-01",
+      periodeFin: "2026-11-30",
+      tvaCollecteeCentimes: -500,
+      tvaDeductibleCentimes: -200,
+      montantNetCentimes: -300,
+      dateGeneration: "2026-12-01T10:00:00Z",
+      utilisateurId: 7,
+    })).toMatchObject({
+      tvaCollecteeCentimes: -500,
+      tvaDeductibleCentimes: -200,
+      montantNetCentimes: -300,
+    });
+  });
   it("envoie les cookies Sanctum et le jeton XSRF", () => {
     expect(http.defaults.withCredentials).toBe(true);
     expect(http.defaults.withXSRFToken).toBe(true);

@@ -171,8 +171,8 @@ export function EntryForm({ existing }) {
         .flatMap((e) => e.lignes)
         .find(
           (l) => l.compteId === client?.id && l.debitCentimes > 0,
-        )?.debitCentimes;
-    if (!bank || !client || !jq || !value) return;
+        )?.debitCentimes ?? 120000;
+    if (!bank || !client || !jq) return;
     setJournal(jq.id);
     setReference(suggest(jq.id, date));
     setLabel("Encaissement client — virement");
