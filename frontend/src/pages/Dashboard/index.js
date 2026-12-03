@@ -55,9 +55,7 @@ export default function Dashboard() {
               <h2>Situation de la période</h2>
               {(d.entries.length > 0 || !d.balance.equilibree) && (
                 <span
-                  className={
-                    d.balance.equilibree ? "badge integrity" : "error"
-                  }
+                  className={d.balance.equilibree ? "badge integrity" : "error"}
                   role="status"
                 >
                   <ShieldCheck size={14} />

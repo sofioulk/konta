@@ -1,4 +1,6 @@
 /** @import { Compte, Ecriture, Periode } from "@/types" */
+import { additionnerCentimes } from "@/utils/money";
+import { verifierIntegrite } from "./entryValidation";
 
 /**
  * @typedef {Object} LigneBalance
@@ -19,25 +21,30 @@
  * @property {string[]} ecrituresDesequilibrees
  */
 
-export function calculerBalance(comptes, ecritures, periode) {
+export function calculerBalance(comptes, ecritures, periode, journaux) {
   const lignes = comptes
     .map((compte) => {
-      let initial = 0,
-        debit = 0,
-        credit = 0;
-      ecritures.forEach((e) =>
-        e.lignes
-          .filter((l) => l.compteId === compte.id)
-          .forEach((l) => {
-            if (e.dateEcriture < periode.debut)
-              initial += l.debitCentimes - l.creditCentimes;
-            else if (e.dateEcriture <= periode.fin) {
-              debit += l.debitCentimes;
-              credit += l.creditCentimes;
-            }
-          }),
+      let initial = 0;
+      let debit = 0;
+      let credit = 0;
+      for (const ecriture of ecritures) {
+        for (const ligne of ecriture.lignes) {
+          if (ligne.compteId !== compte.id) continue;
+          if (ecriture.dateEcriture < periode.debut) {
+            initial = additionnerCentimes(
+              initial,
+              ligne.debitCentimes - ligne.creditCentimes,
+            );
+          } else if (ecriture.dateEcriture <= periode.fin) {
+            debit = additionnerCentimes(debit, ligne.debitCentimes);
+            credit = additionnerCentimes(credit, ligne.creditCentimes);
+          }
+        }
+      }
+      const solde = additionnerCentimes(
+        additionnerCentimes(initial, debit),
+        -credit,
       );
-      const solde = initial + debit - credit;
       return {
         compte,
         soldeInitialCentimes: initial,
@@ -54,21 +61,19 @@ export function calculerBalance(comptes, ecritures, periode) {
         l.mouvementCreditCentimes,
     );
   const totalDebitCentimes = lignes.reduce(
-      (s, l) => s + l.mouvementDebitCentimes,
-      0,
-    ),
-    totalCreditCentimes = lignes.reduce(
-      (s, l) => s + l.mouvementCreditCentimes,
-      0,
-    );
-  const ecrituresDesequilibrees = ecritures
-    .filter((e) => e.dateEcriture <= periode.fin)
-    .filter(
-      (e) =>
-        e.lignes.reduce((s, l) => s + l.debitCentimes - l.creditCentimes, 0) !==
-        0,
-    )
-    .map((e) => e.reference);
+    (total, ligne) => additionnerCentimes(total, ligne.mouvementDebitCentimes),
+    0,
+  );
+  const totalCreditCentimes = lignes.reduce(
+    (total, ligne) => additionnerCentimes(total, ligne.mouvementCreditCentimes),
+    0,
+  );
+  const ecrituresDesequilibrees = verifierIntegrite(
+    ecritures,
+    comptes,
+    journaux,
+    periode.fin,
+  );
   return {
     lignes,
     totalDebitCentimes,
@@ -76,7 +81,11 @@ export function calculerBalance(comptes, ecritures, periode) {
     equilibree:
       totalDebitCentimes === totalCreditCentimes &&
       lignes.reduce(
-        (s, l) => s + l.soldeDebiteurCentimes - l.soldeCrediteurCentimes,
+        (total, ligne) =>
+          additionnerCentimes(
+            total,
+            ligne.soldeDebiteurCentimes - ligne.soldeCrediteurCentimes,
+          ),
         0,
       ) === 0 &&
       ecrituresDesequilibrees.length === 0,

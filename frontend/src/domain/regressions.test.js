@@ -12,8 +12,14 @@ import { validerEcriture } from "./entryValidation";
 import { calculerGrandLivre } from "./ledger";
 import { calculerBalance } from "./balance";
 import { calculerTva } from "./tva";
-import { dhToCentimes, parseMoneyInput, formatMoney } from "@/utils/money";
+import {
+  dhToCentimes,
+  parseMoneyInput,
+  formatMoney,
+  additionnerCentimes,
+} from "@/utils/money";
 import { dateValide } from "@/utils/dates";
+import { periodeVersBornes } from "@/context/PeriodContext";
 import { dansPeriode, mouvementsQuotidiens } from "./selectors";
 const p = { debut: "2026-11-01", fin: "2026-11-30" },
   entry = () => structuredClone(ecrituresDemo[0]),
@@ -41,6 +47,16 @@ describe("saisie et précision", () => {
   );
   it("accepte le 29 février bissextile", () =>
     expect(dateValide("2024-02-29")).toBe(true));
+  it("borne les années et atteint les mois des autres années", () => {
+    expect(dateValide("1899-12-31")).toBe(false);
+    expect(dateValide("1900-01-01")).toBe(true);
+    expect(dateValide("2099-12-31")).toBe(true);
+    expect(dateValide("2100-01-01")).toBe(false);
+    expect(periodeVersBornes("2024-02")).toEqual({
+      debut: "2024-02-01",
+      fin: "2024-02-29",
+    });
+  });
   it("refuse les références dupliquées avec espaces et casse différente", () => {
     const e = entry();
     e.id = "new";
@@ -122,10 +138,34 @@ describe("rapports sans perte de lignes", () => {
       b = entry();
     a.lignes[0].debitCentimes += 100;
     b.lignes[0].debitCentimes -= 100;
-    const balance = calculerBalance(comptesDemo, [a, b], p);
+    const balance = calculerBalance(comptesDemo, [a, b], p, journauxDemo);
     expect(balance.totalDebitCentimes).toBe(balance.totalCreditCentimes);
     expect(balance.equilibree).toBe(false);
     expect(balance.ecrituresDesequilibrees).toHaveLength(2);
+  });
+  it("refuse de déclarer équilibrées des références comptables orphelines", () => {
+    const orphanAccount = entry();
+    orphanAccount.lignes[0].compteId = "missing";
+    const orphanJournal = entry();
+    orphanJournal.journalId = "missing";
+    expect(
+      calculerBalance(comptesDemo, [orphanAccount], p, journauxDemo).equilibree,
+    ).toBe(false);
+    expect(
+      calculerBalance(comptesDemo, [orphanJournal], p, journauxDemo).equilibree,
+    ).toBe(false);
+  });
+  it("signale une somme hors de la plage sûre", () => {
+    expect(() => additionnerCentimes(Number.MAX_SAFE_INTEGER, 1)).toThrow();
+  });
+  it("refuse une configuration TVA sans les deux comptes", () => {
+    expect(() =>
+      calculerTva(
+        comptesDemo.filter((compte) => compte.numeroCompte !== "4455"),
+        ecrituresDemo,
+        p,
+      ),
+    ).toThrow("4455");
   });
   it("calcule un crédit de TVA et les extournes", () => {
     const e = entry();
@@ -164,6 +204,7 @@ describe("rapports sans perte de lignes", () => {
 describe("service en mémoire", () => {
   beforeEach(async () => {
     await service.reinitialiserDemo?.();
+    await mockAuthService.connexion("test@konta.ma", "demo1234");
   });
   it("refuse aussi une écriture invalide au niveau du service", async () => {
     const e = entry();
@@ -178,7 +219,7 @@ describe("service en mémoire", () => {
     );
   });
   it("fige la TVA après modification ultérieure des écritures", async () => {
-    await service.creerDeclarationTva({
+    const saved = await service.creerDeclarationTva({
       id: "snapshot",
       periodeDebut: p.debut,
       periodeFin: p.fin,
@@ -188,6 +229,9 @@ describe("service en mémoire", () => {
       dateGeneration: "2026-11-13",
       utilisateurId: "u1",
     });
+    expect(saved.id).not.toBe("snapshot");
+    expect(saved.utilisateurId).toBe("u1");
+    expect(saved.montantNetCentimes).toBe(10000);
     await service.supprimerEcriture("e1");
     expect((await service.listerDeclarationsTva())[0].montantNetCentimes).toBe(
       10000,
@@ -197,19 +241,62 @@ describe("service en mémoire", () => {
     await expect(service.supprimerCompte("c3421")).rejects.toThrow("utilisé");
   });
   it("gère création et suppression de compte libre", async () => {
-    await service.enregistrerCompte({
+    const saved = await service.enregistrerCompte({
       id: "new",
       numeroCompte: "1234",
       libelleCompte: "Compte de test",
       typeCompte: "Actif",
     });
-    expect((await service.listerComptes()).some((c) => c.id === "new")).toBe(
+    expect(saved.id).not.toBe("new");
+    expect((await service.listerComptes()).some((c) => c.id === saved.id)).toBe(
       true,
     );
-    await service.supprimerCompte("new");
-    expect((await service.listerComptes()).some((c) => c.id === "new")).toBe(
+    await service.supprimerCompte(saved.id);
+    expect((await service.listerComptes()).some((c) => c.id === saved.id)).toBe(
       false,
     );
+  });
+  it("attribue les IDs, l’ordre des lignes et le propriétaire côté service", async () => {
+    const draft = entry();
+    draft.id = "client-entry";
+    draft.reference = "VE-2026-NEW";
+    draft.utilisateurId = "another-user";
+    draft.lignes = draft.lignes.map((line, index) => ({
+      ...line,
+      id: `client-line-${index}`,
+      ordre: 90 - index,
+    }));
+    const saved = await service.creerEcriture(draft);
+    expect(saved.id).not.toBe(draft.id);
+    expect(saved.utilisateurId).toBe("u1");
+    expect(saved.lignes.map((line) => line.ordre)).toEqual([1, 2, 3]);
+    expect(
+      saved.lignes.every((line) => !line.id.startsWith("client-line")),
+    ).toBe(true);
+    const updated = await service.modifierEcriture({
+      ...saved,
+      utilisateurId: "another-user",
+      lignes: saved.lignes.map((line) => ({ ...line, id: "spoofed" })),
+    });
+    expect(updated.id).toBe(saved.id);
+    expect(updated.utilisateurId).toBe("u1");
+    expect(updated.lignes.every((line) => line.id !== "spoofed")).toBe(true);
+  });
+  it("refuse les mutations sans session", async () => {
+    await mockAuthService.deconnexion();
+    await expect(
+      service.enregistrerCompte({
+        numeroCompte: "1234",
+        libelleCompte: "Compte",
+        typeCompte: "Actif",
+      }),
+    ).rejects.toMatchObject({ statut: 401 });
+    await expect(service.creerEcriture(entry())).rejects.toMatchObject({
+      statut: 401,
+    });
+    await expect(
+      service.creerDeclarationTva({ periodeDebut: p.debut, periodeFin: p.fin }),
+    ).rejects.toMatchObject({ statut: 401 });
   });
   it("authentifie, modifie le profil et déconnecte", async () => {
     await mockAuthService.connexion("test@konta.ma", "demo1234");

@@ -29,7 +29,7 @@ describe("domaine comptable", () => {
     );
   });
   it("produit une balance équilibrée à 1 800 DH", () => {
-    const b = calculerBalance(comptesDemo, ecrituresDemo, p);
+    const b = calculerBalance(comptesDemo, ecrituresDemo, p, journauxDemo);
     expect(b.totalDebitCentimes).toBe(180000);
     expect(b.totalCreditCentimes).toBe(180000);
     expect(b.equilibree).toBe(true);

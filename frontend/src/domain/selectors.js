@@ -11,8 +11,8 @@ export const totaux = (es) =>
     .flatMap((e) => e.lignes)
     .reduce(
       (a, l) => ({
-        debitCentimes: a.debitCentimes + l.debitCentimes,
-        creditCentimes: a.creditCentimes + l.creditCentimes,
+        debitCentimes: additionnerCentimes(a.debitCentimes, l.debitCentimes),
+        creditCentimes: additionnerCentimes(a.creditCentimes, l.creditCentimes),
       }),
       { debitCentimes: 0, creditCentimes: 0 },
     );
@@ -30,13 +30,13 @@ export function mouvementsQuotidiens(es, p) {
     nombre = 0;
   return Array.from(
     {
-      length: new Date(Number(p.slice(0, 4)), Number(p.slice(5)), 0).getDate(),
+      length: joursDansMois(p),
     },
     (_, i) => {
       const date = p + "-" + String(i + 1).padStart(2, "0"),
         entries = es.filter((e) => e.dateEcriture === date),
         jourCentimes = totaux(entries).debitCentimes;
-      cumul += jourCentimes;
+      cumul = additionnerCentimes(cumul, jourCentimes);
       nombre += entries.length;
       return { date, jourCentimes, cumulCentimes: cumul, nombre };
     },
@@ -56,3 +56,5 @@ export function etatEquilibre(debitCentimes, creditCentimes) {
     arcCredit: (creditCentimes / max) * 50,
   };
 }
+import { additionnerCentimes } from "@/utils/money";
+import { joursDansMois } from "@/utils/dates";

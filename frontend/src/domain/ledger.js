@@ -1,4 +1,5 @@
 /** @import { Compte, Ecriture, Periode } from "@/types" */
+import { additionnerCentimes } from "@/utils/money";
 
 /**
  * @typedef {Object} LigneGrandLivre
@@ -22,9 +23,13 @@ export function calculerGrandLivre(compte, ecritures, periode) {
     .filter((e) => e.dateEcriture < periode.debut)
     .flatMap((e) => e.lignes)
     .filter((l) => l.compteId === compte.id)
-    .reduce((s, l) => s + l.debitCentimes - l.creditCentimes, 0);
+    .reduce(
+      (s, l) => additionnerCentimes(s, l.debitCentimes - l.creditCentimes),
+      0,
+    );
   let solde = soldeOuvertureCentimes;
-  const lignes = ecritures
+  const lignes = [];
+  const ecrituresPeriode = ecritures
     .filter(
       (e) => e.dateEcriture >= periode.debut && e.dateEcriture <= periode.fin,
     )
@@ -32,22 +37,25 @@ export function calculerGrandLivre(compte, ecritures, periode) {
       (a, b) =>
         a.dateEcriture.localeCompare(b.dateEcriture) ||
         a.reference.localeCompare(b.reference),
-    )
-    .flatMap((ecriture) =>
-      [...ecriture.lignes]
-        .sort((a, b) => a.ordre - b.ordre)
-        .filter((l) => l.compteId === compte.id)
-        .map((l) => {
-          solde += l.debitCentimes - l.creditCentimes;
-          return {
-            id: l.id,
-            ecriture,
-            debitCentimes: l.debitCentimes,
-            creditCentimes: l.creditCentimes,
-            soldeCentimes: solde,
-          };
-        }),
     );
+  for (const ecriture of ecrituresPeriode) {
+    for (const ligne of [...ecriture.lignes].sort(
+      (a, b) => a.ordre - b.ordre,
+    )) {
+      if (ligne.compteId !== compte.id) continue;
+      solde = additionnerCentimes(
+        solde,
+        ligne.debitCentimes - ligne.creditCentimes,
+      );
+      lignes.push({
+        id: ligne.id,
+        ecriture,
+        debitCentimes: ligne.debitCentimes,
+        creditCentimes: ligne.creditCentimes,
+        soldeCentimes: solde,
+      });
+    }
+  }
   return {
     compte,
     soldeOuvertureCentimes,
