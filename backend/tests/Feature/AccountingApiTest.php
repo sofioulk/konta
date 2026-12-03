@@ -1,0 +1,173 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Account;
+use App\Models\Journal;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class AccountingApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function register(string $email): array
+    {
+        $response = $this->withHeaders(['Origin' => 'http://localhost:5173', 'Referer' => 'http://localhost:5173/'])
+            ->postJson('/api/register', [
+                'name' => 'Étudiant Test', 'email' => $email,
+                'password' => 'password123', 'password_confirmation' => 'password123',
+            ]);
+        $response->assertCreated();
+        return $response->json();
+    }
+
+    public function test_register_seeds_only_the_new_users_ledger_and_entries_validate(): void
+    {
+        $first = $this->register('first@example.ma');
+        $accounts = $this->getJson('/api/comptes')->assertOk()->json();
+        $journals = $this->getJson('/api/journaux')->assertOk()->json();
+        $this->assertCount(8, $accounts);
+        $this->assertCount(5, $journals);
+        $this->assertSame([], $this->getJson('/api/ecritures')->assertOk()->json());
+        $ids = collect($accounts)->pluck('id', 'numeroCompte');
+        $bank = $journals[0]['id'];
+        $entry = [
+            'dateEcriture' => '2026-11-30', 'reference' => 'BQ-TEST-001',
+            'libelleEcriture' => 'Encaissement client', 'journalId' => $bank,
+            'lignes' => [
+                ['compteId' => $ids['5141'], 'debitCentimes' => 120000, 'creditCentimes' => 0],
+                ['compteId' => $ids['3421'], 'debitCentimes' => 0, 'creditCentimes' => 120000],
+            ],
+        ];
+        $saved = $this->postJson('/api/ecritures', $entry)->assertCreated()->json();
+        $this->assertSame($first['id'], $saved['utilisateurId']);
+        $this->assertSame(120000, $saved['lignes'][0]['debitCentimes']);
+        $this->assertCount(1, $this->getJson('/api/ecritures')->assertOk()->json());
+        $this->postJson('/api/ecritures', [...$entry, 'reference' => 'BQ-BAD', 'lignes' => [
+            ['compteId' => $ids['5141'], 'debitCentimes' => 100, 'creditCentimes' => 0],
+            ['compteId' => $ids['3421'], 'debitCentimes' => 0, 'creditCentimes' => 99],
+        ]])->assertUnprocessable()->assertJsonValidationErrors('equilibre');
+        $this->deleteJson('/api/comptes/'.$ids['5141'])->assertStatus(409);
+
+        $this->postJson('/api/logout')->assertNoContent();
+        $second = $this->register('second@example.ma');
+        $this->assertNotSame($first['id'], $second['id']);
+        Sanctum::actingAs(User::findOrFail($second['id']));
+        $this->assertSame([], $this->getJson('/api/ecritures')->assertOk()->json());
+        $this->getJson('/api/ecritures/'.$saved['id'])->assertNotFound();
+        $this->putJson('/api/ecritures/'.$saved['id'], $entry)->assertNotFound();
+        $this->deleteJson('/api/ecritures/'.$saved['id'])->assertNotFound();
+        $this->getJson('/api/comptes')->assertOk()->assertJsonCount(8);
+    }
+
+    public function test_vat_snapshot_recalculates_signed_reversals_and_stays_frozen(): void
+    {
+        $this->register('vat@example.ma');
+        $accounts = collect($this->getJson('/api/comptes')->json())->pluck('id', 'numeroCompte');
+        $journal = collect($this->getJson('/api/journaux')->json())->firstWhere('codeJournal', 'OD')['id'];
+        $entry = [
+            'dateEcriture' => '2026-11-15', 'reference' => 'OD-REV-001',
+            'libelleEcriture' => 'Extourne TVA', 'journalId' => $journal,
+            'lignes' => [
+                ['compteId' => $accounts['4455'], 'debitCentimes' => 500, 'creditCentimes' => 0],
+                ['compteId' => $accounts['3455'], 'debitCentimes' => 0, 'creditCentimes' => 200],
+                ['compteId' => $accounts['5141'], 'debitCentimes' => 0, 'creditCentimes' => 300],
+            ],
+        ];
+        $savedEntry = $this->postJson('/api/ecritures', $entry)->assertCreated()->json();
+        $period = ['periodeDebut' => '2026-11-01', 'periodeFin' => '2026-11-30'];
+        $snapshot = $this->postJson('/api/declarations-tva', [...$period, 'montantNetCentimes' => 999999])->assertCreated()->json();
+        $this->assertSame(-500, $snapshot['tvaCollecteeCentimes']);
+        $this->assertSame(-200, $snapshot['tvaDeductibleCentimes']);
+        $this->assertSame(-300, $snapshot['montantNetCentimes']);
+        $this->assertStringContainsString('T', $snapshot['dateGeneration']);
+        $this->deleteJson('/api/ecritures/'.$savedEntry['id'])->assertNoContent();
+        $this->assertSame(-300, $this->getJson('/api/declarations-tva')->assertOk()->json()[0]['montantNetCentimes']);
+    }
+
+    public function test_account_crud_and_entry_update_replace_lines_atomically(): void
+    {
+        $this->register('crud@example.ma');
+        $accounts = collect($this->getJson('/api/comptes')->json())->pluck('id', 'numeroCompte');
+        $journal = collect($this->getJson('/api/journaux')->json())->firstWhere('codeJournal', 'OD')['id'];
+        $created = $this->postJson('/api/comptes', [
+            'numeroCompte' => '9999', 'libelleCompte' => 'Compte libre', 'typeCompte' => 'Actif',
+        ])->assertCreated()->json();
+        $this->putJson('/api/comptes/'.$created['id'], [
+            'numeroCompte' => '9999', 'libelleCompte' => 'Compte corrigé', 'typeCompte' => 'Actif',
+        ])->assertOk()->assertJsonPath('libelleCompte', 'Compte corrigé');
+        $this->deleteJson('/api/comptes/'.$created['id'])->assertNoContent();
+
+        $entry = [
+            'dateEcriture' => '2026-11-30', 'reference' => 'OD-UPDATE', 'libelleEcriture' => 'Mouvement', 'journalId' => $journal,
+            'lignes' => [
+                ['compteId' => $accounts['5141'], 'debitCentimes' => 1000, 'creditCentimes' => 0],
+                ['compteId' => $accounts['3421'], 'debitCentimes' => 0, 'creditCentimes' => 1000],
+            ],
+        ];
+        $saved = $this->postJson('/api/ecritures', $entry)->assertCreated()->json();
+        $updated = $this->putJson('/api/ecritures/'.$saved['id'], [
+            ...$entry,
+            'lignes' => [
+                ['compteId' => $accounts['5141'], 'debitCentimes' => 2500, 'creditCentimes' => 0],
+                ['compteId' => $accounts['3421'], 'debitCentimes' => 0, 'creditCentimes' => 2500],
+            ],
+        ])->assertOk()->json();
+        $this->assertSame(2500, $updated['lignes'][0]['debitCentimes']);
+        $this->assertNotSame($saved['lignes'][0]['id'], $updated['lignes'][0]['id']);
+        $this->assertCount(2, $updated['lignes']);
+        $this->putJson('/api/ecritures/'.$saved['id'], [
+            ...$entry, 'lignes' => [
+                ['compteId' => $accounts['5141'], 'debitCentimes' => 2500, 'creditCentimes' => 0],
+                ['compteId' => $accounts['3421'], 'debitCentimes' => 0, 'creditCentimes' => 2400],
+            ],
+        ])->assertUnprocessable();
+        $this->getJson('/api/ecritures/'.$saved['id'])->assertOk()->assertJsonPath('lignes.0.debitCentimes', 2500);
+    }
+
+    public function test_seeding_repairs_missing_defaults_for_an_existing_user(): void
+    {
+        $user = $this->register('seed@example.ma');
+        Account::where('user_id', $user['id'])->where('numero_compte', '5161')->delete();
+
+        $this->artisan('db:seed')->assertSuccessful();
+        $this->assertSame(8, Account::where('user_id', $user['id'])->count());
+        $this->assertSame(5, Journal::where('user_id', $user['id'])->count());
+
+        $this->artisan('db:seed')->assertSuccessful();
+        $this->assertSame(8, Account::where('user_id', $user['id'])->count());
+        $this->assertSame(5, Journal::where('user_id', $user['id'])->count());
+    }
+
+    public function test_entry_lines_must_be_a_list_with_valid_order(): void
+    {
+        $this->register('lines@example.ma');
+        $accounts = collect($this->getJson('/api/comptes')->json())->pluck('id', 'numeroCompte');
+        $journal = collect($this->getJson('/api/journaux')->json())->firstWhere('codeJournal', 'OD')['id'];
+        $entry = [
+            'dateEcriture' => '2026-11-30',
+            'reference' => 'OD-LINES',
+            'libelleEcriture' => 'Contrôle des lignes',
+            'journalId' => $journal,
+            'lignes' => [
+                ['compteId' => $accounts['5141'], 'debitCentimes' => 100, 'creditCentimes' => 0, 'ordre' => 1],
+                ['compteId' => $accounts['3421'], 'debitCentimes' => 0, 'creditCentimes' => 100, 'ordre' => 2],
+            ],
+        ];
+
+        $this->postJson('/api/ecritures', [...$entry, 'lignes' => ['bad', 'lines']])
+            ->assertUnprocessable()->assertJsonValidationErrors('lignes.0');
+        $this->postJson('/api/ecritures', [...$entry, 'lignes' => [1 => $entry['lignes'][0], 2 => $entry['lignes'][1]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('lignes');
+        $this->postJson('/api/ecritures', [
+            ...$entry,
+            'lignes' => [$entry['lignes'][0], [...$entry['lignes'][1], 'ordre' => 1]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('lignes.1.ordre');
+
+        $this->postJson('/api/ecritures', $entry)->assertCreated()
+            ->assertJsonPath('lignes.1.ordre', 2);
+    }
+}
