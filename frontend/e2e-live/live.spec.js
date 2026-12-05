@@ -1,4 +1,11 @@
 import { test, expect } from "@playwright/test";
+import { requireIsolatedLiveTestTarget } from "../scripts/live-test-safety.mjs";
+
+test.beforeEach(async (_fixtures, testInfo) => {
+  const { frontendUrl } = await requireIsolatedLiveTestTarget();
+  if (new URL(testInfo.project.use.baseURL).origin !== frontendUrl)
+    throw new Error("Live tests refused: Playwright must use the verified isolated frontend.");
+});
 
 test("navigateur réel : inscription, écriture persistée, balance et TVA", async ({ page }) => {
   const errors = [];
@@ -68,12 +75,22 @@ test("navigateur réel : CRUD, contrôles, rapports, instantané et profil", asy
 
   await page.getByRole("link", { name: "Écritures", exact: true }).first().click();
   await page.getByRole("link", { name: "Nouvelle écriture" }).click();
-  await page.getByRole("button", { name: "Remplir un exemple" }).click();
+  await page.getByRole("combobox", { name: "Journal" }).selectOption({ label: "BQ — Banque" });
   await page.getByLabel("Référence", { exact: true }).fill(reference);
-  await page.getByLabel("Crédit ligne 2").fill("1199");
+  await page.getByLabel("Libellé", { exact: true }).fill("Encaissement client avec TVA");
+  await page.getByRole("button", { name: "Ajouter une ligne" }).click();
+  for (const [line, number] of [[1, "5141"], [2, "7111"], [3, "4455"]]) {
+    await page.getByRole("combobox", { name: `Compte ligne ${line}` }).fill(number);
+    await page.getByRole("listbox", { name: `Compte ligne ${line}` })
+      .getByRole("option", { name: new RegExp(`^${number}\\b`) }).click();
+  }
+  await page.getByLabel("Débit ligne 1").fill("1200");
+  await page.getByLabel("Crédit ligne 2").fill("999");
+  await page.getByLabel("Crédit ligne 3").fill("200");
   await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
-  await page.getByLabel("Crédit ligne 2").fill("1200");
+  await page.getByLabel("Crédit ligne 2").fill("1000");
+  await expect(page.locator(".balance-summary")).toContainText("Écriture équilibrée");
   await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
   await expect(page.getByRole("button", { name: reference, exact: true })).toBeVisible();
   await page.getByLabel("Rechercher une écriture").fill(reference);
@@ -118,7 +135,8 @@ test("navigateur réel : CRUD, contrôles, rapports, instantané et profil", asy
   await page.getByRole("link", { name: `Modifier ${reference}` }).click();
   await page.getByLabel("Libellé", { exact: true }).fill("Encaissement modifié");
   await page.getByLabel("Débit ligne 1").fill("1500");
-  await page.getByLabel("Crédit ligne 2").fill("1500");
+  await page.getByLabel("Crédit ligne 2").fill("1300");
+  await expect(page.getByLabel("Crédit ligne 3")).toHaveValue("200,00");
   await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
   await expect(page.getByRole("row").filter({ hasText: reference })).toContainText("1 500,00");
   await page.reload();

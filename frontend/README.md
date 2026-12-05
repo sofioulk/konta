@@ -6,6 +6,8 @@ Les sources, composants et tests utilisent l’extension `.js`. Le JSX existant 
 
 ## Lancer et voir l’application
 
+Pour le projet complet avec API Laravel et MySQL, suivre [le démarrage Docker à la racine](../README.md). La procédure ci-dessous lance seulement le frontend en mode démonstration par défaut.
+
 Depuis la racine du dépôt, dans le terminal de VS Code :
 
 ```powershell
@@ -69,7 +71,7 @@ Les six entités sont documentées dans `src/types/index.js`. Les rapports sont 
 
 ## Brancher Laravel
 
-Passer `VITE_DATA_SOURCE=api`, définir l’origine du backend et redémarrer Vite. L’adaptateur attend les contrats suivants ; leur présence dans le backend n’a pas été vérifiée ni modifiée.
+Passer `VITE_DATA_SOURCE=api`, définir l’origine du backend et redémarrer Vite. Docker Compose le fait automatiquement. Les endpoints ci-dessous sont implémentés dans `backend/routes/api.php` et ont été vérifiés sur la pile Laravel/MySQL locale.
 
 | Méthode | Chemin | Contrat |
 | --- | --- | --- |
@@ -123,6 +125,6 @@ Configurer l’origine exacte du frontend dans CORS, `supports_credentials=true`
 
 ## Vérifications et limites
 
-Le bilan exécuté, l’arborescence, la correspondance écran/animation → fichier et les écarts connus sont dans [le rapport de vérification](../documentation/refactor-verification.md). Les tests HTTP utilisent un transport simulé : ils ne certifient pas une intégration avec un serveur Laravel réel.
+Le bilan du refactor frontend, l’arborescence et la correspondance écran/animation → fichier sont dans [le rapport de vérification](../documentation/refactor-verification.md). Les tests unitaires HTTP utilisent un transport simulé ; `scripts/live-api-flow.mjs` et `e2e-live/live.spec.js` vérifient séparément la vraie API Laravel avec MySQL.
 
-Aucun commit ni push n’est effectué. `backend/` et `design-export/` restent hors du périmètre des modifications.
+Ce frontend peut aussi fonctionner en démo sans backend ; pour la soutenance de l'application complète, utiliser le lancement Docker en mode API.

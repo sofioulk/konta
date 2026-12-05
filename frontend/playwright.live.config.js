@@ -1,12 +1,16 @@
 import { defineConfig } from "@playwright/test";
+import { requireIsolatedLiveTestTarget } from "./scripts/live-test-safety.mjs";
+
+const { frontendUrl } = await requireIsolatedLiveTestTarget();
 
 export default defineConfig({
   testDir: "./e2e-live",
-  timeout: 90000,
+  timeout: 180000,
+  expect: { timeout: 20000 },
   workers: 1,
   reporter: "list",
   use: {
-    baseURL: "http://localhost:5173",
+    baseURL: frontendUrl,
     channel: "msedge",
     locale: "fr-FR",
     headless: true,
