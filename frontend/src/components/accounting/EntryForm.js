@@ -164,21 +164,18 @@ export function EntryForm({ existing }) {
       !window.confirm("Remplacer la saisie actuelle par un exemple ?")
     )
       return;
-    const bank = d.comptes.find((c) => c.numeroCompte === "5141"),
-      client = d.comptes.find((c) => c.numeroCompte === "3421"),
-      jq = d.journaux.find((j) => j.codeJournal === "BQ"),
-      value = d.ecritures
-        .flatMap((e) => e.lignes)
-        .find(
-          (l) => l.compteId === client?.id && l.debitCentimes > 0,
-        )?.debitCentimes ?? 120000;
-    if (!bank || !client || !jq) return;
-    setJournal(jq.id);
-    setReference(suggest(jq.id, date));
-    setLabel("Encaissement client — virement");
+    const client = d.comptes.find((c) => c.numeroCompte === "3421"),
+      sales = d.comptes.find((c) => c.numeroCompte === "7111"),
+      vat = d.comptes.find((c) => c.numeroCompte === "4455"),
+      salesJournal = d.journaux.find((j) => j.codeJournal === "VE");
+    if (!client || !sales || !vat || !salesJournal) return;
+    setJournal(salesJournal.id);
+    setReference(suggest(salesJournal.id, date));
+    setLabel("Vente de marchandises à crédit — TVA 20 %");
     setLignesSaisie([
-      { ...empty(), compteId: bank.id, debit: centimesToDhInput(value) },
-      { ...empty(), compteId: client.id, credit: centimesToDhInput(value) },
+      { ...empty(), compteId: client.id, debit: centimesToDhInput(120000) },
+      { ...empty(), compteId: sales.id, credit: centimesToDhInput(100000) },
+      { ...empty(), compteId: vat.id, credit: centimesToDhInput(20000) },
     ]);
     setErrors([]);
     setFieldErrors({});

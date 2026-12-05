@@ -19,9 +19,43 @@ test("l’exemple fonctionne pour un nouvel espace sans écritures", async ({ pa
   await page.getByRole("link", { name: "Écritures", exact: true }).first().click();
   await page.getByRole("link", { name: "Nouvelle écriture", exact: true }).click();
   await page.getByRole("button", { name: "Remplir un exemple" }).click();
-  await expect(page.getByLabel("Journal", { exact: true })).not.toHaveValue("");
-  await expect(page.getByLabel("Référence", { exact: true })).not.toHaveValue("");
-  await expect(page.getByLabel("Libellé", { exact: true })).not.toHaveValue("");
+  await expect(page.getByLabel("Journal", { exact: true })).toHaveValue("jVE");
+  await expect(page.getByLabel("Libellé", { exact: true })).toHaveValue(
+    "Vente de marchandises à crédit — TVA 20 %",
+  );
+  await expect(
+    page.getByRole("combobox", { name: "Compte ligne 1" }),
+  ).toHaveValue(/3421/);
+  await expect(
+    page.getByRole("combobox", { name: "Compte ligne 2" }),
+  ).toHaveValue(/7111/);
+  await expect(
+    page.getByRole("combobox", { name: "Compte ligne 3" }),
+  ).toHaveValue(/4455/);
+  await expect(page.getByLabel("Débit ligne 1")).toHaveValue("1200,00");
+  await expect(page.getByLabel("Crédit ligne 2")).toHaveValue("1000,00");
+  await expect(page.getByLabel("Crédit ligne 3")).toHaveValue("200,00");
+
+  await page.getByLabel("Référence", { exact: true }).fill("VE-EXEMPLE-VIDE");
+  await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await expect(page).toHaveURL(/\/ecritures$/);
+  await expect(
+    page.getByRole("row", { name: /VE-EXEMPLE-VIDE/ }),
+  ).toContainText("3 lignes");
+
+  await page
+    .getByRole("link", { name: "Balance", exact: true })
+    .first()
+    .click();
+  const client = page.getByRole("row", { name: /3421 Clients/ });
+  const sales = page.getByRole("row", { name: /7111 Ventes de marchandises/ });
+  const vat = page.getByRole("row", { name: /4455 TVA facturée/ });
+  await expect(client.getByRole("cell").nth(3)).toHaveText("1 200,00");
+  await expect(client.getByRole("cell").nth(5)).toHaveText("1 200,00");
+  await expect(sales.getByRole("cell").nth(4)).toHaveText("1 000,00");
+  await expect(sales.getByRole("cell").nth(6)).toHaveText("1 000,00");
+  await expect(vat.getByRole("cell").nth(4)).toHaveText("200,00");
+  await expect(vat.getByRole("cell").nth(6)).toHaveText("200,00");
 });
 
 test("un compte confirmé reste visible si son rafraîchissement échoue", async ({ page }) => {

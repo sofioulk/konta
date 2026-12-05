@@ -130,12 +130,12 @@ test("parcours complet, CRUD, états vides et absence d’erreurs console", asyn
   await expect(page.getByRole("alert")).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Remplir un exemple" }).click();
-  await page.getByLabel("Référence", { exact: true }).fill("BQ-TEST-001");
+  await page.getByLabel("Référence", { exact: true }).fill("VE-TEST-001");
   await page
     .getByRole("button", { name: "Enregistrer l’écriture", exact: true })
     .click();
   await expect(page).toHaveURL(/\/ecritures$/);
-  await page.getByRole("button", { name: "BQ-TEST-001", exact: true }).click();
+  await page.getByRole("button", { name: "VE-TEST-001", exact: true }).click();
   await page
     .getByRole("button", { name: "Modifier l’écriture", exact: true })
     .click();
@@ -150,22 +150,22 @@ test("parcours complet, CRUD, états vides et absence d’erreurs console", asyn
   await page.getByLabel("Date", { exact: true }).fill("14/11/2026");
   await page
     .getByLabel("Libellé", { exact: true })
-    .fill("Encaissement corrigé");
+    .fill("Vente corrigée");
   await page
     .getByRole("button", { name: "Enregistrer l’écriture", exact: true })
     .click();
   await expect(page).toHaveURL(/\/ecritures$/);
   await expect(
     page.getByRole("cell", {
-      name: "Encaissement corrigé 2 lignes",
+      name: "Vente corrigée 3 lignes",
       exact: true,
     }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "BQ-TEST-001", exact: true }).click();
+  await page.getByRole("button", { name: "VE-TEST-001", exact: true }).click();
   await page.getByRole("button", { name: "Supprimer", exact: true }).click();
   await page.getByRole("button", { name: "Confirmer", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "BQ-TEST-001", exact: true }),
+    page.getByRole("button", { name: "VE-TEST-001", exact: true }),
   ).toHaveCount(0);
   for (const label of [
     "Plan comptable",
@@ -585,7 +585,7 @@ test("périodes extrêmes, écriture enregistrée et déconnexion mobile", async
     .click();
   await page.getByLabel("Date", { exact: true }).fill("14/11/2026");
   await page.getByRole("button", { name: "Remplir un exemple" }).click();
-  await page.getByLabel("Référence", { exact: true }).fill("BQ-PERIODE-TEST");
+  await page.getByLabel("Référence", { exact: true }).fill("VE-PERIODE-TEST");
   await page
     .getByRole("button", { name: "Enregistrer l’écriture", exact: true })
     .click();
@@ -594,7 +594,7 @@ test("périodes extrêmes, écriture enregistrée et déconnexion mobile", async
   );
   await expect(page).toHaveURL(/\/ecritures$/);
   await expect(
-    page.getByRole("button", { name: "BQ-PERIODE-TEST", exact: true }),
+    page.getByRole("button", { name: "VE-PERIODE-TEST", exact: true }),
   ).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
