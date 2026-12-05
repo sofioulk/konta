@@ -159,6 +159,7 @@ class EntryController extends Controller
         $entry->lines()->delete();
         foreach ($lines as $index => $line) {
             EntryLine::create([
+                'user_id' => $entry->user_id,
                 'entry_id' => $entry->id,
                 'account_id' => $line['compteId'],
                 'debit_centimes' => $line['debitCentimes'],

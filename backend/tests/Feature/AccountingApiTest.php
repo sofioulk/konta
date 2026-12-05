@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\Account;
 use App\Models\Journal;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -128,17 +130,25 @@ class AccountingApiTest extends TestCase
         $this->getJson('/api/ecritures/'.$saved['id'])->assertOk()->assertJsonPath('lignes.0.debitCentimes', 2500);
     }
 
-    public function test_seeding_repairs_missing_defaults_for_an_existing_user(): void
+    public function test_existing_account_choices_survive_migration_and_seeding(): void
     {
         $user = $this->register('seed@example.ma');
-        Account::where('user_id', $user['id'])->where('numero_compte', '5161')->delete();
+        $cash = Account::where('user_id', $user['id'])->where('numero_compte', '5161')->firstOrFail();
+        $supplier = Account::where('user_id', $user['id'])->where('numero_compte', '4411')->firstOrFail();
 
-        $this->artisan('db:seed')->assertSuccessful();
-        $this->assertSame(8, Account::where('user_id', $user['id'])->count());
-        $this->assertSame(5, Journal::where('user_id', $user['id'])->count());
+        $this->deleteJson('/api/comptes/'.$cash->id)->assertNoContent();
+        $this->putJson('/api/comptes/'.$supplier->id, [
+            'numeroCompte' => '4499', 'libelleCompte' => 'Fournisseurs', 'typeCompte' => 'Passif',
+        ])->assertOk()->assertJsonPath('id', $supplier->id);
 
+        $this->artisan('migrate', ['--force' => true])->assertSuccessful();
         $this->artisan('db:seed')->assertSuccessful();
-        $this->assertSame(8, Account::where('user_id', $user['id'])->count());
+        $this->assertSame(7, Account::where('user_id', $user['id'])->count());
+        $this->assertDatabaseMissing('accounts', ['user_id' => $user['id'], 'numero_compte' => '5161']);
+        $this->assertDatabaseMissing('accounts', ['user_id' => $user['id'], 'numero_compte' => '4411']);
+        $this->assertDatabaseHas('accounts', [
+            'id' => $supplier->id, 'user_id' => $user['id'], 'numero_compte' => '4499',
+        ]);
         $this->assertSame(5, Journal::where('user_id', $user['id'])->count());
     }
 
@@ -169,5 +179,113 @@ class AccountingApiTest extends TestCase
 
         $this->postJson('/api/ecritures', $entry)->assertCreated()
             ->assertJsonPath('lignes.1.ordre', 2);
+    }
+
+    public function test_database_rejects_cross_user_journals_and_accounts(): void
+    {
+        $first = $this->register('owner@example.ma');
+        $firstAccounts = collect($this->getJson('/api/comptes')->json())->pluck('id', 'numeroCompte');
+        $firstJournal = collect($this->getJson('/api/journaux')->json())->firstWhere('codeJournal', 'VE')['id'];
+
+        $this->postJson('/api/logout')->assertNoContent();
+        $second = $this->register('other@example.ma');
+        $otherAccount = Account::where('user_id', $second['id'])->where('numero_compte', '3421')->firstOrFail()->id;
+        $otherJournal = Journal::where('user_id', $second['id'])->where('code_journal', 'VE')->firstOrFail()->id;
+
+        $this->assertForeignKeyRejects(fn () => DB::table('entries')->insert([
+            'user_id' => $first['id'], 'journal_id' => $otherJournal,
+            'date_ecriture' => '2026-11-30', 'reference' => 'VE-WRONG-OWNER',
+            'libelle_ecriture' => 'Journal étranger',
+        ]));
+
+        Sanctum::actingAs(User::findOrFail($first['id']));
+        $saved = $this->postJson('/api/ecritures', [
+            'dateEcriture' => '2026-11-30', 'reference' => 'VE-OWNER-001',
+            'libelleEcriture' => 'Vente test', 'journalId' => $firstJournal,
+            'lignes' => [
+                ['compteId' => $firstAccounts['3421'], 'debitCentimes' => 120000, 'creditCentimes' => 0],
+                ['compteId' => $firstAccounts['7111'], 'debitCentimes' => 0, 'creditCentimes' => 120000],
+            ],
+        ])->assertCreated()->json();
+        $this->assertSame(
+            [$first['id'], $first['id']],
+            DB::table('entry_lines')->where('entry_id', $saved['id'])->orderBy('ordre')->pluck('user_id')->all(),
+        );
+
+        $this->assertForeignKeyRejects(fn () => DB::table('entry_lines')->insert([
+            'user_id' => $first['id'], 'entry_id' => $saved['id'], 'account_id' => $otherAccount,
+            'debit_centimes' => 100, 'credit_centimes' => 0, 'ordre' => 3,
+        ]));
+        $this->assertForeignKeyRejects(fn () => DB::table('entry_lines')->insert([
+            'user_id' => $second['id'], 'entry_id' => $saved['id'], 'account_id' => $otherAccount,
+            'debit_centimes' => 100, 'credit_centimes' => 0, 'ordre' => 3,
+        ]));
+        $this->assertSame(2, DB::table('entry_lines')->where('entry_id', $saved['id'])->count());
+    }
+
+    public function test_mysql_rejects_invalid_dates_and_line_amounts(): void
+    {
+        if (DB::getDriverName() !== 'mysql') {
+            $this->markTestSkipped('MySQL CHECK constraints are verified on the production database engine.');
+        }
+
+        $user = $this->register('checks@example.ma');
+        $accounts = collect($this->getJson('/api/comptes')->json())->pluck('id', 'numeroCompte');
+        $journal = collect($this->getJson('/api/journaux')->json())->firstWhere('codeJournal', 'VE')['id'];
+        foreach (['1899-12-31', '2100-01-01'] as $date) {
+            $this->assertCheckRejects('entries_date_range_chk', fn () => DB::table('entries')->insert([
+                'user_id' => $user['id'], 'journal_id' => $journal,
+                'date_ecriture' => $date, 'reference' => 'VE-'.$date,
+                'libelle_ecriture' => 'Date hors plage',
+            ]));
+        }
+
+        $saved = $this->postJson('/api/ecritures', [
+            'dateEcriture' => '2026-11-30', 'reference' => 'VE-CHECK-001',
+            'libelleEcriture' => 'Vente test', 'journalId' => $journal,
+            'lignes' => [
+                ['compteId' => $accounts['3421'], 'debitCentimes' => 120000, 'creditCentimes' => 0],
+                ['compteId' => $accounts['7111'], 'debitCentimes' => 0, 'creditCentimes' => 120000],
+            ],
+        ])->assertCreated()->json();
+
+        foreach ([
+            [-1, 0, 3],
+            [100, 100, 3],
+            [0, 0, 3],
+            [9007199254740992, 0, 3],
+            [100, 0, 0],
+        ] as [$debit, $credit, $order]) {
+            $this->assertCheckRejects('lines_amounts_chk', fn () => DB::table('entry_lines')->insert([
+                'user_id' => $user['id'], 'entry_id' => $saved['id'],
+                'account_id' => $accounts['3421'], 'debit_centimes' => $debit,
+                'credit_centimes' => $credit, 'ordre' => $order,
+            ]));
+        }
+        $this->assertSame(2, DB::table('entry_lines')->where('entry_id', $saved['id'])->count());
+    }
+
+    private function assertForeignKeyRejects(callable $write): void
+    {
+        try {
+            $write();
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('foreign key', strtolower($exception->getMessage()));
+            return;
+        }
+
+        $this->fail('The database accepted a cross-user accounting link.');
+    }
+
+    private function assertCheckRejects(string $name, callable $write): void
+    {
+        try {
+            $write();
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString($name, $exception->getMessage());
+            return;
+        }
+
+        $this->fail('The database accepted a row violating '.$name.'.');
     }
 }
