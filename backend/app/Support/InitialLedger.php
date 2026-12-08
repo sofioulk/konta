@@ -11,18 +11,20 @@ class InitialLedger
     public static function seed(User $user): void
     {
         foreach ([
-            ['3421', 'Clients', 'Actif'],
-            ['4411', 'Fournisseurs', 'Passif'],
-            ['7111', 'Ventes de marchandises', 'Produits'],
-            ['6111', 'Achats de marchandises', 'Charges'],
-            ['4455', 'TVA facturée', 'Passif'],
-            ['3455', 'TVA récupérable', 'Actif'],
-            ['5141', 'Banque', 'Trésorerie'],
-            ['5161', 'Caisse', 'Trésorerie'],
-        ] as [$number, $label, $type]) {
+            ['1111', 'Capital social'],
+            ['1117', 'Capital personnel'],
+            ['3421', 'Clients'],
+            ['4411', 'Fournisseurs'],
+            ['7111', 'Ventes de marchandises'],
+            ['6111', 'Achats de marchandises'],
+            ['4455', 'TVA facturée'],
+            ['3455', 'TVA récupérable'],
+            ['5141', 'Banque'],
+            ['5161', 'Caisse'],
+        ] as [$number, $label]) {
             Account::firstOrCreate(
                 ['user_id' => $user->id, 'numero_compte' => $number],
-                ['libelle_compte' => $label, 'type_compte' => $type],
+                ['libelle_compte' => $label, 'type_compte' => AccountClassification::forNumber($number)],
             );
         }
         foreach ([

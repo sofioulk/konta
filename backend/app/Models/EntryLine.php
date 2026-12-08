@@ -9,7 +9,7 @@ class EntryLine extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['user_id', 'entry_id', 'account_id', 'debit_centimes', 'credit_centimes', 'ordre'];
+    protected $fillable = ['account_id', 'debit_centimes', 'credit_centimes'];
 
     public function entry(): BelongsTo
     {
