@@ -6,7 +6,7 @@ Les sources, composants et tests utilisent l’extension `.js`. Le JSX existant 
 
 ## Lancer et voir l’application
 
-Pour le projet complet avec API Laravel et MySQL, suivre [le démarrage Docker à la racine](../README.md). La procédure ci-dessous lance seulement le frontend en mode démonstration par défaut.
+Pour le projet complet avec API Laravel et MySQL, suivre [le démarrage Docker à la racine](../README.md). Le frontend utilise toujours l’API Laravel.
 
 Depuis la racine du dépôt, dans le terminal de VS Code :
 
@@ -18,7 +18,7 @@ npm run dev
 
 Ouvrir l’adresse indiquée par Vite, habituellement **http://localhost:5173**. Garder le terminal ouvert ; `Ctrl+C` arrête le serveur. Si le port est occupé, Vite indique un autre port.
 
-Le mode démo est activé par défaut : **aucun backend ni MySQL n’est nécessaire**. Sur la page de connexion, utiliser les identifiants préremplis : `karim.benali@konta.ma` / `demo1234`.
+Un backend Laravel et une base MySQL configurés sont nécessaires pour les données et l’authentification.
 
 Version utilisée pour les vérifications : Node.js 24.13.0, npm 11.6.2, Windows et Microsoft Edge.
 
@@ -28,17 +28,10 @@ Pour personnaliser la configuration, copier `.env.example` vers `.env` (sans éc
 
 | Variable | Valeur | Rôle |
 | --- | --- | --- |
-| `VITE_DATA_SOURCE` | `mock` ou `api` | Implémentation du contrat de services |
 | `VITE_API_URL` | `http://localhost:8000` | Origine du backend, sans suffixe `/api` |
 | `VITE_COMPANY_NAME` | `Mon entreprise` | Nom d’affichage en mode API |
 
-Les variables `VITE_*` sont publiques : ne jamais y placer de secret. `VITE_DATA_SOURCE` absent vaut `mock` ; toute autre valeur que `mock` ou `api` arrête explicitement le démarrage.
-
-### Démonstration
-
-Le badge « Mode démo » signale un service **en mémoire**. Les données et l’authentification sont réinitialisées au rechargement de la page. Seul le thème est conservé dans le navigateur. Les instantanés TVA restent figés pendant la session, mais ne sont pas persistés sur disque.
-
-La période initiale est novembre 2026 : débit et crédit totalisent chacun 1 800,00 DH, AC représente 600,00 DH, VE 1 200,00 DH, TVA collectée 200,00 DH, déductible 100,00 DH et nette 100,00 DH. Ces valeurs sont calculées à partir des deux écritures de démonstration.
+Les variables `VITE_*` sont publiques : ne jamais y placer de secret.
 
 ## Commandes
 
@@ -61,8 +54,7 @@ Les tests navigateur utilisent **Microsoft Edge installé** (`channel: "msedge"`
 - `hooks/` : rapports dérivés et préférence de mouvement ; `useData` est exposé par le contexte.
 - `components/` : présentation, interactions clavier, effets et graphiques.
 - `domain/` : fonctions pures de validation, grand livre, balance, TVA et sélecteurs.
-- `services/contracts.js` : contrats JSDoc `AccountingService` et `AuthService`.
-- `services/mock/` : seules données de démonstration et implémentation en mémoire.
+- `test/fixtures/` : données comptables fictives réservées aux tests de domaine.
 - `services/api/` : adaptateur REST, cookies Sanctum et traduction des erreurs.
 - `utils/money.js` : seul lieu de conversion DH ↔ centimes.
 - `styles/` : tokens, styles du prototype, adaptations et impression.
@@ -71,7 +63,7 @@ Les six entités sont documentées dans `src/types/index.js`. Les rapports sont 
 
 ## Brancher Laravel
 
-Passer `VITE_DATA_SOURCE=api`, définir l’origine du backend et redémarrer Vite. Docker Compose le fait automatiquement. Les endpoints ci-dessous sont implémentés dans `backend/routes/api.php` et ont été vérifiés sur la pile Laravel/MySQL locale.
+Définir l’origine du backend et redémarrer Vite. Les endpoints ci-dessous sont implémentés dans `backend/routes/api.php`.
 
 | Méthode | Chemin | Contrat |
 | --- | --- | --- |

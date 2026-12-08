@@ -18,3 +18,21 @@ export function StateView({ chargement, erreur, vide, children, reessayer }) {
     );
   return <>{children}</>;
 }
+
+export function ReportState({ rapport }) {
+  const message = {
+    loading: "Chargement du registre comptable…",
+    error: rapport.erreur ?? "Le registre comptable est indisponible.",
+    stale: rapport.erreurActualisation ?? "Les données doivent être actualisées avant de calculer les rapports.",
+    invalid: rapport.erreurRapport,
+    limit: "Limite monétaire dépassée : les rapports ne peuvent pas être calculés.",
+  }[rapport.etatRapport];
+  return <div className={rapport.etatRapport === "loading" ? "glass card empty" : "error"}
+    role="alert">
+    <p>{message}</p>
+    {rapport.etatRapport === "stale" || rapport.etatRapport === "error" ?
+      <button className="btn" onClick={() => void rapport.rafraichir().catch(() => {})}>
+        Réessayer
+      </button> : null}
+  </div>;
+}

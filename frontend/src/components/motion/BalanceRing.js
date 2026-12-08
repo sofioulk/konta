@@ -67,7 +67,9 @@ export function BalanceRing({ etat, large = false }) {
                 </strong>
               )}
             </>
-          ) : large ? (
+          ) : large ? etat.incomplete ? (
+            <span className="muted ring-hint">Champs à compléter</span>
+          ) : (
             <>
               <span
                 className={etat.vide ? "muted ring-value" : "rose ring-value"}
@@ -86,6 +88,8 @@ export function BalanceRing({ etat, large = false }) {
           ? large
             ? "Écriture équilibrée"
             : "Équilibrée"
+          : etat.incomplete
+            ? "À compléter"
           : etat.vide
             ? "Aucun montant"
             : "Déséquilibrée"}

@@ -39,6 +39,20 @@ function environment(container) {
   );
 }
 
+function samePath(left, right) {
+  const normalized = (value) => value.replaceAll("\\", "/").replace(/\/+/g, "/")
+    .replace(/\/$/, "").toLowerCase();
+  return normalized(left) === normalized(right);
+}
+
+function sourceMount(container, destination) {
+  return container.Mounts.find((mount) => mount.Type === "bind" && mount.Destination === destination)?.Source;
+}
+
+function networkNames(container) {
+  return Object.keys(container.NetworkSettings.Networks ?? {});
+}
+
 function localUrl(value, name) {
   try {
     const url = new URL(value);
@@ -51,42 +65,80 @@ function localUrl(value, name) {
   }
 }
 
+export function verifyServedFrontend(served, apiOrigin) {
+  if (!served.includes(`"VITE_API_URL": ${JSON.stringify(apiOrigin)}`))
+    refuse("the frontend is not serving the isolated backend API target.");
+}
+
 export async function requireIsolatedLiveTestTarget() {
   if (process.env.KONTA_LIVE_TEST_WRITE !== "isolated")
     refuse("set KONTA_LIVE_TEST_WRITE=isolated to authorize test writes.");
 
   const backendName = process.env.KONTA_TEST_BACKEND_CONTAINER;
+  const frontendName = process.env.KONTA_TEST_FRONTEND_CONTAINER;
   const mysqlName = process.env.KONTA_TEST_MYSQL_CONTAINER;
   const databaseName = process.env.KONTA_TEST_DATABASE;
-  if (!backendName || !mysqlName || !databaseName || !process.env.API_URL ||
-      !process.env.FRONTEND_URL)
-    refuse("explicit test containers, database, API_URL and FRONTEND_URL are required.");
+  const normalRoot = process.env.KONTA_NORMAL_SOURCE_ROOT;
+  if (!backendName || !frontendName || !mysqlName || !databaseName ||
+      !normalRoot || !process.env.API_URL || !process.env.FRONTEND_URL)
+    refuse("explicit test containers, normal source, database and URLs are required.");
 
   const api = localUrl(process.env.API_URL, "API_URL");
   const frontend = localUrl(process.env.FRONTEND_URL, "FRONTEND_URL");
   if (api.port === "8000" || frontend.port === "5173" || api.origin === frontend.origin)
     refuse("the normal development ports cannot be used for live tests.");
 
-  const originalMysqlId = docker(["compose", "ps", "-q", "mysql"]);
-  if (!originalMysqlId) refuse("the original MySQL container could not be identified.");
-  const originalMysql = inspect(originalMysqlId);
+  // These are the attested NORMAL identities, independent of the current checkout.
+  const originalMysql = inspect("konta-mysql-1");
+  const originalBackend = inspect("konta-backend-1");
   const testMysql = inspect(mysqlName);
   const testBackend = inspect(backendName);
+  const testFrontend = inspect(frontendName);
   const originalDatabase = environment(originalMysql).MYSQL_DATABASE;
   const mysqlEnv = environment(testMysql);
   const backendEnv = environment(testBackend);
+  const frontendEnv = environment(testFrontend);
   const originalVolume = originalMysql.Mounts.find((mount) => mount.Destination === "/var/lib/mysql");
   const testVolume = testMysql.Mounts.find((mount) => mount.Destination === "/var/lib/mysql");
-  const binding = testBackend.HostConfig.PortBindings?.["8000/tcp"];
+  const apiBinding = testBackend.HostConfig.PortBindings?.["8000/tcp"];
+  const frontendBinding = testFrontend.HostConfig.PortBindings?.["5173/tcp"];
+  const normalNetworks = networkNames(originalMysql);
+  const testNetworks = networkNames(testMysql);
+  const testNetwork = "konta-phase3-test_test_only";
 
-  if (!originalMysql.State.Running || !testMysql.State.Running || !testBackend.State.Running ||
+  if (originalMysql.Config.Labels?.["com.docker.compose.project"] !== "konta" ||
+      originalMysql.Config.Labels?.["com.docker.compose.service"] !== "mysql" ||
+      originalBackend.Config.Labels?.["com.docker.compose.project"] !== "konta" ||
+      !samePath(sourceMount(originalBackend, "/var/www/html") ?? "", `${normalRoot}/backend`) ||
+      samePath(normalRoot, projectRoot) ||
+      testMysql.Config.Labels?.["com.docker.compose.project"] !== "konta-phase3-test" ||
+      testMysql.Config.Labels?.["com.docker.compose.service"] !== "mysql" ||
+      testBackend.Config.Labels?.["com.docker.compose.project"] !== "konta-phase3-test" ||
+      testBackend.Config.Labels?.["com.docker.compose.service"] !== "backend" ||
+      testFrontend.Config.Labels?.["com.docker.compose.project"] !== "konta-phase3-test" ||
+      testFrontend.Config.Labels?.["com.docker.compose.service"] !== "frontend" ||
+      !testMysql.State.Running || !testBackend.State.Running || !testFrontend.State.Running ||
       originalMysql.Id === testMysql.Id || !originalVolume || !testVolume ||
+      originalVolume.Type !== "volume" || originalVolume.Name !== "konta_mysql_data" ||
+      testVolume.Type !== "volume" || testVolume.Name !== "konta-phase3-test_mysql_data" ||
       originalVolume.Source === testVolume.Source ||
+      !testNetworks.includes(testNetwork) || normalNetworks.includes(testNetwork) ||
+      !networkNames(testBackend).includes(testNetwork) ||
+      !networkNames(testFrontend).includes(testNetwork) ||
+      networkNames(testBackend).some((name) => normalNetworks.includes(name)) ||
+      networkNames(testFrontend).some((name) => normalNetworks.includes(name)) ||
+      !samePath(sourceMount(testBackend, "/var/www/html") ?? "", `${projectRoot}/backend`) ||
+      !samePath(sourceMount(testFrontend, "/app") ?? "", `${projectRoot}/frontend`) ||
       !originalDatabase || databaseName === originalDatabase ||
       mysqlEnv.MYSQL_DATABASE !== databaseName ||
-      backendEnv.DB_CONNECTION !== "mysql" || backendEnv.DB_HOST !== testMysql.Name.slice(1) ||
+      databaseName !== "konta_phase3_test" ||
+      backendEnv.DB_CONNECTION !== "mysql" || backendEnv.DB_HOST !== "mysql" ||
       backendEnv.DB_DATABASE !== databaseName || backendEnv.DB_URL ||
-      !binding?.some((port) => port.HostIp === "127.0.0.1" && port.HostPort === api.port) ||
+      backendEnv.DB_USERNAME !== "konta_phase3" ||
+      backendEnv.KONTA_TEST_DB_WRITE !== "isolated" ||
+      frontendEnv.VITE_API_URL !== api.origin ||
+      !apiBinding?.some((port) => port.HostIp === "127.0.0.1" && port.HostPort === api.port) ||
+      !frontendBinding?.some((port) => port.HostIp === "127.0.0.1" && port.HostPort === frontend.port) ||
       existsSync(fileURLToPath(new URL("../../backend/bootstrap/cache/config.php", import.meta.url))))
     refuse("backend, database, volume or API port isolation could not be verified.");
 
@@ -98,9 +150,7 @@ export async function requireIsolatedLiveTestTarget() {
   } catch {
     refuse("the isolated frontend is unavailable.");
   }
-  if (!servedFrontend.includes(`"VITE_API_URL": ${JSON.stringify(api.origin)}`) ||
-      !servedFrontend.includes('"VITE_DATA_SOURCE": "api"'))
-    refuse("the frontend is not serving API mode against the isolated backend.");
+  verifyServedFrontend(servedFrontend, api.origin);
 
   return { apiUrl: api.origin, frontendUrl: frontend.origin };
 }

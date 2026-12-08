@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { requireIsolatedLiveTestTarget } from "../scripts/live-test-safety.mjs";
 
-test.beforeEach(async (_fixtures, testInfo) => {
+test.beforeEach(async ({}, testInfo) => {
   const { frontendUrl } = await requireIsolatedLiveTestTarget();
   if (new URL(testInfo.project.use.baseURL).origin !== frontendUrl)
     throw new Error("Live tests refused: Playwright must use the verified isolated frontend.");

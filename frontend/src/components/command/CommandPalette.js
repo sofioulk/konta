@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { useData } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { Dialog } from "@/components/ui/Dialog";
+import { libelleRechercheEcriture } from "@/domain/selectors";
 const routes = [
   ["Créer une écriture", "/ecritures/nouvelle"],
   ["Tableau de bord", "/"],
@@ -33,8 +34,9 @@ export function CommandPalette({ fermer }) {
             "/grand-livre?compte=" + c.id,
           ]),
           ...ecritures.map((e) => [
-            e.reference,
-            "/ecritures/" + e.id + "/modifier",
+            libelleRechercheEcriture(e),
+            e.validatedAt === null
+              ? "/ecritures/" + e.id + "/modifier" : "/ecritures?detail=" + e.id,
           ]),
         ].filter((x) =>
           x[0].toLocaleLowerCase("fr").includes(q.toLocaleLowerCase("fr")),

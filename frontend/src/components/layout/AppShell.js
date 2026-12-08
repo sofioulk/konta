@@ -24,7 +24,7 @@ import {
 import { useTheme } from "@/context/ThemeContext";
 import { usePeriod } from "@/context/PeriodContext";
 import { useAuth } from "@/context/AuthContext";
-import { configuration, modeDemo } from "@/services";
+import { useData } from "@/context/DataContext";
 import { CommandPalette } from "@/components/command/CommandPalette";
 import { useEffect, useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
@@ -61,6 +61,9 @@ export function AppShell() {
   const { theme, toggle } = useTheme();
   const { periode, setPeriode, erreurPeriode } = usePeriod();
   const auth = useAuth();
+  const data = useData();
+  const blocked = data.fraicheur !== "fresh";
+  const companyName = auth.utilisateur?.nomEntreprise || "Mon entreprise";
   const [cmd, setCmd] = useState(false);
   const [more, setMore] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -75,17 +78,17 @@ export function AppShell() {
     setLoggingOut(true);
     try {
       await auth.deconnexion();
-      navTo("/connexion");
+      navTo("/connexion", { replace: true });
     } finally {
       setLoggingOut(false);
     }
   };
   useEffect(() => {
-    const open = () => setCmd(true);
+    const open = () => { if (!blocked) setCmd(true); };
     const key = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setCmd((v) => !v);
+        if (!blocked) setCmd((v) => !v);
       }
     };
     addEventListener("keydown", key);
@@ -94,7 +97,7 @@ export function AppShell() {
       removeEventListener("keydown", key);
       removeEventListener("konta-command", open);
     };
-  }, []);
+  }, [blocked]);
   const initials = auth.utilisateur?.nom
     .split(" ")
     .map((n) => n[0])
@@ -129,7 +132,7 @@ export function AppShell() {
               <Building2 size={16} />
             </span>
             <div className="side-label">
-              <strong>{configuration.entreprise}</strong>
+              <strong>{companyName}</strong>
               <small className="muted">MAD · CGNC simplifié</small>
             </div>
             <Lock size={13} className="side-label muted" />
@@ -171,19 +174,13 @@ export function AppShell() {
                 <LogOut size={16} />
               </button>
             </div>
-            {modeDemo && (
-              <span className="badge demo-badge">
-                <i className="dot" />
-                <span className="side-label">Mode démo</span>
-              </span>
-            )}
           </div>
         </aside>
         <div className="main">
           <header className="topbar" data-noprint>
             <Logo className="mobile-brand" />
             <nav className="breadcrumbs" aria-label="Fil d’Ariane">
-              <span>{configuration.entreprise}</span>
+              <span>{companyName}</span>
               <ChevronRight size={14} />
               <span>{current?.group ?? "Compte"}</span>
               <ChevronRight size={14} />
@@ -240,6 +237,7 @@ export function AppShell() {
               <button
                 className="btn search-trigger"
                 aria-label="Rechercher (Ctrl K)"
+                disabled={blocked}
                 onClick={() => setCmd(true)}
               >
                 <Search size={15} />
@@ -257,6 +255,7 @@ export function AppShell() {
               <MagneticButton
                 className="hide-mobile"
                 variant="primary"
+                disabled={blocked}
                 onClick={() => navTo("/ecritures/nouvelle")}
               >
                 <Plus size={16} />
@@ -265,14 +264,29 @@ export function AppShell() {
             </div>
           </header>
           <main className="content">
+            {(blocked || data.reviewRequired) && (
+              <div className="error" role="alert" data-noprint>
+                {data.erreurActualisation || data.erreur ||
+                  (data.chargement ? "Chargement du registre…" : "Vérifiez le registre avant de continuer.")}{" "}
+                {blocked ? (
+                  <button className="btn" onClick={() => void data.rafraichir().catch(() => {})}
+                    disabled={data.actualisation || data.mutationEnCours}>Actualiser le registre</button>
+                ) : (
+                  <button className="btn" onClick={data.confirmerRevue}>J’ai vérifié le registre et ma saisie</button>
+                )}
+              </div>
+            )}
+            <div style={blocked ? { display: "none" } : undefined} inert={blocked ? true : undefined}
+              aria-hidden={blocked}>
             <div className="print-heading">
               KONTA — {current?.label}
               <p>
-                {configuration.entreprise} · {periodLabel(periode)} · Document
+                {companyName} · {periodLabel(periode)} · Document
                 interne indicatif
               </p>
             </div>
             <Outlet />
+            </div>
           </main>
         </div>
       </div>
@@ -291,6 +305,7 @@ export function AppShell() {
       <button
         className="mobile-fab"
         aria-label="Nouvelle écriture"
+        disabled={blocked}
         onClick={() => navTo("/ecritures/nouvelle")}
       >
         <Plus />
@@ -325,7 +340,7 @@ export function AppShell() {
           </nav>
         </Dialog>
       )}
-      {cmd && <CommandPalette fermer={() => setCmd(false)} />}
+      {cmd && !blocked && <CommandPalette fermer={() => setCmd(false)} />}
     </>
   );
 }
