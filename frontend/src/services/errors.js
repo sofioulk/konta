@@ -2,10 +2,12 @@ import axios from "axios";
 export class ServiceError extends Error {
   statut;
   champs;
-  constructor(message, statut, champs) {
+  donnees;
+  constructor(message, statut, champs, donnees) {
     super(message);
     this.statut = statut;
     this.champs = champs;
+    this.donnees = donnees;
   }
 }
 export const traduireErreur = (error) => {
@@ -19,11 +21,17 @@ export const traduireErreur = (error) => {
       409: "Cette opération entre en conflit avec les données existantes.",
       419: "Votre session a expiré. Reconnectez-vous.",
       422: "Les données envoyées sont invalides.",
+      412: "Cette écriture a été modifiée. Rechargez-la avant de continuer.",
+      428: "La révision de l’écriture est requise.",
+      429: "Trop de tentatives. Réessayez plus tard.",
     };
     return new ServiceError(
-      messages[s ?? 0] ?? "Le serveur est momentanément indisponible.",
+      s === undefined
+        ? "Connexion au serveur impossible."
+        : messages[s] ?? "Le serveur est momentanément indisponible.",
       s,
       error.response?.data?.errors,
+      error.response?.data,
     );
   }
   return new ServiceError(
@@ -33,7 +41,7 @@ export const traduireErreur = (error) => {
   );
 };
 
-// Laravel may return snake_case keys and dotted array paths for nested lines.
+// Laravel validation errors use request field names and dotted paths for nested lines.
 export const lireErreurFormulaire = (error, alias = {}) => {
   const translated = traduireErreur(error);
   const champs = Object.create(null);

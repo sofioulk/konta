@@ -10,14 +10,8 @@ const record = (value, path) => {
   return value;
 };
 
-const field = (value, ...names) => {
-  for (const name of names) if (value[name] != null) return value[name];
-  return undefined;
-};
-
-const id = (value, path) => {
-  if (typeof value === "string" && value.trim()) return value.trim();
-  if (Number.isSafeInteger(value) && value >= 0) return String(value);
+export const id = (value, path) => {
+  if (typeof value === "string" && /^[1-9][0-9]*$/.test(value)) return value;
   throw invalid(path);
 };
 
@@ -30,14 +24,23 @@ const date = (value, path) => {
   if (typeof value !== "string" || !dateValide(value)) throw invalid(path);
   return value;
 };
+const nullable = (value, path, check) =>
+  value === null ? null : check(value, path);
+const timestamp = (value, path) => {
+  if (typeof value !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ||
+      !dateValide(value.slice(0, 10)) ||
+      !Number.isFinite(Date.parse(value))) throw invalid(path);
+  return value;
+};
+const positive = (value, path) => {
+  if (!Number.isSafeInteger(value) || value < 1) throw invalid(path);
+  return value;
+};
 
 const typesCompte = new Set([
-  "Actif",
-  "Passif",
-  "Charges",
-  "Produits",
-  "Trésorerie",
-  "Capitaux",
+  "Financement permanent", "Actif", "Passif", "Trésorerie",
+  "Charges", "Produits", "Résultats",
 ]);
 
 const signedCents = (value, path) => {
@@ -54,8 +57,9 @@ export function normaliserUtilisateur(value) {
   const user = record(value, "utilisateur");
   return {
     id: id(user.id, "utilisateur.id"),
-    nom: text(field(user, "nom", "name"), "utilisateur.nom"),
+    nom: text(user.nom, "utilisateur.nom"),
     email: text(user.email, "utilisateur.email"),
+    nomEntreprise: nullable(user.nomEntreprise, "utilisateur.nomEntreprise", text),
   };
 }
 
@@ -63,18 +67,9 @@ export function normaliserCompte(value) {
   const account = record(value, "compte");
   const result = {
     id: id(account.id, "compte.id"),
-    numeroCompte: text(
-      field(account, "numeroCompte", "numero_compte"),
-      "compte.numeroCompte",
-    ),
-    libelleCompte: text(
-      field(account, "libelleCompte", "libelle_compte"),
-      "compte.libelleCompte",
-    ),
-    typeCompte: text(
-      field(account, "typeCompte", "type_compte"),
-      "compte.typeCompte",
-    ),
+    numeroCompte: text(account.numeroCompte, "compte.numeroCompte"),
+    libelleCompte: text(account.libelleCompte, "compte.libelleCompte"),
+    typeCompte: text(account.typeCompte, "compte.typeCompte"),
   };
   if (!typesCompte.has(result.typeCompte)) throw invalid("compte.typeCompte");
   return result;
@@ -84,98 +79,73 @@ export function normaliserJournal(value) {
   const journal = record(value, "journal");
   return {
     id: id(journal.id, "journal.id"),
-    codeJournal: text(
-      field(journal, "codeJournal", "code_journal"),
-      "journal.codeJournal",
-    ),
-    libelleJournal: text(
-      field(journal, "libelleJournal", "libelle_journal"),
-      "journal.libelleJournal",
-    ),
-    typeJournal: text(
-      field(journal, "typeJournal", "type_journal"),
-      "journal.typeJournal",
-    ),
+    codeJournal: text(journal.codeJournal, "journal.codeJournal"),
+    libelleJournal: text(journal.libelleJournal, "journal.libelleJournal"),
+    typeJournal: text(journal.typeJournal, "journal.typeJournal"),
   };
 }
 
 const normaliserLigne = (value, index) => {
   const path = `ecriture.lignes.${index}`;
   const line = record(value, path);
-  const ordre = field(line, "ordre");
+  const ordre = line.ordre;
   if (!Number.isSafeInteger(ordre) || ordre < 1) throw invalid(`${path}.ordre`);
   return {
     id: id(line.id, `${path}.id`),
-    compteId: id(field(line, "compteId", "compte_id"), `${path}.compteId`),
-    debitCentimes: cents(
-      field(line, "debitCentimes", "debit_centimes"),
-      `${path}.debitCentimes`,
-    ),
-    creditCentimes: cents(
-      field(line, "creditCentimes", "credit_centimes"),
-      `${path}.creditCentimes`,
-    ),
+    compteId: id(line.compteId, `${path}.compteId`),
+    debitCentimes: cents(line.debitCentimes, `${path}.debitCentimes`),
+    creditCentimes: cents(line.creditCentimes, `${path}.creditCentimes`),
     ordre,
   };
 };
 
 export function normaliserEcriture(value) {
   const entry = record(value, "ecriture");
-  if (!Array.isArray(entry.lignes)) throw invalid("ecriture.lignes");
-  return {
+  if (!Array.isArray(entry.lignes) || entry.lignes.length < 2)
+    throw invalid("ecriture.lignes");
+  const result = {
     id: id(entry.id, "ecriture.id"),
-    dateEcriture: date(
-      field(entry, "dateEcriture", "date_ecriture"),
-      "ecriture.dateEcriture",
-    ),
-    reference: text(entry.reference, "ecriture.reference"),
-    libelleEcriture: text(
-      field(entry, "libelleEcriture", "libelle_ecriture"),
-      "ecriture.libelleEcriture",
-    ),
-    journalId: id(
-      field(entry, "journalId", "journal_id"),
-      "ecriture.journalId",
-    ),
-    utilisateurId: id(
-      field(entry, "utilisateurId", "utilisateur_id", "user_id"),
-      "ecriture.utilisateurId",
-    ),
+    utilisateurId: id(entry.utilisateurId, "ecriture.utilisateurId"),
+    journalId: id(entry.journalId, "ecriture.journalId"),
+    dateEcriture: date(entry.dateEcriture, "ecriture.dateEcriture"),
+    libelleEcriture: text(entry.libelleEcriture, "ecriture.libelleEcriture"),
+    referencePiece: nullable(entry.referencePiece, "ecriture.referencePiece", text),
+    datePiece: nullable(entry.datePiece, "ecriture.datePiece", date),
+    numeroEcriture: nullable(entry.numeroEcriture, "ecriture.numeroEcriture", positive),
+    validatedAt: nullable(entry.validatedAt, "ecriture.validatedAt", timestamp),
+    createdAt: nullable(entry.createdAt, "ecriture.createdAt", timestamp),
+    updatedAt: nullable(entry.updatedAt, "ecriture.updatedAt", timestamp),
+    contrepassationDeId: nullable(entry.contrepassationDeId, "ecriture.contrepassationDeId", id),
+    revision: text(entry.revision, "ecriture.revision"),
     lignes: entry.lignes.map(normaliserLigne),
   };
+  if ((result.validatedAt === null) !== (result.numeroEcriture === null) ||
+      (result.validatedAt !== null &&
+        (result.referencePiece === null || result.datePiece === null)))
+    throw invalid("ecriture.validation");
+  if (new Set(result.lignes.map((line) => line.id)).size !== result.lignes.length ||
+      new Set(result.lignes.map((line) => line.ordre)).size !== result.lignes.length ||
+      result.lignes.some((line) => line.ordre > result.lignes.length) ||
+      result.contrepassationDeId === result.id)
+    throw invalid("ecriture.lignes ou contrepassation");
+  return result;
 }
 
 export function normaliserDeclarationTva(value) {
   const declaration = record(value, "declarationTva");
-  return {
+  const result = {
     id: id(declaration.id, "declarationTva.id"),
-    periodeDebut: date(
-      field(declaration, "periodeDebut", "periode_debut"),
-      "declarationTva.periodeDebut",
-    ),
-    periodeFin: date(
-      field(declaration, "periodeFin", "periode_fin"),
-      "declarationTva.periodeFin",
-    ),
-    tvaCollecteeCentimes: signedCents(
-      field(declaration, "tvaCollecteeCentimes", "tva_collectee_centimes"),
-      "declarationTva.tvaCollecteeCentimes",
-    ),
-    tvaDeductibleCentimes: signedCents(
-      field(declaration, "tvaDeductibleCentimes", "tva_deductible_centimes"),
-      "declarationTva.tvaDeductibleCentimes",
-    ),
-    montantNetCentimes: signedCents(
-      field(declaration, "montantNetCentimes", "montant_net_centimes"),
-      "declarationTva.montantNetCentimes",
-    ),
-    dateGeneration: text(
-      field(declaration, "dateGeneration", "date_generation"),
-      "declarationTva.dateGeneration",
-    ),
-    utilisateurId: id(
-      field(declaration, "utilisateurId", "utilisateur_id", "user_id"),
-      "declarationTva.utilisateurId",
-    ),
+    utilisateurId: id(declaration.utilisateurId, "declarationTva.utilisateurId"),
+    periodeDebut: date(declaration.periodeDebut, "declarationTva.periodeDebut"),
+    periodeFin: date(declaration.periodeFin, "declarationTva.periodeFin"),
+    tvaCollecteeCentimes: signedCents(declaration.tvaCollecteeCentimes, "declarationTva.tvaCollecteeCentimes"),
+    tvaDeductibleCentimes: signedCents(declaration.tvaDeductibleCentimes, "declarationTva.tvaDeductibleCentimes"),
+    montantNetCentimes: signedCents(declaration.montantNetCentimes, "declarationTva.montantNetCentimes"),
+    dateGeneration: timestamp(declaration.dateGeneration, "declarationTva.dateGeneration"),
   };
+  if (result.periodeDebut > result.periodeFin ||
+      BigInt(result.tvaCollecteeCentimes) - BigInt(result.tvaDeductibleCentimes) !==
+        BigInt(result.montantNetCentimes))
+    throw invalid("declarationTva.montantNetCentimes");
+  return result;
 }

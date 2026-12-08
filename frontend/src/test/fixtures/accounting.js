@@ -31,7 +31,8 @@ export const ecrituresDemo = [
     id: "e1",
     dateEcriture: "2026-11-05",
     referencePiece: "F-2026-118",
-    numeroEcriture: "VE-2026-001",
+    numeroEcriture: 1,
+    datePiece: "2026-11-05",
     validatedAt: "2026-11-05T12:00:00Z",
     contrepassationDeId: null,
     revision: "fixture-1",
@@ -66,7 +67,8 @@ export const ecrituresDemo = [
     id: "e2",
     dateEcriture: "2026-11-08",
     referencePiece: "F-2026-119",
-    numeroEcriture: "AC-2026-001",
+    numeroEcriture: 1,
+    datePiece: "2026-11-08",
     validatedAt: "2026-11-08T12:00:00Z",
     contrepassationDeId: null,
     revision: "fixture-2",
@@ -98,3 +100,27 @@ export const ecrituresDemo = [
     ],
   },
 ];
+
+// Six validated, fictional movements spanning November and December 2026.
+const mouvementsReference = [
+  ["2026-11-01", "OD", 1, [["5141", 200000, 0], ["5161", 50000, 0], ["1117", 0, 250000]]],
+  ["2026-11-30", "AC", 1, [["6111", 60000, 0], ["3455", 12000, 0], ["4411", 0, 72000]]],
+  ["2026-12-01", "VE", 1, [["3421", 120000, 0], ["7111", 0, 100000], ["4455", 0, 20000]]],
+  ["2026-12-05", "BQ", 1, [["5141", 120000, 0], ["3421", 0, 120000]]],
+  ["2026-12-10", "BQ", 2, [["4411", 72000, 0], ["5141", 0, 72000]]],
+  ["2026-12-15", "BQ", 3, [["5141", 10000, 0], ["5161", 0, 10000]]],
+];
+export const comptesReference = [
+  ...comptesDemo,
+  { id: "c1117", numeroCompte: "1117", libelleCompte: "Capital", typeCompte: "Financement permanent" },
+];
+export const ecrituresReference = mouvementsReference.map(([dateEcriture, code, numeroEcriture, lignes], index) => ({
+  id: String(index + 1), utilisateurId: "u1", journalId: `j${code}`,
+  dateEcriture, datePiece: dateEcriture, referencePiece: `REF-${index + 1}`,
+  libelleEcriture: `Mouvement fictif ${index + 1}`, numeroEcriture,
+  validatedAt: `${dateEcriture}T12:00:00Z`, contrepassationDeId: null,
+  lignes: lignes.map(([numero, debitCentimes, creditCentimes], position) => ({
+    id: String(index * 10 + position + 1), compteId: `c${numero}`,
+    debitCentimes, creditCentimes, ordre: position + 1,
+  })),
+}));

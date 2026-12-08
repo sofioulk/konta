@@ -5,15 +5,10 @@ afterEach(() => {
   vi.resetModules();
 });
 
-it("utilise le mode démo quand la source est absente", async () => {
-  vi.stubEnv("VITE_DATA_SOURCE", undefined);
-  vi.resetModules();
-  const { modeDemo } = await import("./index");
-  expect(modeDemo).toBe(true);
-});
-
-it("signale une source de données inconnue", async () => {
-  vi.stubEnv("VITE_DATA_SOURCE", "unknown");
-  vi.resetModules();
-  await expect(import("./index")).rejects.toThrow("VITE_DATA_SOURCE invalide");
+it("utilise les services Laravel sans identifiants de démonstration", async () => {
+  const { accountingService, authService, configuration } = await import("./index");
+  const { apiAccountingService, apiAuthService } = await import("./api/apiService");
+  expect(accountingService).toBe(apiAccountingService);
+  expect(authService).toBe(apiAuthService);
+  expect(configuration).not.toHaveProperty("identifiants");
 });

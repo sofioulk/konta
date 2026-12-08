@@ -2,6 +2,11 @@ import axios from "axios";
 import { traduireErreur } from "@/services/errors";
 
 const sessionListeners = new Set();
+let sessionGeneration = 0;
+let expectedOwnerId = null;
+export const setExpectedOwnerId = (id) => { expectedOwnerId = id; };
+export const currentSessionGeneration = () => sessionGeneration;
+export const advanceSessionGeneration = () => ++sessionGeneration;
 export const onSessionExpired = (listener) => {
   sessionListeners.add(listener);
   return () => sessionListeners.delete(listener);
@@ -21,6 +26,14 @@ export const http = axios.create({
   withXSRFToken: true,
   headers: { Accept: "application/json" },
 });
+http.interceptors.request.use((config) => {
+  config.kontaSessionGeneration = sessionGeneration;
+  if (expectedOwnerId && !["get", "head", "options"].includes(config.method?.toLowerCase()) &&
+      !authPaths.has(config.url)) {
+    config.headers.set("X-Konta-Expected-User", expectedOwnerId);
+  }
+  return config;
+}, undefined, { synchronous: true });
 http.interceptors.response.use(
   (r) => r,
   (e) => {
@@ -30,11 +43,13 @@ http.interceptors.response.use(
       url === "/api/user" && e.config?.method?.toLowerCase() === "get";
     if (
       (error.statut === 401 || error.statut === 419) &&
+      e.config?.kontaSessionGeneration === sessionGeneration &&
       !authPaths.has(url) &&
       !initialUserCheck
     ) {
       // A stale CSRF token is never repaired by replaying a mutation.
-      for (const listener of sessionListeners) listener(error);
+      for (const listener of sessionListeners)
+        listener(error, e.config.kontaSessionGeneration);
     }
     return Promise.reject(error);
   },

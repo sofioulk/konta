@@ -3,30 +3,33 @@ import {
   compteMutation,
   declarationTvaMutation,
   ecritureMutation,
+  metadataMutation,
 } from "@/services/mutationDtos";
 import { csrf, http } from "./httpClient";
-import { chargerCollection } from "./collections";
+import { chargerCollection, verifierCollection } from "./collections";
 import {
+  id,
   normaliserCompte,
   normaliserDeclarationTva,
   normaliserEcriture,
   normaliserJournal,
   normaliserUtilisateur,
 } from "./normalize";
-const data = (r) =>
-  r.data !== null && typeof r.data === "object" && "data" in r.data
-    ? r.data.data
-    : r.data;
+const data = (response) => response.data;
+const entryPath = (value) => `/api/ecritures/${encodeURIComponent(id(value, "ecriture.id"))}`;
+const accountPath = (value) => `/api/comptes/${encodeURIComponent(id(value, "compte.id"))}`;
+const revisionHeader = (revision) => {
+  if (typeof revision !== "string" || !revision)
+    throw new ServiceError("La révision de l’écriture est requise.", 428);
+  return { headers: { "If-Match": `"${revision}"` } };
+};
 export const apiAccountingService = {
-  async listerComptes() {
-    return (await chargerCollection("/api/comptes")).map(normaliserCompte);
-  },
   async enregistrerCompte(compte, existe = false) {
     return normaliserCompte(
       data(
         existe
           ? await http.put(
-              "/api/comptes/" + encodeURIComponent(compte.id),
+              accountPath(compte.id),
               compteMutation(compte),
             )
           : await http.post("/api/comptes", compteMutation(compte)),
@@ -34,17 +37,35 @@ export const apiAccountingService = {
     );
   },
   async supprimerCompte(id) {
-    await http.delete("/api/comptes/" + encodeURIComponent(id));
+    await http.delete(accountPath(id));
   },
-  async listerJournaux() {
-    return (await chargerCollection("/api/journaux")).map(normaliserJournal);
-  },
-  async listerEcritures() {
-    return (await chargerCollection("/api/ecritures")).map(normaliserEcriture);
+  async chargerRegistre(utilisateurId) {
+    const owner = id(utilisateurId, "utilisateur.id");
+    const response = data(await http.get("/api/registre"));
+    if (!response || typeof response !== "object" || Array.isArray(response))
+      throw new ServiceError("Réponse API invalide : registre.", 502);
+    if (id(response.utilisateurId, "registre.utilisateurId") !== owner)
+      throw new ServiceError("Réponse API invalide : propriétaire du registre.", 502);
+    const comptes = verifierCollection(response.comptes, "registre.comptes").map(normaliserCompte);
+    const journaux = verifierCollection(response.journaux, "registre.journaux").map(normaliserJournal);
+    const ecritures = verifierCollection(response.ecritures, "registre.ecritures").map(normaliserEcriture);
+    const accountIds = new Set(comptes.map((account) => account.id));
+    const journalIds = new Set(journaux.map((journal) => journal.id));
+    const entryIds = new Set(ecritures.map((entry) => entry.id));
+    for (const entry of ecritures) {
+      if (entry.utilisateurId !== owner || !journalIds.has(entry.journalId) ||
+          entry.lignes.some((line) => !accountIds.has(line.compteId)))
+        throw new ServiceError("Réponse API invalide : références ou propriétaire du registre.", 502);
+      if (entry.contrepassationDeId !== null &&
+          (!entryIds.has(entry.contrepassationDeId) ||
+            !ecritures.find((original) => original.id === entry.contrepassationDeId)?.validatedAt))
+        throw new ServiceError("Réponse API invalide : contrepassation du registre.", 502);
+    }
+    return { comptes, journaux, ecritures };
   },
   async obtenirEcriture(id) {
     return normaliserEcriture(
-      data(await http.get(`/api/ecritures/${encodeURIComponent(id)}`)),
+      data(await http.get(entryPath(id))),
     );
   },
   async creerEcriture(e) {
@@ -56,14 +77,25 @@ export const apiAccountingService = {
     return normaliserEcriture(
       data(
         await http.put(
-          `/api/ecritures/${encodeURIComponent(e.id)}`,
-          ecritureMutation(e),
+          entryPath(e.id),
+          e.contrepassationDeId == null ? ecritureMutation(e) : metadataMutation(e),
+          revisionHeader(e.revision),
         ),
       ),
     );
   },
-  async supprimerEcriture(id) {
-    await http.delete(`/api/ecritures/${encodeURIComponent(id)}`);
+  async supprimerEcriture(id, revision) {
+    await http.delete(entryPath(id), revisionHeader(revision));
+  },
+  async validerEcriture(id, revision) {
+    return normaliserEcriture(data(await http.post(
+      entryPath(id) + "/valider", undefined, revisionHeader(revision),
+    )));
+  },
+  async contrepasserEcriture(id, metadata) {
+    return normaliserEcriture(data(await http.post(
+      entryPath(id) + "/contrepasser", metadataMutation(metadata),
+    )));
   },
   async listerDeclarationsTva() {
     return (await chargerCollection("/api/declarations-tva")).map(
@@ -77,9 +109,12 @@ export const apiAccountingService = {
   },
 };
 export const apiAuthService = {
-  async modifierProfil(nom, email) {
+  async modifierProfil(nom, nomEntreprise) {
     return normaliserUtilisateur(
-      data(await http.patch("/api/user", { nom, email })),
+      data(await http.patch("/api/user", {
+        nom,
+        nomEntreprise,
+      })),
     );
   },
   async utilisateur() {
@@ -92,21 +127,19 @@ export const apiAuthService = {
   },
   async connexion(email, motDePasse) {
     await csrf();
-    await http.post("/api/login", {
+    return normaliserUtilisateur(data(await http.post("/api/login", {
       email,
       password: motDePasse,
-    });
-    return normaliserUtilisateur(data(await http.get("/api/user")));
+    })));
   },
-  async inscription(nom, email, motDePasse) {
+  async inscription(nom, email, motDePasse, confirmation) {
     await csrf();
-    await http.post("/api/register", {
+    return normaliserUtilisateur(data(await http.post("/api/register", {
       name: nom,
       email,
       password: motDePasse,
-      password_confirmation: motDePasse,
-    });
-    return normaliserUtilisateur(data(await http.get("/api/user")));
+      password_confirmation: confirmation,
+    })));
   },
   async deconnexion() {
     await http.post("/api/logout");

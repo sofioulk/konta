@@ -1,6 +1,6 @@
 import { AxiosError } from "axios";
 import { expect, it, vi } from "vitest";
-import { http, onSessionExpired } from "./httpClient";
+import { advanceSessionGeneration, http, onSessionExpired } from "./httpClient";
 
 const rejectWith = (url, status, method = "get", attempt = vi.fn()) =>
   http.request({
@@ -61,3 +61,25 @@ it.each([
     }
   },
 );
+
+it.each([401, 419])("ignore un HTTP %i issu d'une ancienne session", async (status) => {
+  const listener = vi.fn();
+  const unsubscribe = onSessionExpired(listener);
+  let failRequest;
+  try {
+    const pending = http.request({
+      url: "/api/ecritures", method: "post",
+      adapter: (config) => new Promise((_, reject) => {
+        failRequest = () => reject(new AxiosError("Old session", "ERR_BAD_RESPONSE", config, null, {
+          config, status, statusText: "Error", headers: {}, data: {},
+        }));
+      }),
+    });
+    advanceSessionGeneration();
+    failRequest();
+    await expect(pending).rejects.toMatchObject({ statut: status });
+    expect(listener).not.toHaveBeenCalled();
+  } finally {
+    unsubscribe();
+  }
+});
