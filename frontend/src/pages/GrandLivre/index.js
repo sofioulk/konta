@@ -2,6 +2,7 @@ import { useSearchParams } from "react-router-dom";
 import { Printer } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
+import { ReportState } from "@/components/ui/StateView";
 import { useRapports } from "@/hooks/useRapports";
 import { calculerGrandLivre } from "@/domain/ledger";
 import { LedgerLifeline } from "@/components/charts/LedgerLifeline";
@@ -10,11 +11,13 @@ import { formatMoney, formatAmount, additionnerCentimes } from "@/utils/money";
 export default function GrandLivre() {
   const d = useRapports();
   const [params, setParams] = useSearchParams();
+  if (d.etatRapport !== "valid")
+    return <div className="page"><ReportState rapport={d} /></div>;
   const requestedId = params.get("compte");
   const compte = requestedId
     ? d.comptes.find((c) => c.id === requestedId)
     : d.comptes[0];
-  const gl = compte ? calculerGrandLivre(compte, d.ecritures, d.bornes) : null;
+  const gl = compte ? calculerGrandLivre(compte, d.ecritures, d.bornes, d.journaux) : null;
   return (
     <div className="page">
       <PageHeader
@@ -89,7 +92,7 @@ export default function GrandLivre() {
                     <td className="mono">
                       {formatDate(l.ecriture.dateEcriture)}
                     </td>
-                    <td className="mono">{l.ecriture.reference}</td>
+                    <td className="mono">{l.ecriture.numeroEcriture ?? l.ecriture.referencePiece ?? `#${l.ecriture.id}`}</td>
                     <td>{l.ecriture.libelleEcriture}</td>
                     <td className="mono">
                       {l.debitCentimes ? formatAmount(l.debitCentimes) : ""}

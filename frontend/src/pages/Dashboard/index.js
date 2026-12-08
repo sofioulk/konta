@@ -16,7 +16,7 @@ import { SpotlightCard } from "@/components/motion/SpotlightCard";
 import { NumberTicker } from "@/components/motion/NumberTicker";
 import { BalanceRing } from "@/components/motion/BalanceRing";
 import { MagneticButton } from "@/components/motion/MagneticButton";
-import { StateView } from "@/components/ui/StateView";
+import { ReportState } from "@/components/ui/StateView";
 import { EntryDetail } from "@/components/accounting/EntryDetail";
 import { MovementsChart, Sparkline } from "@/components/charts/MovementsChart";
 import { JournalDonut } from "@/components/charts/JournalDonut";
@@ -29,8 +29,10 @@ export default function Dashboard() {
   const d = useRapports(),
     auth = useAuth(),
     nav = useNavigate(),
-    [detail, setDetail] = useState(null),
-    etat = etatEquilibre(d.totaux.debitCentimes, d.totaux.creditCentimes);
+    [detail, setDetail] = useState(null);
+  if (d.etatRapport !== "valid")
+    return <div className="page"><ReportState rapport={d} /></div>;
+  const etat = etatEquilibre(d.totaux.debitCentimes, d.totaux.creditCentimes);
   return (
     <div className="page">
       <header className="page-head">
@@ -48,7 +50,6 @@ export default function Dashboard() {
           Palette de commandes
         </button>
       </header>
-      <StateView chargement={d.chargement} erreur={d.erreur}>
         <div className="dashboard-grid">
           <SpotlightCard className="dashboard-situation">
             <div className="row-between">
@@ -114,11 +115,6 @@ export default function Dashboard() {
                 <ArrowUpRight size={14} />
               </button>
             </div>
-            {d.tvaErreur && (
-              <p className="error" role="alert">
-                {d.tvaErreur}
-              </p>
-            )}
             {d.tva && (
               <div>
                 <p className="muted">
@@ -201,7 +197,7 @@ export default function Dashboard() {
                     <span className="recent-label">
                       <span>{e.libelleEcriture}</span>
                       <small className="mono muted">
-                        {e.reference} · {formatDate(e.dateEcriture)}
+                        {e.numeroEcriture ?? e.referencePiece ?? `#${e.id}`} · {formatDate(e.dateEcriture)}
                       </small>
                     </span>
                     <span className="mono">
@@ -246,7 +242,6 @@ export default function Dashboard() {
             </div>
           </SpotlightCard>
         </div>
-      </StateView>
       {detail && <EntryDetail entry={detail} fermer={() => setDetail(null)} />}
     </div>
   );

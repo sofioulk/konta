@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { Printer, ChevronDown, CircleCheck } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
+import { ReportState } from "@/components/ui/StateView";
 import { useRapports } from "@/hooks/useRapports";
 import { formatDate, periodLabel } from "@/utils/dates";
 import { formatAmount, formatMoney } from "@/utils/money";
@@ -9,6 +10,8 @@ import { journalColor, totaux } from "@/domain/selectors";
 export default function JournalComptable() {
   const d = useRapports();
   const [closed, setClosed] = useState([]);
+  if (d.etatRapport !== "valid")
+    return <div className="page journal-book"><ReportState rapport={d} /></div>;
   return (
     <div className="page journal-book">
       <PageHeader
@@ -60,7 +63,7 @@ export default function JournalComptable() {
                         <strong className="mono">
                           {formatDate(e.dateEcriture)}
                         </strong>
-                        <strong className="mono">{e.reference}</strong>
+                        <strong className="mono">{e.numeroEcriture ?? e.referencePiece ?? `#${e.id}`}</strong>
                         <span
                           className="journal-badge"
                           style={{ color: journalColor(j?.codeJournal ?? "") }}
@@ -71,7 +74,7 @@ export default function JournalComptable() {
                       </button>
                     </td>
                   </tr>
-                  {e.lignes.map((l) => {
+                  {[...e.lignes].sort((a, b) => a.ordre - b.ordre).map((l) => {
                     const c = d.comptes.find((c) => c.id === l.compteId);
                     return (
                       <tr

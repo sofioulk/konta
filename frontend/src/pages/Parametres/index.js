@@ -1,21 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { Moon, Sun, RotateCcw } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
-import { useData } from "@/context/DataContext";
-import { configuration, accountingService, modeDemo } from "@/services";
-import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
+import { lireErreurFormulaire } from "@/services/errors";
 export default function Parametres() {
   const formRef = useRef(null);
   const errorRef = useRef(null);
   const focusValidation = useRef(false);
+  const saving = useRef(false);
   const { theme, toggle } = useTheme(),
     auth = useAuth(),
-    d = useData(),
     [nom, setNom] = useState(auth.utilisateur?.nom ?? ""),
-    [email, setEmail] = useState(auth.utilisateur?.email ?? ""),
+    [nomEntreprise, setNomEntreprise] = useState(auth.utilisateur?.nomEntreprise ?? ""),
     [msg, setMsg] = useState(""),
     [error, setError] = useState(""),
     [fieldErrors, setFieldErrors] = useState({}),
@@ -31,13 +29,17 @@ export default function Parametres() {
   }, [fieldErrors, error]);
   const save = async (e) => {
     e.preventDefault();
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     setError("");
     setMsg("");
     setFieldErrors({});
     focusValidation.current = false;
     try {
-      await auth.modifierProfil(nom, email);
+      const updated = await auth.modifierProfil(nom, nomEntreprise.trim() || null);
+      setNom(updated.nom);
+      setNomEntreprise(updated.nomEntreprise ?? "");
       setMsg("Profil enregistré.");
     } catch (e) {
       const result = lireErreurFormulaire(e, { name: "nom" });
@@ -45,19 +47,7 @@ export default function Parametres() {
       focusValidation.current = true;
       setFieldErrors(result.champs);
     } finally {
-      setBusy(false);
-    }
-  };
-  const reset = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await accountingService.reinitialiserDemo?.();
-      await d.rafraichir();
-      setMsg("Données de démonstration réinitialisées.");
-    } catch (e) {
-      setError(traduireErreur(e).message);
-    } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
@@ -95,6 +85,8 @@ export default function Parametres() {
                 fieldErrors.nom ? "profile-name-error" : undefined
               }
               required
+              minLength={2}
+              maxLength={255}
             />
             {fieldErrors.nom && (
               <small id="profile-name-error" className="field-error">
@@ -108,20 +100,27 @@ export default function Parametres() {
               className="input"
               aria-label="E-mail"
               type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setFieldErrors((errors) => ({ ...errors, email: undefined }));
-              }}
-              aria-invalid={Boolean(fieldErrors.email)}
-              aria-describedby={
-                fieldErrors.email ? "profile-email-error" : undefined
-              }
-              required
+              value={auth.utilisateur?.email ?? ""}
+              readOnly
             />
-            {fieldErrors.email && (
-              <small id="profile-email-error" className="field-error">
-                {fieldErrors.email}
+          </label>
+          <label className="label">
+            Entreprise (facultatif)
+            <input
+              className="input"
+              aria-label="Entreprise"
+              value={nomEntreprise}
+              onChange={(e) => {
+                setNomEntreprise(e.target.value);
+                setFieldErrors((errors) => ({ ...errors, nomEntreprise: undefined }));
+              }}
+              aria-invalid={Boolean(fieldErrors.nomEntreprise)}
+              aria-describedby={fieldErrors.nomEntreprise ? "profile-company-error" : undefined}
+              maxLength={255}
+            />
+            {fieldErrors.nomEntreprise && (
+              <small id="profile-company-error" className="field-error">
+                {fieldErrors.nomEntreprise}
               </small>
             )}
           </label>
@@ -160,7 +159,7 @@ export default function Parametres() {
         <section className="glass card">
           <h2>Comptabilité</h2>
           {[
-            ["Entreprise", configuration.entreprise],
+            ["Entreprise", auth.utilisateur?.nomEntreprise || "Mon entreprise"],
             ["Devise", "MAD — Dirham marocain (DH)"],
             ["Référentiel", "CGNC simplifié"],
           ].map(([l, v]) => (
@@ -172,17 +171,7 @@ export default function Parametres() {
         </section>
         <section className="glass card">
           <h2>Application</h2>
-          <p className="muted">
-            {modeDemo
-              ? "KONTA 1.0 · démonstration. Les données sont conservées en mémoire pour cette session."
-              : "KONTA 1.0 · espace connecté."}
-          </p>
-          {modeDemo && (
-            <Button disabled={busy} onClick={reset}>
-              <RotateCcw size={15} />
-              Réinitialiser les données de démo
-            </Button>
-          )}
+          <p className="muted">KONTA 1.0 · espace connecté.</p>
         </section>
       </div>
     </div>

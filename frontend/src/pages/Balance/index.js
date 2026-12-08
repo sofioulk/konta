@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Printer, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
+import { ReportState } from "@/components/ui/StateView";
 import { useRapports } from "@/hooks/useRapports";
 import { formatAmount, additionnerCentimes } from "@/utils/money";
 import { periodLabel } from "@/utils/dates";
@@ -9,6 +10,8 @@ export default function Balance() {
   const d = useRapports();
   const [classe, setClasse] = useState("Toutes");
   const [hide, setHide] = useState(false);
+  if (d.etatRapport !== "valid")
+    return <div className="page balance-page"><ReportState rapport={d} /></div>;
   const classes = [
     ...new Set(d.comptes.map((compte) => compte.numeroCompte[0])),
   ].sort();

@@ -121,6 +121,14 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: "ecritures/:id/contrepasser",
+            element: (
+              <S>
+                <Formulaire reverse />
+              </S>
+            ),
+          },
+          {
             path: "journal-comptable",
             element: (
               <S>
