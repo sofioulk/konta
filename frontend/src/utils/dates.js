@@ -1,28 +1,40 @@
 export const formatDate = (iso) => {
-  const [date] = iso.split("T");
-  const p = date.split("-");
-  return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
+  if (typeof iso !== "string") return "";
+  if (dateValide(iso))
+    return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const instant = new Date(iso);
+  return Number.isNaN(instant.getTime()) ? iso :
+    new Intl.DateTimeFormat("fr-FR", {
+      timeZone: "Africa/Casablanca", day: "2-digit", month: "2-digit",
+      year: "numeric", hour: "2-digit", minute: "2-digit",
+    }).format(instant);
 };
-export const dateValide = (iso) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(iso) &&
-  Number(iso.slice(0, 4)) >= 1900 &&
-  Number(iso.slice(0, 4)) <= 2099 &&
-  !Number.isNaN(Date.parse(iso)) &&
-  new Date(iso).toISOString().slice(0, 10) === iso;
+const leap = (year) => year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+const days = (year, month) =>
+  [31, leap(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+export const dateValide = (iso) => {
+  if (typeof iso !== "string" || !/^(19|20)\d{2}-\d{2}-\d{2}$/.test(iso)) return false;
+  const year = Number(iso.slice(0, 4));
+  const month = Number(iso.slice(5, 7));
+  const day = Number(iso.slice(8, 10));
+  return month >= 1 && month <= 12 && day >= 1 && day <= days(year, month);
+};
 export const joursDansMois = (periode) => {
-  const [annee, mois] = periode.split("-").map(Number);
-  if (annee < 1900 || annee > 2099 || mois < 1 || mois > 12)
+  if (typeof periode !== "string" || !/^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(periode))
     throw new Error("Période invalide.");
-  return new Date(annee, mois, 0).getDate();
+  return days(Number(periode.slice(0, 4)), Number(periode.slice(5, 7)));
 };
-export const periodLabel = (p) =>
-  new Intl.DateTimeFormat("fr-FR", {
+export const periodLabel = (p) => {
+  joursDansMois(p);
+  return new Intl.DateTimeFormat("fr-FR", {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
   })
     .format(new Date(p + "-01"))
     .replace(/^./, (x) => x.toUpperCase());
+};
 export const dateFrVersIso = (value) => {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
   return m ? m[3] + "-" + m[2] + "-" + m[1] : value;

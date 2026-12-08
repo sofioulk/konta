@@ -185,9 +185,7 @@ body {
 .account-options button > span {
   flex: 1;
   font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .account-options small {
   font-size: 11px;
@@ -447,25 +445,33 @@ body {
 .collapsed-line {
   display: none;
 }
-.type-Actif {
+.type-2, .type-3 {
   color: var(--cyan);
   background: color-mix(in srgb, var(--cyan), transparent 86%);
 }
-.type-Passif {
+.type-4 {
   color: var(--violet-t);
   background: var(--row);
 }
-.type-Charges {
+.type-6 {
   color: var(--rose);
   background: color-mix(in srgb, var(--rose), transparent 86%);
 }
-.type-Produits {
+.type-7 {
   color: var(--amber);
   background: color-mix(in srgb, var(--amber), transparent 86%);
 }
-.type-Trésorerie {
+.type-5 {
   color: var(--green);
   background: color-mix(in srgb, var(--green), transparent 86%);
+}
+.type-1 {
+  color: var(--violet-t);
+  background: var(--row);
+}
+.type-8 {
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber), transparent 86%);
 }
 .block {
   display: block;

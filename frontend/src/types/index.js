@@ -1,10 +1,11 @@
-/** @typedef {"Actif" | "Passif" | "Charges" | "Produits" | "Trésorerie" | "Capitaux"} TypeCompte */
+/** @typedef {"Financement permanent" | "Actif" | "Passif" | "Trésorerie" | "Charges" | "Produits" | "Résultats"} TypeCompte */
 
 /**
  * @typedef {Object} Utilisateur
  * @property {string} id
  * @property {string} nom
  * @property {string} email
+ * @property {string | null} nomEntreprise
  */
 
 /**
@@ -12,7 +13,7 @@
  * @property {string} id
  * @property {string} numeroCompte
  * @property {string} libelleCompte
- * @property {TypeCompte} typeCompte
+ * @property {TypeCompte} typeCompte Server-derived.
  */
 
 /**
@@ -22,7 +23,6 @@
  * @property {string} [id]
  * @property {string} numeroCompte
  * @property {string} libelleCompte
- * @property {TypeCompte} typeCompte
  */
 
 /**
@@ -49,17 +49,23 @@
  * @property {string} compteId
  * @property {number} debitCentimes
  * @property {number} creditCentimes
- * @property {number} [ordre]
  */
 
 /**
  * @typedef {Object} Ecriture
  * @property {string} id
  * @property {string} dateEcriture
- * @property {string} reference
+ * @property {string | null} referencePiece
+ * @property {string | null} datePiece
  * @property {string} libelleEcriture
  * @property {string} journalId
  * @property {string} utilisateurId
+ * @property {number | null} numeroEcriture
+ * @property {string | null} validatedAt Draft when null, validated otherwise.
+ * @property {string | null} createdAt
+ * @property {string | null} updatedAt
+ * @property {string | null} contrepassationDeId
+ * @property {string} revision Opaque revision for If-Match.
  * @property {LigneEcriture[]} lignes
  */
 
@@ -69,9 +75,12 @@
  * @typedef {Object} EcritureSaisie
  * @property {string} [id]
  * @property {string} dateEcriture
- * @property {string} reference
+ * @property {string | null} referencePiece
+ * @property {string | null} datePiece
  * @property {string} libelleEcriture
  * @property {string} journalId
+ * @property {string} [revision]
+ * @property {string | null} [contrepassationDeId]
  * @property {LigneEcritureSaisie[]} lignes
  */
 
@@ -92,6 +101,8 @@
  * @typedef {Object} DeclarationTvaSaisie
  * @property {string} periodeDebut
  * @property {string} periodeFin
+ * @property {number} tvaFactureeAttendueCentimes
+ * @property {number} tvaRecuperableAttendueCentimes
  */
 
 /**
