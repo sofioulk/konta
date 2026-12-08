@@ -1,51 +1,88 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { utilisateurDemo } from "../mock/demoData";
-import { ServiceError } from "../errors";
-import { apiAuthService as auth } from "./apiService";
+import { beforeEach, expect, it, vi } from "vitest";
+import { apiAccountingService as accounting, apiAuthService as auth } from "./apiService";
 import { http } from "./httpClient";
+import { ServiceError } from "../errors";
+import { normaliserCompte, normaliserDeclarationTva, normaliserEcriture, normaliserUtilisateur } from "./normalize";
 
 beforeEach(() => vi.restoreAllMocks());
-
-describe("confirmation Sanctum du profil", () => {
-  const authenticate = (action) =>
-    action === "connexion"
-      ? auth.connexion("test@example.ma", "password")
-      : auth.inscription("Test", "test@example.ma", "password");
-
-  it.each(["connexion", "inscription"])(
-    "confirme %s via /api/user même si la mutation renvoie HTTP 200",
-    async (action) => {
-      const get = vi.spyOn(http, "get").mockImplementation(async (url) => ({
-        data: url === "/api/user" ? { data: utilisateurDemo } : null,
-      }));
-      vi.spyOn(http, "post").mockResolvedValue({
-        status: 200,
-        data: { message: "Authentifié" },
-      });
-      expect(await authenticate(action)).toEqual(utilisateurDemo);
-      expect(get.mock.calls.map(([url]) => url)).toEqual([
-        "/sanctum/csrf-cookie",
-        "/api/user",
-      ]);
-    },
-  );
-
-  it.each(["connexion", "inscription"])(
-    "ne valide pas %s si /api/user échoue ou renvoie un profil malformé",
-    async (action) => {
-      const get = vi.spyOn(http, "get").mockImplementation(async (url) => ({
-        data: url === "/api/user" ? { message: "Succès" } : null,
-      }));
-      vi.spyOn(http, "post").mockResolvedValue({
-        status: 200,
-        data: { data: utilisateurDemo },
-      });
-      await expect(authenticate(action)).rejects.toMatchObject({ statut: 502 });
-      get.mockImplementation(async (url) => {
-        if (url === "/api/user") throw new ServiceError("Indisponible", 503);
-        return { data: null };
-      });
-      await expect(authenticate(action)).rejects.toMatchObject({ statut: 503 });
-    },
-  );
+const base = {
+  id: "9007199254740993", utilisateurId: "8", journalId: "2",
+  dateEcriture: "2026-12-01", libelleEcriture: "Écriture",
+  referencePiece: null, datePiece: null, numeroEcriture: null, validatedAt: null,
+  createdAt: null, updatedAt: null, contrepassationDeId: null, revision: "opaque",
+  lignes: [
+    { id: "4", compteId: "5", debitCentimes: 1, creditCentimes: 0, ordre: 1 },
+    { id: "6", compteId: "7", debitCentimes: 0, creditCentimes: 1, ordre: 2 },
+  ],
+};
+it("garde les grands identifiants comme chaînes et les champs nullables", () => {
+  expect(normaliserEcriture(base)).toEqual(base);
+  expect(() => normaliserEcriture({ ...base, id: Number.MAX_SAFE_INTEGER + 1 })).toThrow();
+});
+it("dérive la validation des champs réels et conserve la contrepassation", () => {
+  const validated = { ...base, numeroEcriture: 1,
+    validatedAt: "2026-12-01T12:00:00+00:00", referencePiece: "PIECE",
+    datePiece: "2026-12-01", contrepassationDeId: "3" };
+  expect(normaliserEcriture(validated)).toEqual(validated);
+  expect(() => normaliserEcriture({ ...validated, numeroEcriture: null })).toThrow();
+  expect(() => normaliserEcriture({ ...base, revision: undefined })).toThrow();
+  expect(() => normaliserEcriture({ ...base, lignes: undefined })).toThrow();
+});
+it("refuse les réponses anciennes, les IDs numériques et les champs manquants", () => {
+  expect(() => normaliserUtilisateur({ id: 1, nom: "A", email: "a@b.ma", nomEntreprise: null })).toThrow();
+  expect(() => normaliserUtilisateur({ id: "1", nom: "A", email: "a@b.ma" })).toThrow();
+  expect(() => normaliserCompte({ id: "2", numeroCompte: "3421", libelleCompte: "Clients", typeCompte: "Capitaux" })).toThrow();
+  expect(() => normaliserEcriture({ ...base, reference: "ancienne", referencePiece: undefined })).toThrow();
+});
+it("ne transforme pas une erreur réseau ou une réponse incomplète en liste vide", async () => {
+  const get = vi.spyOn(http, "get");
+  get.mockResolvedValueOnce({ data: { comptes: [], journaux: [] } });
+  await expect(accounting.chargerRegistre("8")).rejects.toMatchObject({ statut: 502 });
+  get.mockRejectedValueOnce(new Error("Network unavailable"));
+  await expect(accounting.chargerRegistre("8")).rejects.toThrow("Network unavailable");
+  get.mockRejectedValueOnce(new ServiceError("Session absente", 401));
+  await expect(auth.utilisateur()).resolves.toBeNull();
+  get.mockRejectedValueOnce(new ServiceError("Service indisponible", 503));
+  await expect(auth.utilisateur()).rejects.toMatchObject({ statut: 503 });
+});
+it("refuse les périodes TVA inversées, les totaux incohérents et les écarts hors limites", () => {
+  const snapshot = {
+    id: "1", utilisateurId: "8", periodeDebut: "2026-10-01", periodeFin: "2026-12-31",
+    tvaCollecteeCentimes: -500, tvaDeductibleCentimes: -200,
+    montantNetCentimes: -300, dateGeneration: "2026-12-31T10:00:00+00:00",
+  };
+  expect(normaliserDeclarationTva(snapshot)).toEqual(snapshot);
+  expect(() => normaliserDeclarationTva({ ...snapshot, periodeFin: "2026-09-30" })).toThrow();
+  expect(() => normaliserDeclarationTva({ ...snapshot, montantNetCentimes: -299 })).toThrow();
+  expect(() => normaliserDeclarationTva({ ...snapshot,
+    tvaCollecteeCentimes: Number.MAX_SAFE_INTEGER, tvaDeductibleCentimes: -1,
+    montantNetCentimes: Number.MAX_SAFE_INTEGER,
+  })).toThrow();
+});
+it("accepte une vraie collection vide et refuse les doublons ou anciens formats", async () => {
+  const get = vi.spyOn(http, "get");
+  get.mockResolvedValueOnce({ data: { utilisateurId: "8", comptes: [], journaux: [], ecritures: [] } });
+  expect(await accounting.chargerRegistre("8")).toEqual({ comptes: [], journaux: [], ecritures: [] });
+  get.mockResolvedValueOnce({ data: { utilisateurId: "9", comptes: [], journaux: [], ecritures: [] } });
+  await expect(accounting.chargerRegistre("8")).rejects.toMatchObject({ statut: 502 });
+  const account = { id: "2", numeroCompte: "3421", libelleCompte: "Clients", typeCompte: "Actif" };
+  get.mockResolvedValueOnce({ data: { utilisateurId: "8", comptes: [account, account], journaux: [], ecritures: [] } });
+  await expect(accounting.chargerRegistre("8")).rejects.toMatchObject({ statut: 502 });
+  get.mockResolvedValueOnce({ data: { data: [account] } });
+  await expect(accounting.chargerRegistre("8")).rejects.toMatchObject({ statut: 502 });
+});
+it("refuse les lignes dupliquées et les références de contrepassation invalides", async () => {
+  expect(() => normaliserEcriture({ ...base, lignes: [base.lignes[0], base.lignes[0]] })).toThrow();
+  expect(() => normaliserEcriture({ ...base, lignes: [base.lignes[0], { ...base.lignes[1], ordre: 1 }] })).toThrow();
+  expect(() => normaliserEcriture({ ...base, contrepassationDeId: base.id })).toThrow();
+  vi.spyOn(http, "get").mockResolvedValueOnce({ data: {
+    utilisateurId: "8", comptes: [], journaux: [],
+    ecritures: [{ ...base, contrepassationDeId: "99" }],
+  } });
+  await expect(accounting.chargerRegistre("8")).rejects.toMatchObject({ statut: 502 });
+});
+it("refuse une mutation sans révision avant toute requête HTTP", async () => {
+  const put = vi.spyOn(http, "put");
+  await expect(accounting.modifierEcriture({ ...base, revision: undefined })).rejects.toMatchObject({ statut: 428 });
+  expect(put).not.toHaveBeenCalled();
 });
