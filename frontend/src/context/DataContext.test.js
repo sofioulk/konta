@@ -46,10 +46,10 @@ it("loads the complete register for the canonical owner, without three list requ
   expect(mock.service.chargerRegistre).toHaveBeenCalledExactlyOnceWith("7");
 });
 
-it("does not treat a failed initial read as an empty verified register", async () => {
-  mock.service.chargerRegistre.mockRejectedValueOnce(new ServiceError("offline", 503));
+it.each([503, 422])("does not treat a failed initial read (HTTP %i) as an empty verified register", async (status) => {
+  mock.service.chargerRegistre.mockRejectedValueOnce(new ServiceError("Données indisponibles ou incohérentes", status));
   const data = context();
-  await expect(data.rafraichir()).rejects.toMatchObject({ statut: 503 });
+  await expect(data.rafraichir()).rejects.toMatchObject({ statut: status });
   await expect(data.creerCompte({ numeroCompte: "1" })).rejects.toMatchObject({ statut: 409 });
   expect(mock.service.enregistrerCompte).not.toHaveBeenCalled();
 });
@@ -94,11 +94,11 @@ it("passes the reviewed revision to entry edits, deletion and validation", async
   expect(mock.service.contrepasserEcriture).toHaveBeenCalledWith("3", { dateEcriture: "2026-12-01" });
 });
 
-it("returns confirmed success even when its register reload fails, then requires reconciliation", async () => {
+it.each([503, 422])("returns confirmed success when its register reload fails (HTTP %i), then requires reconciliation", async (status) => {
   const data = await loaded();
   const saved = { id: "new" };
   mock.service.creerEcriture.mockResolvedValue(saved);
-  mock.service.chargerRegistre.mockRejectedValueOnce(new ServiceError("offline", 503));
+  mock.service.chargerRegistre.mockRejectedValueOnce(new ServiceError("Données indisponibles ou incohérentes", status));
   await expect(data.creerEcriture({ referencePiece: "X" })).resolves.toBe(saved);
   await expect(data.creerEcriture({ referencePiece: "Y" })).rejects.toMatchObject({ statut: 409 });
   expect(mock.service.creerEcriture).toHaveBeenCalledTimes(1);

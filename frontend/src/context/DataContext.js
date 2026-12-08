@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { accountingService } from "@/services";
-import { ServiceError, traduireErreur } from "@/services/errors";
+import { ServiceError, traduireErreur, lireErreurFormulaire } from "@/services/errors";
 import { currentSessionGeneration } from "@/services/api/httpClient";
 import { useAuth } from "./AuthContext";
 
@@ -65,7 +65,7 @@ function DataSession({ children, ownerId, generation }) {
       }
     } catch (error) {
       if (current()) {
-        const message = traduireErreur(error).message;
+        const message = lireErreurFormulaire(error).message;
         if (afterMutation) {
           reviewPending.current = true;
           setReviewRequired(true);

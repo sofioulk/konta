@@ -41,6 +41,15 @@ describe("erreurs de validation Laravel", () => {
       champs: {},
     });
   });
+
+  it("affiche le détail français d’une erreur d’intégrité du registre", () => {
+    const message = "Données comptables incohérentes : le type enregistré d’un compte comptable ne correspond pas à son numéro.";
+    const error = new AxiosError("Request failed");
+    error.response = { status: 422, data: { message, errors: { comptes: [message] } } };
+    expect(lireErreurFormulaire(traduireErreur(error))).toMatchObject({
+      message, champs: { comptes: message },
+    });
+  });
 });
 it.each([401, 419, 404, 409, 412, 422, 428, 429])(
   "conserve le statut HTTP %i et les données structurées",
