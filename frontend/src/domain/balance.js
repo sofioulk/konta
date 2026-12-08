@@ -1,6 +1,7 @@
 /** @import { Compte, Ecriture, Periode } from "@/types" */
 import { additionnerCentimes } from "@/utils/money";
 import { verifierIntegrite } from "./entryValidation";
+import { historiqueValide } from "./selectors";
 
 /**
  * @typedef {Object} LigneBalance
@@ -21,13 +22,14 @@ import { verifierIntegrite } from "./entryValidation";
  * @property {string[]} ecrituresDesequilibrees
  */
 
-export function calculerBalance(comptes, ecritures, periode, journaux) {
+export function calculerBalance(comptes, ecritures, periode, journaux, anomalies) {
+  const validees = historiqueValide(ecritures, periode.fin);
   const lignes = comptes
     .map((compte) => {
       let initial = 0;
       let debit = 0;
       let credit = 0;
-      for (const ecriture of ecritures) {
+      for (const ecriture of validees) {
         for (const ligne of ecriture.lignes) {
           if (ligne.compteId !== compte.id) continue;
           if (ecriture.dateEcriture < periode.debut) {
@@ -68,8 +70,8 @@ export function calculerBalance(comptes, ecritures, periode, journaux) {
     (total, ligne) => additionnerCentimes(total, ligne.mouvementCreditCentimes),
     0,
   );
-  const ecrituresDesequilibrees = verifierIntegrite(
-    ecritures,
+  const ecrituresDesequilibrees = anomalies ?? verifierIntegrite(
+    validees,
     comptes,
     journaux,
     periode.fin,

@@ -1,5 +1,6 @@
 /** @import { Compte, Ecriture, Periode } from "@/types" */
 import { additionnerCentimes } from "@/utils/money";
+import { comparerEcritures, comparerEcrituresComptables, historiqueValide } from "./selectors";
 
 /**
  * @typedef {Object} LigneGrandLivre
@@ -18,8 +19,9 @@ import { additionnerCentimes } from "@/utils/money";
  * @property {number} soldeClotureCentimes
  */
 
-export function calculerGrandLivre(compte, ecritures, periode) {
-  const soldeOuvertureCentimes = ecritures
+export function calculerGrandLivre(compte, ecritures, periode, journaux) {
+  const validees = historiqueValide(ecritures, periode.fin);
+  const soldeOuvertureCentimes = validees
     .filter((e) => e.dateEcriture < periode.debut)
     .flatMap((e) => e.lignes)
     .filter((l) => l.compteId === compte.id)
@@ -29,15 +31,11 @@ export function calculerGrandLivre(compte, ecritures, periode) {
     );
   let solde = soldeOuvertureCentimes;
   const lignes = [];
-  const ecrituresPeriode = ecritures
+  const ecrituresPeriode = validees
     .filter(
       (e) => e.dateEcriture >= periode.debut && e.dateEcriture <= periode.fin,
     )
-    .sort(
-      (a, b) =>
-        a.dateEcriture.localeCompare(b.dateEcriture) ||
-        a.reference.localeCompare(b.reference),
-    );
+    .sort(journaux ? comparerEcrituresComptables(journaux) : comparerEcritures);
   for (const ecriture of ecrituresPeriode) {
     for (const ligne of [...ecriture.lignes].sort(
       (a, b) => a.ordre - b.ordre,
