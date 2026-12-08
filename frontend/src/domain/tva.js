@@ -1,5 +1,6 @@
 /** @import { Compte, Ecriture, Periode } from "@/types" */
 import { additionnerCentimes } from "@/utils/money";
+import { ecrituresValidees } from "./selectors";
 
 /**
  * @typedef {Object} ResumeTva
@@ -20,10 +21,7 @@ export function calculerTva(comptes, ecritures, periode) {
   if (!compteCollecte || !compteDeductible)
     throw new Error("Comptes TVA 4455 et 3455 requis.");
   const calc = (compteId) =>
-    ecritures
-      .filter(
-        (e) => e.dateEcriture >= periode.debut && e.dateEcriture <= periode.fin,
-      )
+    ecrituresValidees(ecritures, periode)
       .flatMap((e) => e.lignes)
       .filter((l) => l.compteId === compteId)
       .reduce(

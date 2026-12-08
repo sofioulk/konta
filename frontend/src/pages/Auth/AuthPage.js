@@ -5,7 +5,6 @@ import { MagneticButton } from "@/components/motion/MagneticButton";
 import { LoginNetwork } from "@/components/motion/LoginNetwork";
 import { useAuth } from "@/context/AuthContext";
 import { lireErreurFormulaire } from "@/services/errors";
-import { configuration, modeDemo } from "@/services";
 import { ParticleFlight } from "@/components/motion/ParticleFlight";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Logo } from "@/components/brand/Logo";
@@ -16,12 +15,9 @@ export function AuthPage({ inscription = false }) {
   const [flight, setFlight] = useState(null);
   const [destination, setDestination] = useState(null);
   const [nom, setNom] = useState(""),
-    [email, setEmail] = useState(
-      inscription ? "" : configuration.identifiants.email,
-    ),
-    [pwd, setPwd] = useState(
-      inscription ? "" : configuration.identifiants.motDePasse,
-    ),
+    [email, setEmail] = useState(""),
+    [pwd, setPwd] = useState(""),
+    [confirmation, setConfirmation] = useState(""),
     [show, setShow] = useState(false),
     [error, setError] = useState(""),
     [fieldErrors, setFieldErrors] = useState({}),
@@ -29,11 +25,16 @@ export function AuthPage({ inscription = false }) {
     auth = useAuth(),
     nav = useNavigate(),
     loc = useLocation(),
-    strength =
-      Number(pwd.length >= 8) +
-      Number(/[A-Z]/.test(pwd)) +
-      Number(/\d/.test(pwd)) +
-      Number(/[^A-Za-z0-9]/.test(pwd));
+    strength = [15, 20, 30, 40].filter((length) => pwd.length >= length).length;
+  const requested = loc.state?.from;
+  const returnTo = requested?.pathname?.startsWith("/") &&
+    !requested.pathname.startsWith("//") &&
+    !["/connexion", "/inscription"].includes(requested.pathname)
+    ? requested.pathname + (requested.search ?? "") : "/";
+  useEffect(() => {
+    if (!auth.chargement && auth.utilisateur && !busy && destination === null)
+      nav(returnTo, { replace: true });
+  }, [auth.chargement, auth.utilisateur, busy, destination, nav, returnTo]);
   useEffect(() => {
     if (destination === null) return;
     const timer = setTimeout(() => nav(destination), reduced ? 0 : 720);
@@ -56,20 +57,31 @@ export function AuthPage({ inscription = false }) {
     setFieldErrors({});
     focusValidation.current = false;
     try {
-      if (inscription) await auth.inscription(nom, email, pwd);
+      if (inscription) {
+        if (pwd !== confirmation) {
+          setFieldErrors({ confirmation: "Les mots de passe ne correspondent pas." });
+          focusValidation.current = true;
+          setBusy(false);
+          return;
+        }
+        await auth.inscription(nom, email, pwd, confirmation);
+      }
       else await auth.connexion(email, pwd);
       if (form.current && !reduced)
         setFlight(form.current.getBoundingClientRect());
-      setDestination(
-        (loc.state?.from?.pathname ?? "/") + (loc.state?.from?.search ?? ""),
-      );
+      setDestination(returnTo);
     } catch (e) {
       const result = lireErreurFormulaire(e, {
         name: "nom",
         password: "pwd",
-        passwordConfirmation: "pwd",
+        passwordConfirmation: "confirmation",
       });
-      setError(result.message);
+      if (inscription && result.champs.pwd?.toLowerCase().includes("confirmation")) {
+        result.champs.confirmation = result.champs.pwd;
+        delete result.champs.pwd;
+      }
+      setError(!inscription && e.statut === 422 && !e.champs
+        ? "Adresse e-mail ou mot de passe incorrect." : result.message);
       focusValidation.current = true;
       setFieldErrors(result.champs);
       setBusy(false);
@@ -100,7 +112,7 @@ export function AuthPage({ inscription = false }) {
         >
           <h2>Bienvenue sur Konta</h2>
           <p className="muted">
-            Connectez-vous à l’espace de {configuration.entreprise}.
+            Connectez-vous à votre espace KONTA.
           </p>
           <div className="segmented auth-tabs">
             <Link className={!inscription ? "selected" : ""} to="/connexion">
@@ -129,6 +141,8 @@ export function AuthPage({ inscription = false }) {
                   }
                   placeholder="Votre nom"
                   required
+                  minLength={2}
+                  maxLength={255}
                 />
                 {fieldErrors.nom && (
                   <small id="auth-nom-error" className="field-error">
@@ -154,6 +168,7 @@ export function AuthPage({ inscription = false }) {
                   fieldErrors.email ? "auth-email-error" : undefined
                 }
                 required
+                maxLength={inscription ? 255 : undefined}
               />
               {fieldErrors.email && (
                 <small id="auth-email-error" className="field-error">
@@ -181,7 +196,8 @@ export function AuthPage({ inscription = false }) {
                     fieldErrors.pwd ? "auth-pwd-error" : undefined
                   }
                   required
-                  minLength={6}
+                  minLength={inscription ? 15 : undefined}
+                  maxLength={inscription ? 128 : undefined}
                 />
                 <button
                   type="button"
@@ -203,6 +219,31 @@ export function AuthPage({ inscription = false }) {
               )}
             </label>
             {inscription && (
+              <label className="label">
+                Confirmer le mot de passe
+                <input
+                  className="input"
+                  aria-label="Confirmer le mot de passe"
+                  type={show ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={confirmation}
+                  onChange={(e) => {
+                    setConfirmation(e.target.value);
+                    setFieldErrors((errors) => ({ ...errors, confirmation: undefined }));
+                  }}
+                  aria-invalid={Boolean(fieldErrors.confirmation)}
+                  aria-describedby={fieldErrors.confirmation ? "auth-confirmation-error" : undefined}
+                  required
+                  maxLength={128}
+                />
+                {fieldErrors.confirmation && (
+                  <small id="auth-confirmation-error" className="field-error">
+                    {fieldErrors.confirmation}
+                  </small>
+                )}
+              </label>
+            )}
+            {inscription && (
               <div>
                 <div className="strength">
                   {[0, 1, 2, 3].map((i) => (
@@ -210,12 +251,7 @@ export function AuthPage({ inscription = false }) {
                   ))}
                 </div>
                 <small className="muted">
-                  Robustesse :{" "}
-                  {
-                    ["Très faible", "Faible", "Moyen", "Bon", "Excellent"][
-                      strength
-                    ]
-                  }
+                  {pwd.length < 15 ? "15 caractères minimum" : "Longueur suffisante"}
                 </small>
               </div>
             )}
@@ -224,37 +260,25 @@ export function AuthPage({ inscription = false }) {
                 {error || auth.erreur}
               </div>
             )}
+            {auth.erreur && (
+              <button type="button" className="text-btn" onClick={auth.logoutUnconfirmed ? auth.reessayerDeconnexion : auth.reessayerSession}
+                disabled={auth.chargement}>
+                {auth.logoutUnconfirmed ? "Réessayer la déconnexion" : "Réessayer la connexion au serveur"}
+              </button>
+            )}
             <MagneticButton
               type="submit"
               variant="primary"
-              disabled={busy || auth.chargement}
+              disabled={busy || auth.chargement || auth.logoutUnconfirmed}
             >
               {busy
-                ? "Connexion…"
+                ? inscription ? "Création…" : "Connexion…"
                 : inscription
                   ? "Créer mon espace"
                   : "Se connecter"}
               <ArrowRight size={16} />
             </MagneticButton>
-            <div className="row-between">
-              <button
-                type="button"
-                className="text-btn"
-                onClick={() => setError("La récupération du mot de passe n’est pas disponible dans cette version.")}
-              >
-                Mot de passe oublié ?
-              </button>
-              {modeDemo && (
-                <small className="muted">Connexion de démonstration</small>
-              )}
-            </div>
           </div>
-          {modeDemo && (
-            <p className="auth-note">
-              Prototype : aucune donnée n’est envoyée. Toute adresse valide et
-              un mot de passe de 6 caractères minimum ouvrent la démo.
-            </p>
-          )}
         </form>
       </section>
     </div>
