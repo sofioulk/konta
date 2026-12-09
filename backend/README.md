@@ -1,6 +1,6 @@
 # KONTA — API Laravel
 
-Backend Laravel/MySQL de KONTA V2. Suivre uniquement [la procédure isolée](../PHASE3_ISOLATION.md) pour configurer, démarrer ou vérifier ce checkout. Le [README principal](../README.md) distingue le normal de l'isolé et décrit les données initiales.
+Backend Laravel/MySQL de KONTA V2. Suivre uniquement [la procédure isolée](../V2_ISOLATION.md) pour configurer, démarrer ou vérifier ce checkout. Le [README principal](../README.md) distingue le normal de l'isolé et décrit les données initiales.
 
 ## Organisation
 
@@ -12,11 +12,13 @@ Backend Laravel/MySQL de KONTA V2. Suivre uniquement [la procédure isolée](../
 - `database/seeders/DatabaseSeeder.php` : point d'entrée volontairement sans réinitialisation des comptes existants.
 - `tests/` : régressions API, contraintes et concurrence ; le TestCase vérifie la cible avant les traits de remise à zéro.
 
+Pour VS Code/PHP Tools et les commandes backend, suivre [la configuration du conteneur existant](../V2_ISOLATION.md#vs-code--backend-dans-le-conteneur-existant). Garder la fenêtre Windows pour le projet complet et React.
+
 ## Runtime et vérification
 
 Le graphe complet de `composer.lock` accepte PHP **>= 8.4.1 et < 8.7**. L'image utilise PHP 8.4 ; le runtime isolé vérifié en 4.2c-a est 8.4.28. Le PHP hôte 8.2.12 ne convient pas. Préserver les versions verrouillées.
 
-SQLite en mémoire sert aux vérifications fonctionnelles compatibles. MySQL isolé sert aux contraintes/verrous spécifiques au moteur. Les variables héritées du conteneur peuvent prévaloir sur les valeurs par défaut de `phpunit.xml` : utiliser les [commandes ciblées explicites](../PHASE3_ISOLATION.md#verifications-ciblees). Aucun test complet n'est nécessaire pour une correction documentaire.
+SQLite en mémoire sert aux vérifications fonctionnelles compatibles. MySQL isolé sert aux contraintes/verrous spécifiques au moteur. Les variables héritées du conteneur peuvent prévaloir sur les valeurs par défaut de `phpunit.xml` : utiliser les [commandes ciblées explicites](../V2_ISOLATION.md#verifications-ciblees). Aucun test complet n'est nécessaire pour une correction documentaire.
 
 Garder l'Artisan protégé et les gardes de test ; ne pas les contourner pour utiliser le Compose normal ou `composer setup`. Le runner historique `frontend/scripts/live-api-flow.mjs` n'est plus supporté et ne constitue pas une validation V2.
 

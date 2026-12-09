@@ -2,6 +2,7 @@
 
 return [
     'required' => 'Le champ :attribute est requis.',
+    'missing' => 'Le champ :attribute ne doit pas être présent.',
     'string' => 'Le champ :attribute doit être du texte.',
     'integer' => 'Le champ :attribute doit être un entier.',
     'array' => 'Le champ :attribute doit être une liste.',
@@ -21,8 +22,13 @@ return [
         'name' => 'nom', 'nom' => 'nom', 'email' => 'adresse e-mail', 'password' => 'mot de passe',
         'numeroCompte' => 'numéro de compte', 'libelleCompte' => 'libellé du compte', 'typeCompte' => 'type de compte',
         'dateEcriture' => 'date de l’écriture', 'reference' => 'référence', 'libelleEcriture' => 'libellé de l’écriture',
+        'referencePiece' => 'référence de pièce', 'datePiece' => 'date de pièce',
+        'nomEntreprise' => 'nom de l’entreprise',
         'journalId' => 'journal', 'lignes' => 'lignes', 'lignes.*' => 'ligne',
         'lignes.*.compteId' => 'compte', 'lignes.*.ordre' => 'ordre de la ligne',
+        'lignes.*.debitCentimes' => 'débit en centimes', 'lignes.*.creditCentimes' => 'crédit en centimes',
         'periodeDebut' => 'début de période', 'periodeFin' => 'fin de période',
+        'tvaFactureeAttendueCentimes' => 'TVA facturée attendue en centimes',
+        'tvaRecuperableAttendueCentimes' => 'TVA récupérable attendue en centimes',
     ],
 ];

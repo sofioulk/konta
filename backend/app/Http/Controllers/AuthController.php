@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Support\Timebox;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -27,7 +28,7 @@ class AuthController extends Controller
                 if (is_string($value) && (in_array(Str::lower($value), [
                     'passwordpassword', 'password123456789', '123456789012345',
                     '12345678901234567890', 'qwertyuiopasdfgh', 'azertyuiopqsdfgh',
-                ], true) || preg_match('/^(.)\1+$/usD', $value) === 1)) {
+                ], true) || preg_match('/^(.{1,4})\1+$/usD', $value) === 1)) {
                     $fail('Ce mot de passe est trop prévisible. Choisissez une phrase de passe moins courante.');
                 }
             }],
@@ -66,8 +67,9 @@ class AuthController extends Controller
         abort_unless($request->hasSession(), 403, 'Une session de navigateur est requise.');
         $this->normalizeEmail($request);
         $data = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
+            'email' => ['required', 'email', 'max:255'],
+            // Login keeps accepting legacy passwords outside the registration limits.
+            'password' => ['required', 'string', 'max:4096'],
         ]);
 
         $failureKey = 'login-failure:'.hash('sha256', $data['email'].'|'.$request->ip());
@@ -80,14 +82,18 @@ class AuthController extends Controller
         }
 
         $user = User::where('email', $data['email'])->first();
-        $stored = $user?->getAuthPassword();
-        $algorithm = is_string($stored) ? password_get_info($stored)['algoName'] : null;
-        $valid = match ($algorithm) {
-            'argon2id' => Hash::driver('argon2id')->check($data['password'], $stored),
-            'bcrypt' => strlen($data['password']) <= 72
-                && Hash::driver('bcrypt')->check($data['password'], $stored),
-            default => false,
-        };
+        // Laravel's standard minimum duration avoids an immediate unknown-account response.
+        $valid = app(Timebox::class)->call(function () use ($data, $user) {
+            $stored = $user?->getAuthPassword();
+            $algorithm = is_string($stored) ? password_get_info($stored)['algoName'] : null;
+
+            return match ($algorithm) {
+                'argon2id' => Hash::driver('argon2id')->check($data['password'], $stored),
+                'bcrypt' => strlen($data['password']) <= 72
+                    && Hash::driver('bcrypt')->check($data['password'], $stored),
+                default => false,
+            };
+        }, 200000);
 
         if (! $valid) {
             RateLimiter::hit($failureKey, 60);

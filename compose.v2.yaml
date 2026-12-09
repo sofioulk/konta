@@ -1,0 +1,73 @@
+name: konta-phase3-test
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: konta_phase3_test
+      MYSQL_USER: konta_phase3
+      MYSQL_PASSWORD: ${KONTA_TEST_DB_PASSWORD:?set in isolated env file}
+      MYSQL_ROOT_PASSWORD: ${KONTA_TEST_ROOT_PASSWORD:?set in isolated env file}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - test_only
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    volumes:
+      - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
+    environment:
+      APP_NAME: KONTA V2 Test
+      APP_ENV: local
+      APP_KEY: ${KONTA_TEST_APP_KEY:?set in isolated env file}
+      APP_URL: http://127.0.0.1:18000
+      FRONTEND_URL: http://127.0.0.1:15173
+      SANCTUM_STATEFUL_DOMAINS: 127.0.0.1:15173,127.0.0.1:18000
+      SESSION_COOKIE: konta_phase3_session
+      SESSION_DOMAIN: 'null'
+      SESSION_DRIVER: database
+      CACHE_STORE: database
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: konta_phase3_test
+      DB_USERNAME: konta_phase3
+      DB_PASSWORD: ${KONTA_TEST_DB_PASSWORD:?set in isolated env file}
+      DB_URL: ''
+      KONTA_TEST_DB_WRITE: isolated
+      KONTA_TEST_PROJECT: konta-phase3-test
+      KONTA_TEST_MYSQL_UUID: ${KONTA_TEST_MYSQL_UUID:-unverified}
+    ports:
+      - '127.0.0.1:18000:8000'
+    networks:
+      - test_only
+    command: sh /var/www/html/scripts/v2-backend-start.sh
+    depends_on:
+      - mysql
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+      - node_modules:/app/node_modules
+    environment:
+      VITE_DATA_SOURCE: api
+      VITE_API_URL: http://127.0.0.1:18000
+    ports:
+      - '127.0.0.1:15173:5173'
+    networks:
+      - test_only
+    command: sh -c 'npm ci --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173 --strictPort'
+
+volumes:
+  mysql_data:
+  backend_vendor:
+  node_modules:
+
+networks:
+  test_only:

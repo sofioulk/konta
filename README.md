@@ -1,65 +1,27 @@
-# KONTA
+# KONTA V2
 
-Mini-projet de comptabilité : interface React/Vite, API Laravel et base MySQL. Les écritures, comptes, utilisateurs et instantanés TVA sont persistés dans MySQL. Les journaux, le grand livre, la balance et le récapitulatif TVA sont calculés à partir des écritures.
+Application universitaire de comptabilité simplifiée : React/Vite, Laravel, MySQL et Docker. Montants en centimes entiers ; TVA indicative, sans déclaration fiscale officielle.
 
-## Démarrer l'application complète
+## Environnement actuel
 
-Prérequis : Docker Desktop avec Compose. Depuis la racine du dépôt :
+Ce checkout est `C:\Users\thinkpad\konta-phase3-test`, branche `konta-v2`. **[V2_ISOLATION.md](V2_ISOLATION.md) est la procédure de référence unique pour configurer, démarrer et vérifier cet environnement.** Les identités techniques « phase3 » restent actives.
 
-```sh
-docker compose up --build
-```
+| | V2 isolé utilisé ici | Original à préserver |
+|---|---|---|
+| Compose / projet | `compose.v2.yaml` / `konta-phase3-test` | `compose.yaml` / `konta` |
+| Interface / API | `http://127.0.0.1:15173` / `http://127.0.0.1:18000` | Ports 5173 / 8000 |
+| Base | `konta_phase3_test`, serveur et volume distincts | `konta_db` |
 
-Ouvrir `http://localhost:5173`, créer un compte sur **Inscription**, puis saisir une écriture. L'API est sur `http://localhost:8000`. Le démarrage du backend installe les dépendances Composer, génère une clé locale si nécessaire et applique les migrations. Les comptes et journaux initiaux sont créés pour chaque nouvel utilisateur lors de son inscription. Le volume MySQL conserve les données entre redémarrages. Ne pas lancer `migrate:fresh` sur une base à conserver.
+Ne pas lancer le Compose normal depuis ce checkout : son démarrage prévoit des migrations vers la cible normale, refusées par l'Artisan protégé actuel. Ne pas modifier l'original `C:\Users\thinkpad\konta`, ses volumes ou fichiers privés. Ne pas exécuter `composer setup` ici : ce script génère notamment une clé et lance une migration.
 
-Docker Compose force `VITE_DATA_SOURCE=api` : ce parcours utilise **Laravel et MySQL, pas les données de démonstration**. `npm run dev` lancé seul dans `frontend/` reste en mode démo par défaut ; voir [sa configuration](frontend/README.md). Les identifiants MySQL du fichier Compose sont uniquement destinés au développement local.
+Prérequis : Docker Desktop avec Compose. Le graphe verrouillé complet exige **PHP >= 8.4.1 et < 8.7**, avec les extensions requises ; l'image utilise PHP 8.4. Le PHP Windows observé en 4.2c-a est 8.2.12 et ne convient pas au backend. Utiliser PHP/Composer dans le conteneur isolé, avec `backend/composer.lock`.
 
-## Vérifier
+## Données initiales et repères
 
-Avec les conteneurs démarrés :
+Une inscription crée **10 comptes** : 1111, 1117, 3421, 3455, 4411, 4455, 5141, 5161, 6111, 7111 ; **5 journaux** : AC, BQ, CA, OD, VE ; **aucune écriture fictive ni aucun solde initial**. Aucun rétablissement automatique des comptes supprimés. La fixture historique synthétique garde volontairement ses huit comptes.
 
-```sh
-docker compose exec -T backend php artisan test
-docker compose exec -T frontend npm test
-docker compose exec -T frontend npm run lint
-docker compose exec -T frontend npm run build
-```
+- [Backend](backend/README.md) : API et persistance.
+- [Frontend](frontend/README.md) : interface et contrats actuels.
+- [Procédure isolée](V2_ISOLATION.md) : démarrage, contrôle de cible et vérifications ciblées SQLite/MySQL/navigateur.
 
-Les tests PHPUnit utilisent une base SQLite en mémoire. Les tests live ci-dessous créent des utilisateurs et des écritures : ils exigent un backend, un MySQL avec volume distinct et un serveur Vite dédiés aux tests. **Ne pas les lancer sur `konta_db` ni sur les ports 8000/5173.** Vérifier la configuration des conteneurs et démarrer le frontend de test en mode API vers le backend de test avant de lancer ces commandes. Exemple pour les conteneurs isolés de la vérification Phase 1 (Node.js local et Microsoft Edge requis) :
-
-```powershell
-docker start konta-phase1-isolated-mysql
-docker start konta-phase1-isolated-backend
-```
-
-Dans un autre terminal PowerShell, lancer le frontend de test :
-
-```powershell
-$env:VITE_DATA_SOURCE='api'
-$env:VITE_API_URL='http://localhost:8001'
-cd frontend
-npm run dev -- --host 127.0.0.1 --port 5189 --strictPort
-```
-
-Depuis la racine du dépôt, dans le terminal qui lancera les tests :
-
-```powershell
-$env:KONTA_LIVE_TEST_WRITE='isolated'
-$env:KONTA_TEST_BACKEND_CONTAINER='konta-phase1-isolated-backend'
-$env:KONTA_TEST_MYSQL_CONTAINER='konta-phase1-isolated-mysql'
-$env:KONTA_TEST_DATABASE='konta_phase1_isolated'
-$env:API_URL='http://localhost:8001'
-$env:FRONTEND_URL='http://localhost:5189'
-node frontend/scripts/live-api-flow.mjs
-cd frontend
-npx playwright test -c playwright.live.config.js
-```
-
-Les deux commandes live refusent de démarrer sans autorisation explicite et vérification des conteneurs, du volume MySQL, des ports et du frontend servi. Une URL de test seule ne prouve pas l'isolation de la base.
-
-## Repères
-
-- `backend/app/Http/Controllers`, `backend/app/Models`, `backend/database` : API Laravel, Eloquent et migrations.
-- `frontend/src/pages`, `frontend/src/services/api`, `frontend/src/domain` : écrans, accès HTTP et calculs comptables.
-
-Le récapitulatif TVA est **indicatif**, non une déclaration fiscale officielle. La récupération du mot de passe n'est pas proposée dans cette version.
+Les audits sont des constats datés, pas des résultats de tests après chaque changement. `frontend/scripts/live-api-flow.mjs` est historique et non supporté pour V2 ; il est conservé jusqu'à vérification finale de sa couverture de remplacement. Ne pas l'utiliser comme validation actuelle.
