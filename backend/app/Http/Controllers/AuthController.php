@@ -31,6 +31,11 @@ class AuthController extends Controller
                     $fail('Ce mot de passe est trop prévisible. Choisissez une phrase de passe moins courante.');
                 }
             }],
+        ], [
+            'email.unique' => 'Cette adresse e-mail est déjà utilisée.',
+            'password.confirmed' => 'Les mots de passe ne correspondent pas.',
+            'password.min' => 'Le mot de passe doit contenir au moins 15 caractères.',
+            'password.max' => 'Le mot de passe ne doit pas dépasser 128 caractères.',
         ]);
         // Request passwords are always plaintext, including strings that resemble hashes.
         $data['password'] = Hash::driver('argon2id')->make($data['password']);

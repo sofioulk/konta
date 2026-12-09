@@ -12,7 +12,10 @@ class CheckExpectedUser
     {
         $expected = $request->header('X-Konta-Expected-User');
         if ($expected !== null && $expected !== (string) $request->user()->getRawOriginal('id')) {
-            return response()->json(['message' => 'La session a changé. Actualisez la page.'], 409);
+            return response()->json([
+                'message' => 'La session a changé. Vérifiez le compte connecté avant de continuer.',
+                'code' => 'SESSION_CHANGED',
+            ], 409);
         }
 
         return $next($request);
