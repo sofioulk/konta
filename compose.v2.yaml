@@ -62,7 +62,7 @@ services:
       - '127.0.0.1:15173:5173'
     networks:
       - test_only
-    command: sh -c 'npm ci --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173 --strictPort'
+    command: sh -c 'exec npm run dev -- --host 0.0.0.0 --port 5173 --strictPort'
 
 volumes:
   mysql_data:

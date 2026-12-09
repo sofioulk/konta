@@ -2,21 +2,24 @@
 
 Application universitaire de comptabilité simplifiée : React/Vite, Laravel, MySQL et Docker. Montants en centimes entiers ; TVA indicative, sans déclaration fiscale officielle.
 
-## Environnement actuel
+## Un seul projet, deux environnements
 
-Ce checkout est `C:\Users\thinkpad\konta-phase3-test`, branche `konta-v2`. **[V2_ISOLATION.md](V2_ISOLATION.md) est la procédure de référence unique pour configurer, démarrer et vérifier cet environnement.** Les identités techniques « phase3 » restent actives.
+La cible d'intégration est `C:\Users\thinkpad\konta` sur `main`. INT-2 prépare les fichiers dans le worktree `konta-phase3-test`, branche `konta-v2` ; il ne réalise ni fusion, ni transfert de données, ni upgrade de `konta_db`.
 
-| | V2 isolé utilisé ici | Original à préserver |
+| | Application normale | Tests optionnels |
 |---|---|---|
-| Compose / projet | `compose.v2.yaml` / `konta-phase3-test` | `compose.yaml` / `konta` |
-| Interface / API | `http://127.0.0.1:15173` / `http://127.0.0.1:18000` | Ports 5173 / 8000 |
-| Base | `konta_phase3_test`, serveur et volume distincts | `konta_db` |
+| Compose / projet | `compose.yaml` / `konta` | `compose.v2.yaml` / `konta-phase3-test` |
+| Interface / API | `http://localhost:5173` / `http://localhost:8000` | `http://127.0.0.1:15173` / `http://127.0.0.1:18000` |
+| Base / volume MySQL | `konta_db` / `konta_mysql_data` | `konta_phase3_test` / `konta-phase3-test_mysql_data` |
+| Secrets privés | `.env` racine et `backend/.env` | `.env.v2`, clé et identifiants distincts |
 
-Ne pas lancer le Compose normal depuis ce checkout : son démarrage prévoit des migrations vers la cible normale, refusées par l'Artisan protégé actuel. Ne pas modifier l'original `C:\Users\thinkpad\konta`, ses volumes ou fichiers privés. Ne pas exécuter `composer setup` ici : ce script génère notamment une clé et lance une migration.
+Les deux configurations peuvent monter les mêmes sources après intégration. Elles conservent des serveurs, utilisateurs, volumes et réseaux distincts. Les noms techniques de test restent inchangés pour préserver les ressources existantes. Ne pas monter les dépendances de test sur les volumes normaux.
 
-Prérequis : Docker Desktop avec Compose. Le graphe verrouillé complet exige **PHP >= 8.4.1 et < 8.7**, avec les extensions requises ; l'image utilise PHP 8.4. Le PHP Windows observé en 4.2c-a est 8.2.12 et ne convient pas au backend. Utiliser PHP/Composer dans le conteneur isolé, avec `backend/composer.lock`.
+**[V2_ISOLATION.md](V2_ISOLATION.md) est la procédure de référence.** Le démarrage sert l'application : aucune installation de dépendances, génération de clé, migration ou remise à zéro automatique. Le Compose normal appelle directement le serveur pour éviter aussi les anciens scripts encore présents dans les images existantes. Aucun démarrage de V2 sur la base normale avant l'étape INT-3 et son approbation du schéma.
 
-Le Compose normal exige désormais `KONTA_MYSQL_PASSWORD` et `KONTA_MYSQL_ROOT_PASSWORD` dans un `.env` racine privé (modèle vide : [.env.example](.env.example)). Modifier ces variables ne change pas les comptes MySQL existants. Voir la [procédure de rotation, soumise à autorisation](V2_ISOLATION.md#rotation-des-identifiants-mysql--autorisation-requise) avant toute remise en service normale. La pile isolée conserve `.env.v2` et ses variables distinctes.
+Le Compose normal exige `KONTA_MYSQL_PASSWORD` et `KONTA_MYSQL_ROOT_PASSWORD` dans le fichier privé `.env` (modèle vide : [.env.example](.env.example)). La rotation a été réalisée ; conserver les valeurs privées actuelles, `APP_KEY` et les corrections locales non committées de l'original. Ne jamais remplacer les fichiers privés par ceux du worktree V2.
+
+PHP/Composer restent dans Docker, avec les volumes de dépendances existants et les lockfiles. Le graphe verrouillé exige PHP **>= 8.4.1 et < 8.7** ; le PHP Windows 8.2.12 observé ne convient pas. Aucun changement global de PHP, Docker ou VS Code n'est nécessaire à cette intégration.
 
 ## Données initiales et repères
 
@@ -24,6 +27,6 @@ Une inscription crée **10 comptes** : 1111, 1117, 3421, 3455, 4411, 4455, 5141,
 
 - [Backend](backend/README.md) : API et persistance.
 - [Frontend](frontend/README.md) : interface et contrats actuels.
-- [Procédure isolée](V2_ISOLATION.md) : démarrage, contrôle de cible et vérifications ciblées SQLite/MySQL/navigateur.
+- [Procédure](V2_ISOLATION.md) : démarrage sans migrations, gardes et vérifications ciblées.
 
-Les audits sont des constats datés, pas des résultats de tests après chaque changement. `frontend/scripts/live-api-flow.mjs` est historique et non supporté pour V2 ; il est conservé jusqu'à vérification finale de sa couverture de remplacement. Ne pas l'utiliser comme validation actuelle.
+Les audits et le plan COR existants restent des constats et tâches séparés. INT-2 ne clôture aucun élément COR supplémentaire et ne supprime aucun rapport. `frontend/scripts/live-api-flow.mjs` reste historique et non supporté ; les tests mock restent désactivés.

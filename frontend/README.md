@@ -4,7 +4,7 @@ Interface française React/JavaScript/Vite, React Router, Tailwind CSS et Framer
 
 ## Démarrage et configuration
 
-Pour ce checkout V2, suivre [la procédure isolée de référence](../V2_ISOLATION.md). L'interface utilise `http://127.0.0.1:15173` et l'API `http://127.0.0.1:18000`. Le Compose isolé injecte ces valeurs ; cette correction documentaire ne change pas l'environnement React.
+Suivre [la procédure de référence](../V2_ISOLATION.md). L'application normale utilise `http://localhost:5173` et `http://localhost:8000` ; les tests optionnels utilisent `http://127.0.0.1:15173` et `http://127.0.0.1:18000`, même si les sources partagent un dossier. Les volumes et réseaux restent distincts. Le démarrage utilise les dépendances existantes, sans npm install.
 
 `.env.example` décrit le développement normal : `VITE_API_URL` est l'origine de l'API sans `/api`, `VITE_COMPANY_NAME` un libellé d'affichage. Les variables `VITE_*` sont publiques : aucun secret. Un autre port choisi automatiquement ou le mélange localhost/127.0.0.1 peut ne plus correspondre à CORS/Sanctum ; conserver les origines explicites de la procédure.
 

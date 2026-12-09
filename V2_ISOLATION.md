@@ -1,126 +1,68 @@
-# KONTA V2 — procédure isolée de référence
+# KONTA V2 — application normale et tests isolés
 
-Cette procédure concerne `C:\Users\thinkpad\konta-phase3-test`, branche `konta-v2`. Elle est la référence opérationnelle des READMEs. Les noms physiques Docker/MySQL et le dossier du worktree restent inchangés : le renommage des fichiers ne renomme pas les ressources. Les commandes ci-dessous sont des instructions pour une opération autorisée, pas une preuve de leur exécution pendant 4.2c-a.
+## INT-2 et intégration
 
-## Cibles et prérequis
+Cible : un seul dossier `C:\Users\thinkpad\konta` sur `main`, avec le code V2 et l'environnement normal conservé. Les modifications INT-2 sont préparées sur `konta-v2` dans `konta-phase3-test` ; aucune fusion, migration ou copie de données n'est réalisée ici. Ne pas démarrer le code V2 sur `konta_db` avant l'approbation du schéma en INT-3.
 
-| Ressource | V2 isolé | Original à préserver |
+Préserver les fichiers privés, les corrections de credentials non committées de l'original, ses volumes, dépendances et paramètres VS Code. Le plan COR existant reste inchangé : poursuivre ses éléments restants après intégration, sans les considérer validés par INT-2.
+
+## Identités à conserver
+
+| Ressource | Application normale | Tests optionnels |
 |---|---|---|
-| Compose / projet | `compose.v2.yaml` / `konta-phase3-test` | `compose.yaml` / `konta` |
-| Source | `C:\Users\thinkpad\konta-phase3-test` | `C:\Users\thinkpad\konta` |
-| MySQL | `konta-phase3-test-mysql-1`, base `konta_phase3_test` | `konta-mysql-1`, base `konta_db` |
-| Backend | `konta-phase3-test-backend-1`, loopback 18000 | Port 8000 |
-| Frontend | `konta-phase3-test-frontend-1`, loopback 15173 | Port 5173 |
-| Volume MySQL | `konta-phase3-test_mysql_data` | `konta_mysql_data` |
-| Réseau | `konta-phase3-test_test_only` | `konta_default` |
-| Fixture ancienne | `konta_phase3_legacy`, synthétique et protégée, sur le serveur de test | Aucune donnée réelle à copier |
+| Compose / projet | `compose.yaml` / `konta` | `compose.v2.yaml` / `konta-phase3-test` |
+| MySQL / base | `konta-mysql-1` / `konta_db` | `konta-phase3-test-mysql-1` / `konta_phase3_test` |
+| Volume MySQL | `konta_mysql_data` | `konta-phase3-test_mysql_data` |
+| Réseau | `konta_default` | `konta-phase3-test_test_only` |
+| Frontend / API | localhost:5173 / localhost:8000 | 127.0.0.1:15173 / 127.0.0.1:18000 |
+| Fichier privé Compose | `.env` | `.env.v2` |
+| Principal applicatif | `konta` | `konta_phase3` |
 
-Docker Desktop/Compose et le fichier privé ignoré `.env.v2` doivent être configurés. Ne pas copier le `.env` original ni publier la configuration résolue complète : elle peut révéler des secrets. Le fichier privé fournit les identifiants de test, une clé d'application indépendante et l'UUID du serveur de test déjà vérifié ; ne pas inventer cet UUID ou substituer les identifiants normaux. Si cette préparation manque, arrêter et préparer séparément une cible isolée contrôlée.
+La fixture `konta_phase3_legacy` et la base de répétition `konta_phase3_vat_rehearsal` restent sur le serveur de test. La fixture legacy est protégée ; aucun reset ni upgrade implicite. Les volumes vendor/node_modules restent séparés par projet Docker.
 
-PHP accepté par le graphe verrouillé complet : **>= 8.4.1 et < 8.7**. Les dépendances Symfony imposent le plancher ; Nette schema/utils limitent la branche supérieure à 8.6. L'image Docker reste `php:8.4-cli`. En 4.2c-a : PHP isolé 8.4.28, Composer 2.11.2 ; PHP Windows 8.2.12 incompatible. Ces versions observées ne sont pas des promesses sur une reconstruction future de l'image.
+Les sources peuvent être communes : `./backend` et `./frontend` sont relatifs au dossier où se trouve le Compose. Avant INT-3, chaque pile conserve son montage actuel. Après intégration, normal et test pourront monter le même dossier KONTA ; ce changement de montage nécessitera une opération ciblée ultérieure, pas un remplacement des volumes MySQL.
 
-## Noms V2 et compatibilité
+## Démarrage sans opérations de préparation
 
-Les commandes courantes utilisent `compose.v2.yaml`, `.env.v2` et `backend/scripts/v2-preflight.php`. Le fichier privé reste ignoré par Git.
+Le démarrage normal n'invoque ni preflight ni runner de test ; les protections Artisan restent actives. Il lance uniquement PHP Artisan serve et Vite, avec les dépendances déjà installées. Aucun Composer/npm install, clé générée, migration ou seed automatique. Le Compose normal utilise une commande serveur explicite, même avec une ancienne image contenant un ancien script de démarrage.
 
-Le conteneur backend existant conserve une commande de lancement immuable vers `backend/scripts/phase3-backend-start.sh` : ce petit relais appelle `v2-backend-start.sh` et reste nécessaire sans recréation du conteneur. Le nouveau Compose utilise directement le nom V2. Les anciens labels Docker peuvent aussi citer l'ancien nom du fichier Compose ; ce sont des métadonnées de création, pas la commande à utiliser désormais. Aucun redémarrage ou remplacement n'est requis pour ce nettoyage.
+Le script Docker de base a également été réduit au serveur seul pour les futures images. Ne pas reconstruire l'environnement fonctionnel pour cette correction. Une dépendance manquante doit être installée séparément, après autorisation, depuis son lockfile ; ne pas contourner les exigences PHP.
 
-Les environnements/sauvegardes privés legacy et les preuves historiques sous `backend/storage/logs/` conservent leurs noms pour leur traçabilité. Ils restent exclus de Git et ne sont pas destinés à GitHub. Les fichiers de migration et leur historique sont inchangés.
-
-## Inspecter avant toute écriture
-
-Depuis PowerShell, sans afficher les valeurs des environnements :
+Après INT-3 seulement, depuis le dossier intégré et après vérification des volumes/configurations existants :
 
 ```powershell
-Set-Location 'C:\Users\thinkpad\konta-phase3-test'
-git branch --show-current
+docker compose --env-file .env -f compose.yaml -p konta up -d --no-deps --no-build --pull never backend frontend
+```
+
+Cette commande n'est pas à exécuter pendant INT-2. MySQL doit déjà fonctionner ; s'il est arrêté, ne démarrer que son conteneur existant après vérification du volume et de l'identité, sans le recréer via un up global. Ne jamais utiliser `down -v` ou remplacer un volume pour intégrer le code. Les scripts Composer setup/post-create restent des opérations explicites pouvant demander migrations et clé : ne pas les utiliser pour démarrer l'application existante.
+
+## Tests optionnels, dans le même dossier
+
+Ne lancer cette pile que pour des tests autorisés. Elle utilise `.env.v2`, une clé séparée, ses propres utilisateurs et l'UUID MySQL déjà vérifié. Ne pas recopier les secrets normaux. Le wrapper de test vérifie la cible puis sert l'API ; il n'installe rien et n'applique aucune migration.
+
+Inspection sans sortie de secrets :
+
+```powershell
 docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test config --services
 docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test ps -a
-```
-
-Vérifier projet, labels, montage de ce checkout, volume, réseau et ports des conteneurs isolés existants. Cette inspection ciblée n'affiche pas leurs variables secrètes :
-
-```powershell
-docker inspect --format '{{.Name}} {{.Config.Labels}} {{json .Mounts}} {{json .HostConfig.PortBindings}}' konta-phase3-test-mysql-1 konta-phase3-test-backend-1 konta-phase3-test-frontend-1
-```
-
-MySQL isolé ne publie pas de port hôte. Les binds de l'API/frontend doivent être uniquement 127.0.0.1:18000 et 127.0.0.1:15173, sur le réseau isolé. Un nom ou une URL seuls ne prouvent pas l'isolation.
-
-Lorsque le backend isolé est déjà démarré, contrôler sa cible effective :
-
-```powershell
 docker exec konta-phase3-test-backend-1 php scripts/v2-preflight.php
 ```
 
-Le preflight vérifie configuration et identité du serveur connecté (UUID/base/principal), pas des données comptables. Il refuse DB_URL, configuration cachée, cible/session/cache inadéquats ou opt-in manquant. Ne pas enlever ces contrôles pour faire passer une commande.
+Un démarrage isolé ultérieurement autorisé utilise `up -d --no-deps --no-build --pull never backend frontend`, avec le MySQL existant déjà vérifié et démarré, avec ces mêmes fichier/env/projet. Les noms Docker, base, volumes et UUID ne dépendent pas du nom du dossier source et ne doivent pas être renommés.
 
-## Démarrer ou reprendre, seulement lorsque cette opération est autorisée
+PHPUnit vérifie sa cible avant RefreshDatabase. Artisan exige le nom canonique de commande en premier et refuse les opérations de base contre la configuration normale. Aucun opt-in normal n'est ajouté ici : une migration de `konta_db` attend une procédure INT-3 explicitement approuvée. Les overrides `--env`/`--database`, DB_URL, configuration cachée, mauvais serveur, utilisateur, stockage ou UUID restent refusés.
 
-Le démarrage backend installe les dépendances verrouillées et **applique les migrations isolées** après preflight. Il ne fait donc pas partie d'une simple correction documentaire. Aucun démarrage/migration n'a été exécuté en 4.2c-a.
-
-Si la pile n'est pas déjà disponible, démarrer d'abord uniquement le MySQL de test avec le volume attendu :
+Exemple ciblé SQLite, sans toucher à MySQL :
 
 ```powershell
-docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test up -d --no-deps mysql
+docker exec -e APP_ENV=testing -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: -e DB_URL= -e SESSION_DRIVER=array -e CACHE_STORE=array -e KONTA_TEST_SQLITE_MEMORY=1 konta-phase3-test-backend-1 php vendor/bin/phpunit --filter IsolatedArtisanCommandGuardTest --no-progress
 ```
 
-Avant de poursuivre, vérifier les identités réelles décrites ci-dessus et l'UUID privé attendu. Un volume remplacé, une préparation incomplète ou une identité inconnue impose l'arrêt ; ne pas utiliser de reset ni réinitialiser la fixture. Ensuite seulement :
+Les tests MySQL demandent toujours la base `konta_phase3_test`, `KONTA_TEST_DB_WRITE=isolated`, le projet et l'UUID attendus. Ne pas lancer une suite complète pour une modification de tooling.
 
-```powershell
-docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test up -d --build --no-deps backend
-docker exec konta-phase3-test-backend-1 php scripts/v2-preflight.php
-docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test up -d --no-deps frontend
-```
+### Navigateur gardé
 
-Attendre le succès du backend/preflight avant l'étape frontend. Le wrapper `backend/scripts/v2-backend-start.sh` installe une seule fois les dépendances verrouillées, puis exécute `v2-preflight.php`. Seulement après succès, il transmet `KONTA_DEPENDENCIES_READY=1` au script de base pour éviter une seconde installation. Ce marqueur ne prouve jamais l'isolation et ne remplace ni le preflight ni l'Artisan protégé. Le script de base installe toujours les dépendances par défaut. Après modification de `docker/backend-start.sh`, reconstruire le backend isolé avec `--build` comme ci-dessus : Docker copie ce fichier dans l'image. La normalisation CRLF par le wrapper reste nécessaire pour le script racine et est conservée.
-
-Ouvrir `http://127.0.0.1:15173` ; API : `http://127.0.0.1:18000`. Conserver ces origines explicites pour cookies, CORS et Sanctum. Ne pas utiliser le Compose normal ou `composer setup` ici.
-
-## VS Code : backend dans le conteneur existant
-
-Le dossier Windows `backend/vendor` est vide : Composer est installé dans le volume Docker `konta-phase3-test_backend_vendor`. PHP Tools doit donc analyser le backend dans le conteneur, où le framework et PHP compatible sont accessibles. Ne pas installer une deuxième copie des dépendances sur Windows.
-
-1. Garder la fenêtre Windows ouverte sur `C:\Users\thinkpad\konta-phase3-test` pour le projet complet et le frontend React.
-2. Avec le backend isolé **déjà démarré**, lancer `Dev Containers: Attach to Running Container...` dans la palette VS Code et choisir uniquement `konta-phase3-test-backend-1`. Ouvrir `/var/www/html` dans la nouvelle fenêtre.
-3. La configuration attachée nommée `konta-phase3-test-backend-1.json`, conservée par VS Code sous `%APPDATA%\Code\User\globalStorage\ms-vscode-remote.remote-containers\nameConfigs\`, mémorise ce dossier et PHP Tools. Elle sélectionne le profil `konta-docker` (`/usr/local/bin/php`) et analyse tout le backend (`php.problems.scope: all`), sans masquer de diagnostics.
-4. Vérifier que PHP Tools est installé **dans le conteneur** et que le sélecteur PHP indique ce profil/PHP 8.4. Attendre la fin de l'indexation. « Atteindre la définition » sur `Illuminate\Http\Request` doit ouvrir un fichier du `vendor` Docker. Classer les éventuels avertissements restants avant de modifier du code.
-5. Exécuter les commandes PHP, Composer et Artisan uniquement dans le terminal intégré de cette fenêtre conteneur, en respectant les gardes et les autorisations de cette procédure. Ne pas utiliser les boutons XAMPP/Run PHP de la fenêtre Windows pour le backend. Les réglages du conteneur ne bloquent pas une commande PHP lancée manuellement dans un terminal Windows externe.
-
-Le montage `/var/www/html` pointe sur le `backend` du worktree isolé existant : les éditions concernent ces mêmes fichiers. Aucun nouveau projet, conteneur, volume ou montage n'est nécessaire. Le frontend reste accessible à `http://127.0.0.1:15173` ; son code et son environnement restent dans la fenêtre Windows. Effectuer aussi les commandes Git dans la fenêtre Windows : le montage du backend seul ne contient pas les métadonnées du worktree lié.
-
-Pour rouvrir : utiliser `Fichier > Ouvrir les éléments récents` et choisir le backend attaché, ou refaire « Attach to Running Container ». Après un futur redémarrage autorisé du conteneur, attendre son démarrage puis reconnecter la fenêtre (ou la fermer et refaire l'attachement). La configuration nommée est conservée sur Windows ; PHP Tools peut être réinstallé dans le conteneur si son stockage a été remplacé.
-
-**Attention :** démarrer/redémarrer le backend relance son script d'installation et ses migrations. Ne pas le faire pour réparer une connexion éditeur. COR-1 vérifie uniquement fermeture/réouverture de VS Code et reconnexion au conteneur déjà actif ; si celui-ci est arrêté, appliquer séparément la procédure de démarrage autorisée ci-dessus.
-
-## Verifications ciblees
-
-Choisir les cas pertinents au changement ; ne pas exécuter automatiquement toutes les suites. Les tests créent des données, et certains traits peuvent remettre à zéro leur base cible : même une commande ciblée exige les gardes et l'autorisation correspondante. Aucune commande PHPUnit/Playwright ci-dessous n'a été exécutée pendant 4.2c-a.
-
-### SQLite en mémoire
-
-`phpunit.xml` propose SQLite en mémoire, mais l'environnement Docker hérité peut sélectionner MySQL. Ce modèle force explicitement le stockage jetable et conserve l'origine historique utilisée par les tests HTTP :
-
-```powershell
-docker exec -e APP_ENV=testing -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: -e DB_URL= -e SESSION_DRIVER=array -e CACHE_STORE=array -e KONTA_TEST_SQLITE_MEMORY=1 -e SANCTUM_STATEFUL_DOMAINS=localhost:5173,localhost:8000 konta-phase3-test-backend-1 php vendor/bin/phpunit --filter test_registration_creates_exactly_one_private_starter_ledger --no-progress
-```
-
-SQLite ne prouve ni les verrous MySQL ni ses contraintes CHECK. Le TestCase doit toujours vérifier la cible avant RefreshDatabase.
-
-### MySQL isolé
-
-Après contrôle de la pile et preflight, les variables privées d'identité sont héritées du conteneur. Exemple ciblé sur un scénario existant à connexions distinctes :
-
-```powershell
-docker exec -e APP_ENV=testing -e DB_CONNECTION=mysql -e DB_DATABASE=konta_phase3_test -e DB_URL= -e SESSION_DRIVER=database -e CACHE_STORE=database -e KONTA_TEST_DB_WRITE=isolated -e SANCTUM_STATEFUL_DOMAINS=localhost:5173,localhost:8000 konta-phase3-test-backend-1 php vendor/bin/phpunit --filter test_two_drafts_in_one_journal_get_consecutive_numbers --no-progress
-```
-
-Ne jamais viser `konta_db` ou la fixture legacy avec PHPUnit. Ne pas ajouter --env/--database aux commandes Artisan pour contourner la sélection de cible. L'Artisan exige le nom canonique de commande en premier et refuse les abréviations/options sensibles ; les unités correspondantes restent nécessaires.
-
-### Navigateur live gardé
-
-Les trois conteneurs isolés doivent fonctionner. La configuration live et les specs importent `frontend/scripts/live-test-safety.mjs`, qui vérifie les labels, volumes, réseaux, montages, ports et l'API réellement servie par Vite. La garde inspecte aussi les métadonnées Docker des conteneurs originaux pour comparer les identités, sans les démarrer ni se connecter à leur base. Ne pas l'affaiblir si ces références sont absentes.
-
-Sur l'hôte Windows avec Node, Microsoft Edge et les dépendances frontend déjà installées localement (pas d'installation automatique), depuis la racine :
+Depuis la racine réelle des sources utilisées par la pile de test :
 
 ```powershell
 $env:KONTA_LIVE_TEST_WRITE='isolated'
@@ -131,46 +73,22 @@ $env:KONTA_TEST_DATABASE='konta_phase3_test'
 $env:KONTA_NORMAL_SOURCE_ROOT='C:\Users\thinkpad\konta'
 $env:API_URL='http://127.0.0.1:18000'
 $env:FRONTEND_URL='http://127.0.0.1:15173'
-Set-Location frontend
-.\node_modules\.bin\playwright.cmd test --config playwright.live.config.js e2e-live/draft-closure.spec.js --grep 'isolated draft CRUD'
-Set-Location ..
 ```
 
-Cet exemple sélectionne un scénario actuel ; il ne certifie pas la couverture complète. Si le binaire local manque, ne pas improviser une installation dans un lot qui l'interdit. Les anciens scénarios du répertoire live ne sont pas tous attestés adaptés. `npm run test:e2e` désigne la configuration mock, actuellement bloquée par son globalSetup.
+Après intégration, la racine du module et `KONTA_NORMAL_SOURCE_ROOT` peuvent désigner le même dossier. La garde contrôle toujours les conteneurs réels, labels, source montée, base, principal, volumes, réseaux, ports loopback et l'API effectivement servie par Vite. Elle refuse les ports normaux et la base normale même avec des sources communes. Importer la configuration Playwright effectue cette vérification, mais n'autorise pas à lui seul un test d'écriture. Les anciens tests mock restent bloqués par leur globalSetup.
 
-## Rotation des identifiants MySQL — autorisation requise
+Les conteneurs MySQL existants conservent leurs anciennes variables d'initialisation, désormais révoquées après rotation. Les helpers SQL du scénario brouillon utilisent la connexion Laravel du backend isolé après vérification de la garde, pas ces anciennes variables. INT-2 ne réexécute pas ces scénarios d'écriture.
 
-**Procédure préparée, non exécutée.** Aucun changement de mot de passe, redémarrage ou accès SQL n'est autorisé implicitement par cette documentation. Les anciennes valeurs restent dans l'historique Git ; les retirer des fichiers actuels ne les révoque pas.
+## PHP et VS Code
 
-| Installation | Fichier privé | Mot de passe applicatif, partagé entre MySQL et Laravel | Mot de passe root |
-|---|---|---|---|
-| Normale, après intégration du correctif Compose | `.env` à la racine | `KONTA_MYSQL_PASSWORD` | `KONTA_MYSQL_ROOT_PASSWORD` |
-| V2 isolée | `.env.v2` | `KONTA_TEST_DB_PASSWORD` | `KONTA_TEST_ROOT_PASSWORD` |
+Conserver les runtimes et réglages fonctionnels actuels. PHP/Composer et vendor restent dans Docker ; pas de copie de vendor sur Windows, modification de PATH ou suppression de diagnostics. Le graphe verrouillé demande PHP >= 8.4.1 et < 8.7.
 
-Le `.env.example` racine est un modèle vide pour le Compose normal. Ne pas copier les secrets normaux vers V2. Le `backend/.env.example` ne fournit plus de mot de passe. Les deux Compose injectent leur variable applicative dans `MYSQL_PASSWORD` **et** `DB_PASSWORD`, sans valeur par défaut. Les fichiers privés restent ignorés ; ne pas publier la sortie complète de `docker inspect` ou `docker compose config`.
+Le workspace Windows peut rester ouvert sur le projet complet. Pour l'analyse PHP déjà configurée, réutiliser l'attachement VS Code/PHP Tools au backend existant, dossier `/var/www/html`, interpréteur `/usr/local/bin/php`. Le montage y correspond aux mêmes sources Windows. Ne pas migrer les réglages globaux VS Code, installer un nouveau runtime ou remplacer la configuration attachée pendant INT-2. Le choix d'un unique dossier de projet ne change pas à lui seul les limites de l'indexation Windows décrites par COR-1.
 
-Après approbation, traiter une installation à la fois pendant une courte interruption :
+## Secrets, rotation et limites
 
-1. Vérifier le conteneur existant, son volume initialisé, l'UUID et les comptes MySQL exacts (`User` **et** `Host`). Prévoir une sauvegarde privée restaurable. Pour la normale actuellement arrêtée, seul le démarrage du MySQL existant avec `konta_mysql_data` est nécessaire à l'opération SQL ; ne pas lancer le backend. Les métadonnées Docker ne prouvent pas, à elles seules, le mot de passe accepté par MySQL.
-2. Appliquer d'abord le même correctif de variables au Compose du checkout normal lors de l'intégration autorisée : ce checkout n'a pas été modifié ici. Préparer en privé des secrets aléatoires distincts pour application/root et pour chaque serveur. Garder strictement les mêmes bases, volumes, noms de comptes, privilèges, UUID et `APP_KEY`.
-3. Arrêter seulement le backend concerné pour éviter les requêtes pendant la rotation. Se connecter à MySQL en administrateur avec saisie interactive du mot de passe (`mysql -u root -p`, jamais une valeur dans la ligne de commande), historique client désactivé (`MYSQL_HISTFILE=/dev/null`). Changer uniquement le mot de passe des comptes existants avec `ALTER USER`, sur leurs hôtes vérifiés. Ne pas créer/remplacer les comptes ni modifier les données ou schémas. Traiter tous les comptes réutilisant un secret exposé, y compris un éventuel compte legacy ; vérifier cette réutilisation avant d'agir. Changer root en dernier et confirmer une nouvelle connexion administrateur avant de fermer la session courante. Aucun SQL contenant un secret ne doit être enregistré dans Git ou dans les rapports.
-4. Reporter chaque nouvelle valeur dans le fichier privé du tableau, puis dans `DB_PASSWORD` du `backend/.env` correspondant pour éviter un repli incohérent. Les variables Docker priment sur ce fichier. Mettre aussi à jour les configurations privées legacy qui utiliseraient le même compte, sans toucher à leur base. Conserver toutes les autres valeurs privées, notamment `APP_KEY`.
-5. Recharger l'environnement du backend via une recréation ciblée, **pas** un simple `restart` (qui conserve l'ancien environnement). Conserver image, montages, ports, réseau et gardes, sans rebuild. Utiliser un override Compose privé temporaire qui remplace la commande par le serveur seul : `php artisan serve --host=0.0.0.0 --port=8000 --no-reload` pour la normale ; pour V2, `sh -c 'php scripts/v2-preflight.php && exec php artisan serve --host=0.0.0.0 --port=8000 --no-reload'`. Cette étape ne doit exécuter ni Composer, ni génération de clé, ni migrations : les commandes de démarrage habituelles les exécuteraient. Ne pas utiliser le Compose normal dans le worktree V2. Si une configuration Laravel cachée existe, arrêter et prévoir son rafraîchissement contrôlé avant de poursuivre.
-6. Vérifier les nouvelles connexions application/root et le refus des anciens secrets, puis l'identité effective Laravel et des lectures ciblées. Comparer schémas et données de référence avant/après sans les exposer. Si une vérification échoue, garder le backend arrêté et corriger les configurations privées via la session administrateur conservée ; aucun reset ni réimport automatique.
+La rotation approuvée a été effectuée ; conserver les fichiers privés courants et `APP_KEY`. Les fichiers `.env*` privés restent ignorés et les exemples sont vides. Pour le normal, une seule variable `KONTA_MYSQL_PASSWORD` alimente MYSQL_PASSWORD et DB_PASSWORD ; pour le test, c'est `KONTA_TEST_DB_PASSWORD`. Les deux mots de passe root ont leurs variables privées distinctes. Ne pas publier Docker inspect/config résolus.
 
-Les variables d'initialisation MySQL ne modifient **pas** les comptes d'un volume déjà initialisé : l'étape `ALTER USER` reste indispensable. MySQL n'a pas besoin d'un redémarrage pour appliquer ce changement. Ses métadonnées de conteneur peuvent encore contenir les anciennes variables jusqu'à une future recréation ciblée, séparément autorisée, avec **le même volume initialisé** ; elles ne représentent plus alors le mot de passe actif. Ne jamais supprimer les volumes, utiliser `down -v`, réinitialiser la fixture ou remplacer l'instance pour cette rotation.
+Une future rotation utilise ALTER USER sur les comptes/hôtes vérifiés, avec sauvegarde privée, mise à jour des fichiers privés et vérification des nouvelles connexions et du refus des anciens secrets. Les variables d'initialisation MySQL ne changent pas les comptes d'un volume existant ; un simple restart ne recharge pas l'environnement du backend. Aucun reset, changement d'APP_KEY ou réécriture d'historique n'est nécessaire.
 
-Références : [image MySQL et volumes existants](https://hub.docker.com/_/mysql), [ALTER USER MySQL 8.4](https://dev.mysql.com/doc/refman/8.4/en/alter-user.html), [limites de compose restart](https://docs.docker.com/reference/cli/docker/compose/restart/).
-
-## Archives et limites à conserver
-
-- Les anciennes notes Phase 3 plaçaient ce worktree sur `phase3-implementation` à partir de `1c6126d49beb77e5ec3b125ea72b66978897b288`. Ce sont des observations historiques, pas la branche actuelle.
-- Les observations Phase 3.9c (frontend arrêté, handoff Phase 4, dix migrations appliquées) sont historiques ; l'état courant doit être relu, sans déduire un passage de tests des anciens résultats.
-- `backend/scripts/v2-synthetic-legacy.sql` décrit volontairement une fixture **à huit comptes**, cinq journaux, une écriture et un instantané synthétiques dans l'ancien schéma. La conserver sans la convertir en nouveau ledger à dix comptes.
-- `konta_phase3_legacy` et ses environnements/sauvegardes privés restent protégés. Aucun accès ou upgrade legacy n'est autorisé implicitement par cette procédure courante. Conserver sauvegardes et preuves de répétition localement ; ne pas les publier.
-- MySQL DDL peut committer implicitement. Une valeur TVA extrême dans l'ancien préflight peut provoquer une erreur SQL avant DDL : c'est un refus, pas une invitation à corriger/réessayer. Un futur upgrade exige une vérification globale exacte séparément autorisée, puis une répétition synthétique contrôlée.
-- En cas de DDL partiel, préserver l'état, le ledger de migrations et la sauvegarde ; analyser une réparation délibérée. Ne pas supposer qu'un rollback a annulé le DDL ni lancer migrate:fresh sur la fixture.
-- `frontend/scripts/live-api-flow.mjs` est historique et non supporté. Il reste conservé jusqu'à vérification finale de sa couverture de remplacement ; aucune commande courante ne doit l'exécuter.
-- Les gardes couvrent ces entrypoints, pas du PHP/SQL arbitraire ou un montage changé. Une clé, un mot de passe ou un UUID ne doit pas apparaître dans les rapports. Conserver des serveurs, volumes et identifiants de test distincts.
-
-Les comptes/journaux d'une inscription actuelle sont documentés dans le [README principal](README.md). Les anciens rapports restent des preuves datées, pas des instructions concurrentes.
+Les gardes protègent leurs entrypoints, pas du SQL/PHP arbitraire ni une modification volontaire des montages. MySQL DDL peut committer implicitement : aucune répétition d'upgrade sur la fixture protégée. Garder la fixture synthétique SQL à huit comptes et les anciennes preuves privées ; aucun rapport historique n'est une instruction de réinitialisation. `frontend/scripts/live-api-flow.mjs` reste historique et non supporté.

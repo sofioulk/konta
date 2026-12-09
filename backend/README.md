@@ -1,6 +1,6 @@
 # KONTA — API Laravel
 
-Backend Laravel/MySQL de KONTA V2. Suivre uniquement [la procédure isolée](../V2_ISOLATION.md) pour configurer, démarrer ou vérifier ce checkout. Le [README principal](../README.md) distingue le normal de l'isolé et décrit les données initiales.
+Backend Laravel/MySQL de KONTA V2. Suivre uniquement [la procédure isolée](../V2_ISOLATION.md) pour configurer, démarrer ou vérifier les environnements normal et test depuis un dossier commun après intégration. Le [README principal](../README.md) distingue le normal de l'isolé et décrit les données initiales.
 
 ## Organisation
 
@@ -20,7 +20,7 @@ Le graphe complet de `composer.lock` accepte PHP **>= 8.4.1 et < 8.7**. L'image 
 
 SQLite en mémoire sert aux vérifications fonctionnelles compatibles. MySQL isolé sert aux contraintes/verrous spécifiques au moteur. Les variables héritées du conteneur peuvent prévaloir sur les valeurs par défaut de `phpunit.xml` : utiliser les [commandes ciblées explicites](../V2_ISOLATION.md#verifications-ciblees). Aucun test complet n'est nécessaire pour une correction documentaire.
 
-Garder l'Artisan protégé et les gardes de test ; ne pas les contourner pour utiliser le Compose normal ou `composer setup`. Le runner historique `frontend/scripts/live-api-flow.mjs` n'est plus supporté et ne constitue pas une validation V2.
+Le Compose normal sert l’application sans preflight de test ni migration automatique ; le Compose optionnel conserve le preflight isolé. Garder l’Artisan protégé et les gardes de test : les opérations contre `konta_db` restent refusées avant la procédure INT-3 approuvée. Ne pas utiliser `composer setup` pour démarrer l’application existante. Le runner historique `frontend/scripts/live-api-flow.mjs` n'est plus supporté et ne constitue pas une validation V2.
 
 ## Initialisation et contrat
 

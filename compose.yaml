@@ -30,7 +30,7 @@ services:
       SANCTUM_STATEFUL_DOMAINS: localhost:5173,localhost:8000
     ports:
       - "8000:8000"
-    command: sh /usr/local/bin/konta-start
+    command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
     depends_on:
       - mysql
 
@@ -45,7 +45,7 @@ services:
     environment:
       VITE_DATA_SOURCE: api
       VITE_API_URL: http://localhost:8000
-    command: sh -c "npm ci --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+    command: sh -c "exec npm run dev -- --host 0.0.0.0"
 
   phpmyadmin:
     image: phpmyadmin:latest

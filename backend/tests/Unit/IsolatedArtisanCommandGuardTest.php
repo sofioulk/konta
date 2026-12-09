@@ -95,4 +95,26 @@ final class IsolatedArtisanCommandGuardTest extends TestCase
         $this->expectException(RuntimeException::class);
         IsolatedDatabaseGuard::assertExactArtisanCommand('mig:fr', ['migrate:fresh' => 'migrate:fresh']);
     }
+
+    public function test_original_database_is_refused_before_opening_a_connection(): void
+    {
+        $config = new \Illuminate\Config\Repository([
+            'database' => [
+                'default' => 'mysql',
+                'connections' => ['mysql' => [
+                    'driver' => 'mysql', 'host' => 'mysql', 'port' => '3306',
+                    'database' => 'konta_db', 'username' => 'konta',
+                ]],
+            ],
+            'session' => ['driver' => 'database'],
+            'cache' => ['default' => 'database'],
+        ]);
+        $app = $this->createMock(\Illuminate\Foundation\Application::class);
+        $app->method('configurationIsCached')->willReturn(false);
+        $app->expects($this->once())->method('make')->with('config')->willReturn($config);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('not the isolated MySQL configuration');
+        IsolatedDatabaseGuard::assertSafe($app, false);
+    }
 }

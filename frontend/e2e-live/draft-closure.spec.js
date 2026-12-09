@@ -2,20 +2,31 @@ import { execFileSync } from "node:child_process";
 import { test, expect } from "@playwright/test";
 import { requireIsolatedLiveTestTarget } from "../scripts/live-test-safety.mjs";
 
+const inspectSql = (sql) => execFileSync("docker", [
+  "exec", "-i", process.env.KONTA_TEST_BACKEND_CONTAINER, "php", "-r",
+  String.raw`
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+require 'scripts/IsolatedDatabaseGuard.php';
+Konta\V2\IsolatedDatabaseGuard::assertSafe($app, false);
+$pdo = $app->make('db')->connection()->getPdo();
+foreach (array_filter(explode("\n", stream_get_contents(STDIN))) as $sql) {
+  foreach ($pdo->query($sql)->fetchAll(PDO::FETCH_NUM) as $row) echo implode("\t", $row)."\n";
+}
+`,
+], { input: sql, encoding: "utf8", windowsHide: true }).trim().split(/\r?\n/);
+
 const inspectDraft = (id) => {
   if (!/^[0-9]+$/.test(id)) throw new Error("Invalid database identity");
   const sql = `SELECT COUNT(*), COALESCE(SUM(validated_at IS NULL), 0), COALESCE(SUM(numero_ecriture IS NULL), 0) FROM entries WHERE id = ${id};\nSELECT COUNT(*) FROM entry_lines WHERE entry_id = ${id};\n`;
-  return execFileSync("docker", ["exec", "-i", "konta-phase3-test-mysql-1", "sh", "-c",
-    'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u "$MYSQL_USER" -D "$MYSQL_DATABASE" -N'],
-  { input: sql, encoding: "utf8", windowsHide: true }).trim().split(/\r?\n/);
+  return inspectSql(sql);
 };
 const inspectValidatedPair = (originalId, reversalId) => {
   if (![originalId, reversalId].every((id) => /^[0-9]+$/.test(id)))
     throw new Error("Invalid database identity");
   const sql = `SELECT id, COALESCE(contrepassation_de_id, 0), numero_ecriture, validated_at IS NOT NULL FROM entries WHERE id IN (${originalId}, ${reversalId}) ORDER BY id;\n`;
-  return execFileSync("docker", ["exec", "-i", "konta-phase3-test-mysql-1", "sh", "-c",
-    'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u "$MYSQL_USER" -D "$MYSQL_DATABASE" -N'],
-  { input: sql, encoding: "utf8", windowsHide: true }).trim().split(/\r?\n/);
+  return inspectSql(sql);
 };
 const readEntryInSession = (page, id) => page.evaluate(async ({ url }) => {
   const response = await fetch(url, { credentials: "include", headers: { Accept: "application/json" } });
