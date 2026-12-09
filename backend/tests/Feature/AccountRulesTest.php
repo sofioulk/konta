@@ -107,7 +107,8 @@ class AccountRulesTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('numeroCompte');
         $this->putJson('/api/comptes/'.$created['id'], [
             'numeroCompte' => '2999', 'libelleCompte' => 'Changed', 'typeCompte' => 'Passif',
-        ])->assertUnprocessable()->assertJsonValidationErrors('typeCompte');
+        ])->assertUnprocessable()->assertJsonValidationErrors('typeCompte')
+            ->assertJsonPath('errors.typeCompte.0', 'Le champ type de compte ne doit pas être présent.');
         $this->putJson('/api/comptes/'.$created['id'], [
             'numeroCompte' => '9999', 'libelleCompte' => 'Changed',
         ])->assertUnprocessable()->assertJsonValidationErrors('numeroCompte');

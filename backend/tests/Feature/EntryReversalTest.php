@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Account;
+use App\Models\Entry;
 use App\Models\Journal;
 use App\Models\User;
 use App\Support\AccountingRules;
@@ -70,7 +71,7 @@ class EntryReversalTest extends TestCase
         $original = $this->validate($this->sale());
         $beforeEntry = DB::table('entries')->where('id', $original['id'])->first();
         $beforeLines = DB::table('entry_lines')->where('entry_id', $original['id'])->orderBy('ordre')->get()->all();
-        $reversal = $this->reverse($original);
+        $reversal = $this->reverse($original, ['referencePiece' => null]);
         $this->assertNotSame($original['id'], $reversal['id']);
         $this->assertSame($original['id'], $reversal['contrepassationDeId']);
         $this->assertSame($this->journals['OD'], $reversal['journalId']);
@@ -111,6 +112,8 @@ class EntryReversalTest extends TestCase
         foreach ([
             ['dateEcriture' => '2026-02-30', 'libelleEcriture' => 'Invalid'],
             ['dateEcriture' => '2026-12-10', 'libelleEcriture' => '   '],
+            ['dateEcriture' => '2026-12-10', 'libelleEcriture' => 'Valid', 'referencePiece' => ''],
+            ['dateEcriture' => '2026-12-10', 'libelleEcriture' => 'Valid', 'referencePiece' => '   '],
             ['dateEcriture' => '2026-12-10', 'libelleEcriture' => 'Valid', 'journalId' => '0001'],
             ['dateEcriture' => '2026-12-10', 'libelleEcriture' => 'Valid', 'datePiece' => '2026-02-30'],
         ] as $body) {
@@ -188,6 +191,11 @@ class EntryReversalTest extends TestCase
         $this->assertNull(DB::table('entries')->where('id', $b['id'])->value('validated_at'));
         DB::table('entry_lines')->where('id', $lineId)->update(['credit_centimes' => 120000]);
         DB::table('entry_lines')->where('id', $taxLineId)->update(['debit_centimes' => 20000]);
+        DB::table('entry_lines')->where('id', $lineId)->update(['account_id' => $this->accounts['5141']]);
+        $wrongAccount = $this->getJson('/api/ecritures/'.$b['id'])->assertOk()->json();
+        $this->withHeaders($this->etag($wrongAccount))->postJson('/api/ecritures/'.$b['id'].'/valider')
+            ->assertUnprocessable()->assertJsonValidationErrors('lignes.0.compteId');
+        DB::table('entry_lines')->where('id', $lineId)->update(['account_id' => $a['lignes'][0]['compteId']]);
         $b = $this->getJson('/api/ecritures/'.$b['id'])->json();
         $b = $this->validate($b);
         $this->assertSame(1, $b['numeroEcriture']);
@@ -203,6 +211,43 @@ class EntryReversalTest extends TestCase
         $this->assertSame($a, $this->getJson('/api/ecritures/'.$a['id'])->json());
         $this->assertSame($b, $this->getJson('/api/ecritures/'.$b['id'])->json());
         $this->assertSame($c, $this->getJson('/api/ecritures/'.$c['id'])->json());
+    }
+
+    public function test_full_ancestor_headers_remain_checked_but_only_local_lines_are_loaded(): void
+    {
+        $a = $this->validate($this->sale());
+        $b = $this->validate($this->reverse($a, ['referencePiece' => 'B', 'datePiece' => '2026-12-10']));
+        $c = $this->reverse($b, ['referencePiece' => 'C', 'datePiece' => '2026-12-10']);
+        // Simulate an unavailable scoped ancestor without disabling foreign keys.
+        $scopes = Entry::getAllGlobalScopes();
+        Entry::addGlobalScope('synthetic_unavailable_ancestor', fn ($query) => $query->where('entries.id', '!=', $a['id']));
+        try {
+            $this->withHeaders($this->etag($c))->postJson('/api/ecritures/'.$c['id'].'/valider')
+                ->assertUnprocessable()->assertJsonPath('message', 'L’écriture d’origine de la contrepassation est indisponible.');
+        } finally {
+            Entry::setAllGlobalScopes($scopes);
+        }
+        $header = DB::table('entries')->where('id', $a['id'])->first();
+        DB::table('entries')->where('id', $a['id'])->update(['validated_at' => null, 'numero_ecriture' => null]);
+        $this->withHeaders($this->etag($c))->postJson('/api/ecritures/'.$c['id'].'/valider')
+            ->assertUnprocessable()->assertJsonPath('message', 'L’écriture d’origine de la contrepassation doit être validée.');
+        $this->assertNull(DB::table('entries')->where('id', $c['id'])->value('validated_at'));
+        DB::table('entries')->where('id', $a['id'])->update([
+            'validated_at' => $header->validated_at, 'numero_ecriture' => $header->numero_ecriture,
+        ]);
+
+        $lineQueries = [];
+        DB::listen(function ($query) use (&$lineQueries) {
+            if (str_starts_with($query->sql, 'select * from') && str_contains($query->sql, 'entry_lines')) {
+                $lineQueries[] = array_map('strval', $query->bindings);
+            }
+        });
+        $validated = $this->validate($c);
+        $this->assertSame($b['id'], $validated['contrepassationDeId']);
+        $this->assertSame($c['lignes'], $validated['lignes']);
+        $this->assertCount(1, $lineQueries);
+        $this->assertEqualsCanonicalizing([$c['id'], $b['id']], $lineQueries[0]);
+        $this->assertNotContains($a['id'], $lineQueries[0]);
     }
 
     public function test_reversal_counts_positive_capacity_and_failed_validation_stays_draft(): void

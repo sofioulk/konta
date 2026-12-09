@@ -72,6 +72,14 @@ body {
   flex-direction: column;
   gap: 16px;
 }
+.entry-editable {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
 .form-grid {
   gap: 18px;
   grid-template-columns: minmax(0, 1fr) 340px;
@@ -619,6 +627,13 @@ body {
   color: var(--text);
   font-size: 13.5px;
   font-weight: 500;
+}
+.entries-page th:nth-child(7),
+.entries-page th:nth-child(8),
+.entries-page td:nth-child(7):not([colspan]),
+.entries-page td:nth-child(8) {
+  text-align: right;
+  white-space: nowrap;
 }
 .entries-page td:nth-child(5),
 .entries-page td:nth-child(6),

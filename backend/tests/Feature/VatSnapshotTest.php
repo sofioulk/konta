@@ -89,6 +89,9 @@ class VatSnapshotTest extends TestCase
             ['periodeFin' => '2027-01-31'], ['periodeDebut' => '2027-01-01', 'periodeFin' => '2026-12-31'],
             ['periodeDebut' => '2027-02-29'], ['periodeFin' => '2028-02-28', 'periodeDebut' => '2028-02-01'],
             ['periodeDebut' => '1899-12-01'], ['periodeFin' => '2100-01-31'],
+            ['periodeDebut' => null], ['periodeFin' => []], ['periodeDebut' => true],
+            ['periodeDebut' => 20261201], ['periodeFin' => '2026-12-31T00:00:00'],
+            ['periodeFin' => '2026-12-1'],
             ['tvaFactureeAttendueCentimes' => null], ['tvaRecuperableAttendueCentimes' => 0.5],
             ['tvaFactureeAttendueCentimes' => '0'], ['tvaRecuperableAttendueCentimes' => true],
             ['tvaFactureeAttendueCentimes' => AccountingRules::MAX + 1],
@@ -96,14 +99,51 @@ class VatSnapshotTest extends TestCase
             ['id' => '10'], ['utilisateurId' => '999'], ['dateGeneration' => '2020-01-01'],
             ['montantNetCentimes' => 0], ['status' => 'validated'],
         ] as $change) {
-            $this->postJson('/api/declarations-tva', [...$this->period(), ...$change])->assertUnprocessable();
+            $response = $this->postJson('/api/declarations-tva', [...$this->period(), ...$change])->assertUnprocessable();
+            if (array_key_exists('tvaFactureeAttendueCentimes', $change)) {
+                $response->assertJsonPath('errors.tvaFactureeAttendueCentimes.0',
+                    'Le montant attendu doit être un entier JSON signé exact dans la limite monétaire autorisée.');
+            }
         }
         foreach (['tvaFactureeAttendueCentimes', 'tvaRecuperableAttendueCentimes', 'periodeDebut', 'periodeFin'] as $missing) {
             $payload = $this->period();
             unset($payload[$missing]);
-            $this->postJson('/api/declarations-tva', $payload)->assertUnprocessable();
+            $this->postJson('/api/declarations-tva', $payload)->assertUnprocessable()->assertJsonValidationErrors($missing);
         }
+        $this->postJson('/api/declarations-tva?'.http_build_query($this->period()), [])
+            ->assertUnprocessable()->assertJsonValidationErrors(array_keys($this->period()))
+            ->assertJsonPath('errors.periodeDebut.0', 'Le champ début de période est requis.');
+        $this->post('/api/declarations-tva', $this->period(), ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors(array_keys($this->period()));
         $this->assertSame(5, DB::table('vat_snapshots')->where('user_id', $this->owner->id)->count());
+    }
+
+    public function test_future_ancestor_is_checked_but_excluded_from_monthly_movements_with_exact_large_ids(): void
+    {
+        $futureId = '9007199254740993';
+        DB::table('entries')->insert([
+            'id' => $futureId, 'user_id' => $this->owner->id, 'journal_id' => $this->journals['VE'],
+            'date_ecriture' => '2027-01-05', 'date_piece' => '2027-01-05',
+            'libelle_ecriture' => 'Synthetic future sale', 'reference_piece' => 'FUTURE',
+            'numero_ecriture' => 1, 'validated_at' => now(),
+        ]);
+        foreach ([['3421', 120000, 0], ['7111', 0, 100000], ['4455', 0, 20000]] as $index => [$number, $debit, $credit]) {
+            DB::table('entry_lines')->insert([
+                'entry_id' => $futureId, 'user_id' => $this->owner->id, 'account_id' => $this->accounts[$number],
+                'debit_centimes' => $debit, 'credit_centimes' => $credit, 'ordre' => $index + 1,
+            ]);
+        }
+        $reverse = $this->postJson('/api/ecritures/'.$futureId.'/contrepasser', [
+            'dateEcriture' => '2026-12-10', 'datePiece' => '2026-12-10',
+            'referencePiece' => 'EARLIER-REVERSAL', 'libelleEcriture' => 'Synthetic earlier reversal',
+        ])->assertCreated()->assertJsonPath('contrepassationDeId', $futureId)->json();
+        $this->validate($reverse);
+        $this->snapshot($this->period('2026-12', -20000, 0));
+
+        DB::table('entry_lines')->where('entry_id', $futureId)->where('ordre', 1)->update(['debit_centimes' => 119999]);
+        $this->postJson('/api/declarations-tva', $this->period('2026-12', -20000, 0))->assertUnprocessable();
+        $this->assertDatabaseCount('vat_snapshots', 1);
+        $this->assertDatabaseHas('entry_lines', ['entry_id' => $futureId, 'ordre' => 1, 'debit_centimes' => 119999]);
     }
 
     public function test_families_labels_signed_components_and_drafts(): void
@@ -201,6 +241,26 @@ class VatSnapshotTest extends TestCase
         ]));
         DB::table('entry_lines')->where('entry_id', $entry['id'])->where('ordre', 1)->update(['debit_centimes' => 99]);
         $this->postJson('/api/declarations-tva', $this->period())->assertUnprocessable();
+        $this->assertSame(0, DB::table('vat_snapshots')->count());
+    }
+
+    public function test_inconsistent_account_classification_blocks_tva_generation(): void
+    {
+        $this->validate($this->draft('2026-12-01', 'OD', [
+            ['5141', 100, 0], ['1117', 0, 100],
+        ]));
+        DB::table('accounts')->where('id', $this->accounts['5141'])->update(['type_compte' => 'Passif']);
+        $response = $this->postJson('/api/declarations-tva', $this->period())->assertUnprocessable()
+            ->assertJsonValidationErrors('lignes.0.compteId');
+        $this->assertSame('Le type enregistré d’un compte comptable ne correspond pas à son numéro.',
+            $response->json('errors')['lignes.0.compteId'][0]);
+        $this->assertDatabaseHas('accounts', ['id' => $this->accounts['5141'], 'type_compte' => 'Passif']);
+
+        DB::table('accounts')->where('id', $this->accounts['5141'])->update(['type_compte' => 'Trésorerie']);
+        DB::table('accounts')->where('id', $this->accounts['3455'])->update(['type_compte' => 'Passif']);
+        $this->postJson('/api/declarations-tva', $this->period())->assertUnprocessable()
+            ->assertJsonValidationErrors('comptesTva');
+        $this->assertDatabaseHas('accounts', ['id' => $this->accounts['3455'], 'type_compte' => 'Passif']);
         $this->assertSame(0, DB::table('vat_snapshots')->count());
     }
 

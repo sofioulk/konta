@@ -91,9 +91,11 @@ class EntryValidationTest extends TestCase
         $before = DB::table('entries')->where('id', $saved['id'])->first();
         $this->assertSame($saved, $this->validate($saved)->assertOk()->json());
         $this->assertEquals($before, DB::table('entries')->where('id', $saved['id'])->first());
-        $this->validate($completed)->assertStatus(412);
+        $this->validate($completed)->assertStatus(412)
+            ->assertJsonPath('message', 'La révision de l’écriture a changé. Rechargez-la avant de continuer.');
         $this->withHeaders($this->etag($saved))
-            ->putJson('/api/ecritures/'.$saved['id'], $this->payload())->assertStatus(409);
+            ->putJson('/api/ecritures/'.$saved['id'], $this->payload())->assertStatus(409)
+            ->assertJsonPath('message', 'Une écriture validée ne peut plus être modifiée.');
         $this->withHeaders($this->etag($completed))
             ->deleteJson('/api/ecritures/'.$saved['id'])->assertStatus(409);
         foreach (['3421', '7111'] as $number) {
@@ -109,7 +111,8 @@ class EntryValidationTest extends TestCase
     {
         $draft = $this->complete($this->draft());
         $path = '/api/ecritures/'.$draft['id'].'/valider';
-        $this->withoutHeader('If-Match')->postJson($path)->assertStatus(428);
+        $this->withoutHeader('If-Match')->postJson($path)->assertStatus(428)
+            ->assertJsonPath('message', 'La révision de l’écriture est requise dans l’en-tête If-Match.');
         foreach (['*', 'garbage', '"'.str_repeat('0', 64).'"'] as $header) {
             $this->withHeaders(['If-Match' => $header])->postJson($path)->assertStatus(412);
         }
@@ -119,7 +122,8 @@ class EntryValidationTest extends TestCase
             ['referencePiece' => 'INJECTED'],
             ['lignes' => []],
         ] as $body) {
-            $this->validate($draft, $body)->assertUnprocessable();
+            $this->validate($draft, $body)->assertUnprocessable()
+                ->assertJsonPath('errors.entry.0', 'La validation n’accepte aucun champ modifiable.');
         }
         $this->assertNull(DB::table('entries')->where('id', $draft['id'])->value('validated_at'));
 
@@ -193,7 +197,10 @@ class EntryValidationTest extends TestCase
     public function test_missing_or_blank_document_data_and_invalid_description_are_rejected(): void
     {
         $draft = $this->draft();
-        $this->validate($draft)->assertUnprocessable()->assertJsonValidationErrors(['referencePiece', 'datePiece']);
+        $this->validate($draft)->assertUnprocessable()->assertJsonValidationErrors(['referencePiece', 'datePiece'])
+            ->assertJsonPath('errors.referencePiece.0', 'Le champ référence de pièce est requis.')
+            ->assertJsonPath('errors.datePiece.0', 'Le champ date de pièce est requis.')
+            ->assertJsonPath('message', 'Le champ référence de pièce est requis. (et 1 autre erreur)');
         $completed = $this->complete($draft);
         $this->withHeaders($this->etag($completed))->putJson('/api/ecritures/'.$completed['id'], [
             ...$this->payload(), 'referencePiece' => '   ', 'datePiece' => '2026-12-01',

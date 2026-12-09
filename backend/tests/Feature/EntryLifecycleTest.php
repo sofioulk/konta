@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Account;
+use App\Models\EntryLine;
 use App\Models\Journal;
 use App\Models\User;
 use App\Support\InitialLedger;
@@ -56,7 +57,7 @@ class EntryLifecycleTest extends TestCase
 
     public function test_draft_contract_revision_and_atomic_update_delete(): void
     {
-        $saved = $this->create();
+        $saved = $this->create(['referencePiece' => null]);
         $this->assertSame([
             'id', 'utilisateurId', 'journalId', 'dateEcriture', 'libelleEcriture',
             'referencePiece', 'datePiece', 'numeroEcriture', 'validatedAt', 'createdAt',
@@ -139,9 +140,117 @@ class EntryLifecycleTest extends TestCase
         foreach ($bad as $index => $change) {
             $response = $this->postJson('/api/ecritures', [...$this->payload(), ...$change]);
             $this->assertSame(422, $response->status(), 'Invalid payload case '.$index.' was accepted.');
+            if ($index === 1) {
+                $response->assertJsonPath('errors.equilibre.0', 'Écriture déséquilibrée : les totaux du débit et du crédit doivent être égaux et strictement positifs.');
+            }
         }
         $this->assertSame(0, DB::table('entries')->where('user_id', $this->owner->id)->count());
         $this->assertSame(0, DB::table('entry_lines')->where('user_id', $this->owner->id)->count());
+    }
+
+    public function test_lines_only_edit_updates_timestamp_and_failed_replacement_rolls_back(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 8)->setTime(10, 0));
+        $saved = $this->create();
+        $changed = $this->payload();
+        $changed['lignes'][0]['debitCentimes'] = 2500;
+        $changed['lignes'][1]['creditCentimes'] = 2500;
+        $this->travel(5)->seconds();
+        $updated = $this->withHeaders($this->etag($saved))
+            ->putJson('/api/ecritures/'.$saved['id'], $changed)->assertOk()->json();
+        $this->assertSame(now()->toIso8601String(), $updated['updatedAt']);
+        $this->assertSame($saved['createdAt'], $updated['createdAt']);
+        $this->assertNotSame($saved['updatedAt'], $updated['updatedAt']);
+        $this->assertNotSame($saved['revision'], $updated['revision']);
+        $this->assertSame(2500, $updated['lignes'][0]['debitCentimes']);
+        $this->assertSame(2500, $updated['lignes'][1]['creditCentimes']);
+        $this->withHeaders($this->etag($saved))->putJson('/api/ecritures/'.$saved['id'], $changed)->assertStatus(412);
+
+        $headerBefore = DB::table('entries')->where('id', $saved['id'])->first();
+        $linesBefore = DB::table('entry_lines')->where('entry_id', $saved['id'])->orderBy('ordre')->get()->all();
+        $attempts = 0;
+        EntryLine::creating(function () use (&$attempts) {
+            if (++$attempts === 2) {
+                throw new \RuntimeException('Synthetic second replacement line failure.');
+            }
+        });
+        try {
+            $this->travel(5)->seconds();
+            $this->withHeaders($this->etag($updated))->putJson('/api/ecritures/'.$saved['id'], $this->payload())->assertStatus(500);
+        } finally {
+            EntryLine::flushEventListeners();
+            $this->travelBack();
+        }
+        $this->assertSame(2, $attempts);
+        $this->assertEquals($headerBefore, DB::table('entries')->where('id', $saved['id'])->first());
+        $this->assertEquals($linesBefore, DB::table('entry_lines')->where('entry_id', $saved['id'])->orderBy('ordre')->get()->all());
+        $this->assertSame($updated, $this->getJson('/api/ecritures/'.$saved['id'])->assertOk()->json());
+    }
+
+    public function test_exact_identifier_types_ranges_and_route_contracts(): void
+    {
+        $payload = $this->payload();
+        $payload['journalId'] = (int) $this->journal;
+        foreach ($payload['lignes'] as &$line) {
+            $line['compteId'] = (int) $line['compteId'];
+        }
+        unset($line);
+        $this->postJson('/api/ecritures', $payload)->assertCreated()->assertJsonPath('journalId', $this->journal);
+
+        foreach ([0, -1, 1.0, true, false, [], null, '0', '01', '+1', '-1', '1.0', '1e0',
+            9007199254740992, PHP_INT_MAX, '9223372036854775808'] as $invalid) {
+            $payload['journalId'] = $invalid;
+            $payload['lignes'][0]['compteId'] = $invalid;
+            $this->postJson('/api/ecritures', $payload, [], JSON_PRESERVE_ZERO_FRACTION)
+                ->assertUnprocessable()->assertJsonValidationErrors(['journalId', 'lignes.0.compteId']);
+        }
+
+        $payload = $this->payload();
+        $payload['journalId'] = ' '.$this->journal.' ';
+        $payload['lignes'][0]['compteId'] = ' '.$this->accounts['5141'].' ';
+        $this->postJson('/api/ecritures', $payload)->assertCreated()
+            ->assertJsonPath('journalId', $this->journal)->assertJsonPath('lignes.0.compteId', $this->accounts['5141']);
+
+        $large = '9007199254740993';
+        DB::table('accounts')->insert([
+            'id' => $large, 'user_id' => $this->owner->id, 'numero_compte' => '3999',
+            'libelle_compte' => 'Exact large ID', 'type_compte' => 'Actif',
+        ]);
+        $payload = $this->payload();
+        $payload['lignes'][0]['compteId'] = $large;
+        $this->postJson('/api/ecritures', $payload)->assertCreated()->assertJsonPath('lignes.0.compteId', $large);
+        $this->putJson('/api/comptes/'.$large, ['numeroCompte' => '3999', 'libelleCompte' => 'Exact ID preserved'])
+            ->assertOk()->assertJsonPath('id', $large);
+        foreach (['0', '01', '+1', '-1', '1e0', '9223372036854775808'] as $invalid) {
+            $this->getJson('/api/ecritures/'.$invalid)->assertNotFound();
+        }
+    }
+
+    public function test_line_amounts_require_native_json_integers_on_the_correct_fields(): void
+    {
+        foreach (['debitCentimes', 'creditCentimes'] as $field) {
+            foreach (['100', 100.0, true, false] as $invalid) {
+                $payload = $this->payload();
+                $payload['lignes'][0][$field] = $invalid;
+                $response = $this->postJson('/api/ecritures', $payload, [], JSON_PRESERVE_ZERO_FRACTION)
+                    ->assertUnprocessable()->assertJsonValidationErrors('lignes.0.'.$field);
+                $label = $field === 'debitCentimes' ? 'débit' : 'crédit';
+                $this->assertSame('Le champ '.$label.' en centimes doit être un entier.',
+                    $response->json('errors')['lignes.0.'.$field][0]);
+            }
+            foreach ([-1, 9007199254740992, null, []] as $invalid) {
+                $payload = $this->payload();
+                $payload['lignes'][0][$field] = $invalid;
+                $this->postJson('/api/ecritures', $payload)->assertUnprocessable()->assertJsonValidationErrors('lignes.0.'.$field);
+            }
+        }
+        $payload = $this->payload();
+        $payload['lignes'][0]['debitCentimes'] = 'EXPONENT';
+        $raw = str_replace('"EXPONENT"', '1e0', json_encode($payload, JSON_THROW_ON_ERROR));
+        $this->call('POST', '/api/ecritures', [], [], [], [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+        ], $raw)->assertUnprocessable()->assertJsonValidationErrors('lignes.0.debitCentimes');
+        $this->assertDatabaseCount('entries', 0);
     }
 
     public function test_repeated_reference_and_account_are_allowed_with_two_distinct_accounts(): void

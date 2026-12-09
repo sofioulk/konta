@@ -6,8 +6,10 @@ use App\Models\Account;
 use App\Models\Journal;
 use App\Models\User;
 use App\Support\InitialLedger;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Laravel\Sanctum\Sanctum;
 use RuntimeException;
 use Tests\TestCase;
@@ -210,5 +212,74 @@ class RegistreTest extends TestCase
         } finally {
             Journal::flushEventListeners();
         }
+    }
+
+    public function test_mismatched_account_classification_rejects_reads_without_repair(): void
+    {
+        $this->assertAccountReadIntegrityFailure(
+            '3421',
+            ['type_compte' => 'Passif'],
+            'Données comptables incohérentes : le type enregistré d’un compte comptable ne correspond pas à son numéro.',
+        );
+
+        // A separate valid write still returns its committed result, despite read corruption.
+        $this->postJson('/api/comptes', ['numeroCompte' => '3999', 'libelleCompte' => 'Synthétique'])
+            ->assertCreated()->assertJsonPath('typeCompte', 'Actif');
+        $this->assertDatabaseHas('accounts', ['user_id' => $this->owner->id, 'numero_compte' => '3999', 'type_compte' => 'Actif']);
+    }
+
+    public function test_invalid_persisted_account_number_rejects_reads_without_repair(): void
+    {
+        $this->assertAccountReadIntegrityFailure(
+            '1111',
+            ['numero_compte' => '9421'],
+            'Données comptables incohérentes : le numéro d’un compte comptable est invalide.',
+        );
+    }
+
+    private function assertAccountReadIntegrityFailure(string $number, array $changes, string $message): void
+    {
+        $this->draft();
+        $id = $this->accounts[$number];
+        DB::table('accounts')->where('id', $id)->update($changes);
+        $before = (array) DB::table('accounts')->where('id', $id)->first();
+
+        foreach (['/api/comptes', '/api/registre'] as $url) {
+            $this->getJson($url)->assertUnprocessable()->assertExactJson([
+                'message' => $message, 'errors' => ['comptes' => [$message]],
+            ]);
+            $this->assertSame($before, (array) DB::table('accounts')->where('id', $id)->first());
+        }
+    }
+
+    public function test_query_read_failure_is_reported_and_returns_only_a_safe_503(): void
+    {
+        $entry = $this->draft();
+        config(['app.debug' => true]);
+        Exceptions::fake();
+        $failure = new QueryException('synthetic', 'synthetic SQL with ?', ['synthetic private binding'],
+            new RuntimeException('Synthetic internal database diagnostic.'));
+        DB::shouldReceive('transaction')->times(3)->andThrow($failure);
+
+        foreach (['/api/registre', '/api/ecritures', '/api/ecritures/'.$entry['id']] as $url) {
+            $this->getJson($url)->assertStatus(503)->assertExactJson([
+                'message' => 'Les données comptables sont temporairement indisponibles.',
+            ]);
+        }
+        Exceptions::assertReported(fn (QueryException $exception) => $exception === $failure);
+        Exceptions::assertReportedCount(3);
+    }
+
+    public function test_unsafe_mysql_read_isolation_is_refused_without_debug_details(): void
+    {
+        config(['app.debug' => true]);
+        DB::shouldReceive('transaction')->once()->andReturnUsing(fn ($read) => $read());
+        DB::shouldReceive('getDriverName')->once()->andReturn('mysql');
+        DB::shouldReceive('selectOne')->once()->with('SELECT @@session.transaction_isolation AS isolation_level')
+            ->andReturn((object) ['isolation_level' => 'READ-COMMITTED']);
+
+        $this->getJson('/api/registre')->assertStatus(503)->assertExactJson([
+            'message' => 'Une lecture cohérente des données comptables est indisponible.',
+        ]);
     }
 }

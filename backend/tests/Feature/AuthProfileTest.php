@@ -234,9 +234,31 @@ class AuthProfileTest extends TestCase
 
     public function test_exactly_fifteen_character_password_is_accepted(): void
     {
-        $this->postJson('/api/register', $this->registration('minimum@example.invalid', str_repeat('m', 15)))
+        $this->postJson('/api/register', $this->registration('minimum@example.invalid', 'Une phrase sûre'))
             ->assertCreated();
         $this->assertSame(1, User::count());
+    }
+
+    public function test_registration_rejects_obvious_passwords_but_accepts_long_passphrases(): void
+    {
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        foreach ([
+            'passwordpassword', 'PasswordPassword', 'password123456789', '123456789012345',
+            '12345678901234567890', 'qwertyuiopasdfgh', 'azertyuiopqsdfgh', str_repeat('x', 15), str_repeat('é', 15),
+        ] as $password) {
+            $this->postJson('/api/register', $this->registration('rejected@example.invalid', $password))
+                ->assertUnprocessable()->assertJsonPath('errors.password.0',
+                    'Ce mot de passe est trop prévisible. Choisissez une phrase de passe moins courante.');
+        }
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('accounts', 0);
+        $this->assertDatabaseCount('journals', 0);
+
+        $passphrase = str_repeat('été ', 32);
+        $this->postJson('/api/register', $this->registration('too-long@example.invalid', $passphrase.'x'))
+            ->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->postJson('/api/register', $this->registration('long-phrase@example.invalid', $passphrase))->assertCreated();
+        $this->assertDatabaseCount('users', 1);
     }
 
     public function test_registration_preserves_unique_email_case_insensitively(): void
@@ -272,7 +294,7 @@ class AuthProfileTest extends TestCase
     public function test_legacy_bcrypt_user_can_login_without_automatic_rehash(): void
     {
         $legacy = User::factory()->create(['email' => 'legacy@example.invalid']);
-        $password = 'synthetic-legacy-password';
+        $password = 'passwordpassword';
         $bcrypt = Hash::driver('bcrypt')->make($password);
         DB::table('users')->where('id', $legacy->id)->update(['password' => $bcrypt]);
 
