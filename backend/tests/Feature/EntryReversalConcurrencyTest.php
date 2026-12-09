@@ -21,7 +21,7 @@ class EntryReversalConcurrencyTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        if (DB::getDriverName() !== 'mysql' || getenv('PHASE36_WORKER_OWNER_ID')) {
+        if (DB::getDriverName() !== 'mysql' || getenv('V2_REVERSAL_WORKER_OWNER_ID')) {
             return;
         }
         $this->owner = User::factory()->create();
@@ -83,7 +83,7 @@ class EntryReversalConcurrencyTest extends TestCase
 
     private function blockedWorker(string $action, array $entry, int $status, callable $parentAction): void
     {
-        $marker = storage_path('app/phase36-worker-'.$this->owner->id.'.flag');
+        $marker = storage_path('app/v2-reversal-worker-'.$this->owner->id.'.flag');
         $worker = null;
         DB::beginTransaction();
         try {
@@ -91,14 +91,14 @@ class EntryReversalConcurrencyTest extends TestCase
             User::whereKey($this->owner->id)->lockForUpdate()->firstOrFail();
             $environment = array_merge(getenv(), [
                 'APP_ENV' => 'testing',
-                'PHASE36_WORKER_OWNER_ID' => (string) $this->owner->id,
-                'PHASE36_WORKER_ENTRY_ID' => $entry['id'],
-                'PHASE36_WORKER_REVISION' => $entry['revision'],
-                'PHASE36_WORKER_ACTION' => $action,
-                'PHASE36_WORKER_STATUS' => (string) $status,
-                'PHASE36_WORKER_MARKER' => $marker,
+                'V2_REVERSAL_WORKER_OWNER_ID' => (string) $this->owner->id,
+                'V2_REVERSAL_WORKER_ENTRY_ID' => $entry['id'],
+                'V2_REVERSAL_WORKER_REVISION' => $entry['revision'],
+                'V2_REVERSAL_WORKER_ACTION' => $action,
+                'V2_REVERSAL_WORKER_STATUS' => (string) $status,
+                'V2_REVERSAL_WORKER_MARKER' => $marker,
             ]);
-            $worker = IndependentWorker::start(['php', 'vendor/bin/phpunit', '--filter', 'test_worker_phase36_action', '--no-progress'], $environment, base_path());
+            $worker = IndependentWorker::start(['php', 'vendor/bin/phpunit', '--filter', 'test_worker_v2_reversal_action', '--no-progress'], $environment, base_path());
             $deadline = microtime(true) + 20;
             while (! file_exists($marker) && microtime(true) < $deadline) {
                 usleep(100000);
@@ -198,25 +198,25 @@ class EntryReversalConcurrencyTest extends TestCase
         $this->assertCount(2, $this->reverse($original)['lignes']);
     }
 
-    public function test_worker_phase36_action(): void
+    public function test_worker_v2_reversal_action(): void
     {
-        $ownerId = getenv('PHASE36_WORKER_OWNER_ID');
+        $ownerId = getenv('V2_REVERSAL_WORKER_OWNER_ID');
         if (! $ownerId) {
             $this->markTestSkipped('Only a parent MySQL concurrency test launches this worker.');
         }
         Sanctum::actingAs(User::findOrFail($ownerId));
         $connection = DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
-        IndependentWorker::markUserLockAttempt(getenv('PHASE36_WORKER_MARKER'), (string) $connection);
-        $id = getenv('PHASE36_WORKER_ENTRY_ID');
-        if (getenv('PHASE36_WORKER_ACTION') === 'reverse') {
+        IndependentWorker::markUserLockAttempt(getenv('V2_REVERSAL_WORKER_MARKER'), (string) $connection);
+        $id = getenv('V2_REVERSAL_WORKER_ENTRY_ID');
+        if (getenv('V2_REVERSAL_WORKER_ACTION') === 'reverse') {
             $response = $this->postJson('/api/ecritures/'.$id.'/contrepasser', [
                 'dateEcriture' => '2026-12-04', 'libelleEcriture' => 'Worker correction',
                 'referencePiece' => 'WORKER', 'datePiece' => '2026-12-04',
             ]);
         } else {
-            $response = $this->withHeaders(['If-Match' => '"'.getenv('PHASE36_WORKER_REVISION').'"'])
+            $response = $this->withHeaders(['If-Match' => '"'.getenv('V2_REVERSAL_WORKER_REVISION').'"'])
                 ->postJson('/api/ecritures/'.$id.'/valider');
         }
-        $response->assertStatus((int) getenv('PHASE36_WORKER_STATUS'));
+        $response->assertStatus((int) getenv('V2_REVERSAL_WORKER_STATUS'));
     }
 }

@@ -22,7 +22,7 @@ class EntryValidationConcurrencyTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        if (DB::getDriverName() !== 'mysql' || getenv('PHASE35_WORKER_OWNER_ID')) {
+        if (DB::getDriverName() !== 'mysql' || getenv('V2_VALIDATION_WORKER_OWNER_ID')) {
             return;
         }
         $this->owner = User::factory()->create();
@@ -74,7 +74,7 @@ class EntryValidationConcurrencyTest extends TestCase
 
     private function withBlockedWorker(string $action, array $entry, int $expectedStatus, ?int $expectedNumber, callable $parentAction): void
     {
-        $marker = storage_path('app/phase35-worker-'.$this->owner->id.'.flag');
+        $marker = storage_path('app/v2-validation-worker-'.$this->owner->id.'.flag');
         $worker = null;
         DB::beginTransaction();
         try {
@@ -82,16 +82,16 @@ class EntryValidationConcurrencyTest extends TestCase
             User::whereKey($this->owner->id)->lockForUpdate()->firstOrFail();
             $environment = array_merge(getenv(), [
                 'APP_ENV' => 'testing',
-                'PHASE35_WORKER_OWNER_ID' => (string) $this->owner->id,
-                'PHASE35_WORKER_ENTRY_ID' => $entry['id'],
-                'PHASE35_WORKER_REVISION' => $entry['revision'],
-                'PHASE35_WORKER_ACTION' => $action,
-                'PHASE35_WORKER_STATUS' => (string) $expectedStatus,
-                'PHASE35_WORKER_NUMBER' => $expectedNumber === null ? '' : (string) $expectedNumber,
-                'PHASE35_WORKER_ACCOUNT_ID' => $this->accounts['3421'],
-                'PHASE35_WORKER_MARKER' => $marker,
+                'V2_VALIDATION_WORKER_OWNER_ID' => (string) $this->owner->id,
+                'V2_VALIDATION_WORKER_ENTRY_ID' => $entry['id'],
+                'V2_VALIDATION_WORKER_REVISION' => $entry['revision'],
+                'V2_VALIDATION_WORKER_ACTION' => $action,
+                'V2_VALIDATION_WORKER_STATUS' => (string) $expectedStatus,
+                'V2_VALIDATION_WORKER_NUMBER' => $expectedNumber === null ? '' : (string) $expectedNumber,
+                'V2_VALIDATION_WORKER_ACCOUNT_ID' => $this->accounts['3421'],
+                'V2_VALIDATION_WORKER_MARKER' => $marker,
             ]);
-            $worker = IndependentWorker::start(['php', 'vendor/bin/phpunit', '--filter', 'test_worker_phase35_action', '--no-progress'], $environment, base_path());
+            $worker = IndependentWorker::start(['php', 'vendor/bin/phpunit', '--filter', 'test_worker_v2_validation_action', '--no-progress'], $environment, base_path());
             $deadline = microtime(true) + 20;
             while (! file_exists($marker) && microtime(true) < $deadline) {
                 usleep(100000);
@@ -213,25 +213,25 @@ class EntryValidationConcurrencyTest extends TestCase
         $this->assertSame(1, DB::table('entries')->where('id', $valid['id'])->value('numero_ecriture'));
     }
 
-    public function test_worker_phase35_action(): void
+    public function test_worker_v2_validation_action(): void
     {
-        $ownerId = getenv('PHASE35_WORKER_OWNER_ID');
+        $ownerId = getenv('V2_VALIDATION_WORKER_OWNER_ID');
         if (! $ownerId) {
             $this->markTestSkipped('Only a parent MySQL concurrency test launches this worker.');
         }
         Sanctum::actingAs(User::findOrFail($ownerId));
         $connection = DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
-        IndependentWorker::markUserLockAttempt(getenv('PHASE35_WORKER_MARKER'), (string) $connection);
-        if (getenv('PHASE35_WORKER_ACTION') === 'account_update') {
-            $this->putJson('/api/comptes/'.getenv('PHASE35_WORKER_ACCOUNT_ID'), [
+        IndependentWorker::markUserLockAttempt(getenv('V2_VALIDATION_WORKER_MARKER'), (string) $connection);
+        if (getenv('V2_VALIDATION_WORKER_ACTION') === 'account_update') {
+            $this->putJson('/api/comptes/'.getenv('V2_VALIDATION_WORKER_ACCOUNT_ID'), [
                 'numeroCompte' => '3421', 'libelleCompte' => 'Changed after validation',
-            ])->assertStatus((int) getenv('PHASE35_WORKER_STATUS'));
+            ])->assertStatus((int) getenv('V2_VALIDATION_WORKER_STATUS'));
             return;
         }
-        $response = $this->withHeaders(['If-Match' => '"'.getenv('PHASE35_WORKER_REVISION').'"'])
-            ->postJson('/api/ecritures/'.getenv('PHASE35_WORKER_ENTRY_ID').'/valider');
-        $response->assertStatus((int) getenv('PHASE35_WORKER_STATUS'));
-        $expectedNumber = getenv('PHASE35_WORKER_NUMBER');
+        $response = $this->withHeaders(['If-Match' => '"'.getenv('V2_VALIDATION_WORKER_REVISION').'"'])
+            ->postJson('/api/ecritures/'.getenv('V2_VALIDATION_WORKER_ENTRY_ID').'/valider');
+        $response->assertStatus((int) getenv('V2_VALIDATION_WORKER_STATUS'));
+        $expectedNumber = getenv('V2_VALIDATION_WORKER_NUMBER');
         if ($expectedNumber !== false && $expectedNumber !== '') {
             $response->assertJsonPath('numeroEcriture', (int) $expectedNumber);
         }

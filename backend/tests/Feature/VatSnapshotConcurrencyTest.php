@@ -21,7 +21,7 @@ class VatSnapshotConcurrencyTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        if (DB::getDriverName() !== 'mysql' || getenv('PHASE37B_WORKER_OWNER_ID')) {
+        if (DB::getDriverName() !== 'mysql' || getenv('V2_VAT_WORKER_OWNER_ID')) {
             return;
         }
         $this->owner = User::factory()->create();
@@ -85,7 +85,7 @@ class VatSnapshotConcurrencyTest extends TestCase
 
     private function blockedWorker(string $action, array $entry, int $expectedStatus, int $expectedAmount, callable $parentAction, int $preview = 0): void
     {
-        $marker = storage_path('app/phase37b-worker-'.$this->owner->id.'.flag');
+        $marker = storage_path('app/v2-vat-worker-'.$this->owner->id.'.flag');
         $worker = null;
         DB::beginTransaction();
         try {
@@ -93,16 +93,16 @@ class VatSnapshotConcurrencyTest extends TestCase
             User::whereKey($this->owner->id)->lockForUpdate()->firstOrFail();
             $environment = array_merge(getenv(), [
                 'APP_ENV' => 'testing',
-                'PHASE37B_WORKER_OWNER_ID' => (string) $this->owner->id,
-                'PHASE37B_WORKER_ENTRY_ID' => $entry['id'],
-                'PHASE37B_WORKER_REVISION' => $entry['revision'],
-                'PHASE37B_WORKER_ACTION' => $action,
-                'PHASE37B_WORKER_STATUS' => (string) $expectedStatus,
-                'PHASE37B_WORKER_AMOUNT' => (string) $expectedAmount,
-                'PHASE37B_WORKER_PREVIEW' => (string) $preview,
-                'PHASE37B_WORKER_MARKER' => $marker,
+                'V2_VAT_WORKER_OWNER_ID' => (string) $this->owner->id,
+                'V2_VAT_WORKER_ENTRY_ID' => $entry['id'],
+                'V2_VAT_WORKER_REVISION' => $entry['revision'],
+                'V2_VAT_WORKER_ACTION' => $action,
+                'V2_VAT_WORKER_STATUS' => (string) $expectedStatus,
+                'V2_VAT_WORKER_AMOUNT' => (string) $expectedAmount,
+                'V2_VAT_WORKER_PREVIEW' => (string) $preview,
+                'V2_VAT_WORKER_MARKER' => $marker,
             ]);
-            $worker = IndependentWorker::start(['php', 'vendor/bin/phpunit', '--filter', 'test_worker_phase37b_action', '--no-progress'], $environment, base_path());
+            $worker = IndependentWorker::start(['php', 'vendor/bin/phpunit', '--filter', 'test_worker_v2_vat_action', '--no-progress'], $environment, base_path());
             $deadline = microtime(true) + 20;
             while (! file_exists($marker) && microtime(true) < $deadline) {
                 usleep(100000);
@@ -163,26 +163,26 @@ class VatSnapshotConcurrencyTest extends TestCase
         $this->assertSame(0, DB::table('vat_snapshots')->where('user_id', $this->owner->id)->count());
     }
 
-    public function test_worker_phase37b_action(): void
+    public function test_worker_v2_vat_action(): void
     {
-        $ownerId = getenv('PHASE37B_WORKER_OWNER_ID');
+        $ownerId = getenv('V2_VAT_WORKER_OWNER_ID');
         if (! $ownerId) {
             $this->markTestSkipped('Only a parent MySQL concurrency test launches this worker.');
         }
         Sanctum::actingAs(User::findOrFail($ownerId));
         $connection = DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
-        IndependentWorker::markUserLockAttempt(getenv('PHASE37B_WORKER_MARKER'), (string) $connection);
-        if (getenv('PHASE37B_WORKER_ACTION') === 'validate') {
-            $this->withHeaders(['If-Match' => '"'.getenv('PHASE37B_WORKER_REVISION').'"'])
-                ->postJson('/api/ecritures/'.getenv('PHASE37B_WORKER_ENTRY_ID').'/valider')
-                ->assertStatus((int) getenv('PHASE37B_WORKER_STATUS'));
+        IndependentWorker::markUserLockAttempt(getenv('V2_VAT_WORKER_MARKER'), (string) $connection);
+        if (getenv('V2_VAT_WORKER_ACTION') === 'validate') {
+            $this->withHeaders(['If-Match' => '"'.getenv('V2_VAT_WORKER_REVISION').'"'])
+                ->postJson('/api/ecritures/'.getenv('V2_VAT_WORKER_ENTRY_ID').'/valider')
+                ->assertStatus((int) getenv('V2_VAT_WORKER_STATUS'));
             return;
         }
         $this->postJson('/api/declarations-tva', [
             'periodeDebut' => '2026-12-01', 'periodeFin' => '2026-12-31',
-            'tvaFactureeAttendueCentimes' => (int) getenv('PHASE37B_WORKER_PREVIEW'),
+            'tvaFactureeAttendueCentimes' => (int) getenv('V2_VAT_WORKER_PREVIEW'),
             'tvaRecuperableAttendueCentimes' => 0,
-        ])->assertStatus((int) getenv('PHASE37B_WORKER_STATUS'))
-            ->assertJsonPath('tvaCollecteeCentimes', (int) getenv('PHASE37B_WORKER_AMOUNT'));
+        ])->assertStatus((int) getenv('V2_VAT_WORKER_STATUS'))
+            ->assertJsonPath('tvaCollecteeCentimes', (int) getenv('V2_VAT_WORKER_AMOUNT'));
     }
 }

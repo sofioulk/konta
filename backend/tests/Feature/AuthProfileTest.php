@@ -9,6 +9,7 @@ use App\Support\InitialLedger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Timebox;
 use InvalidArgumentException;
 use RuntimeException;
 use Tests\TestCase;
@@ -219,7 +220,7 @@ class AuthProfileTest extends TestCase
 
     public function test_registration_rejects_short_unconfirmed_and_duplicate_credentials(): void
     {
-        $this->postJson('/api/register', $this->registration('short@example.invalid', str_repeat('x', 14)))
+        $this->postJson('/api/register', $this->registration('short@example.invalid', 'Une phrase sûr'))
             ->assertUnprocessable()->assertJsonValidationErrors('password');
         $unconfirmed = $this->registration('missing-confirmation@example.invalid');
         unset($unconfirmed['password_confirmation']);
@@ -234,6 +235,8 @@ class AuthProfileTest extends TestCase
 
     public function test_exactly_fifteen_character_password_is_accepted(): void
     {
+        $this->assertSame(15, mb_strlen('Une phrase sûre'));
+        $this->assertGreaterThan(15, strlen('Une phrase sûre'));
         $this->postJson('/api/register', $this->registration('minimum@example.invalid', 'Une phrase sûre'))
             ->assertCreated();
         $this->assertSame(1, User::count());
@@ -244,7 +247,7 @@ class AuthProfileTest extends TestCase
         $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
         foreach ([
             'passwordpassword', 'PasswordPassword', 'password123456789', '123456789012345',
-            '12345678901234567890', 'qwertyuiopasdfgh', 'azertyuiopqsdfgh', str_repeat('x', 15), str_repeat('é', 15),
+            '12345678901234567890', 'qwertyuiopasdfgh', 'azertyuiopqsdfgh', str_repeat('x', 15), str_repeat('é', 15), str_repeat('été ', 32),
         ] as $password) {
             $this->postJson('/api/register', $this->registration('rejected@example.invalid', $password))
                 ->assertUnprocessable()->assertJsonPath('errors.password.0',
@@ -254,9 +257,12 @@ class AuthProfileTest extends TestCase
         $this->assertDatabaseCount('accounts', 0);
         $this->assertDatabaseCount('journals', 0);
 
-        $passphrase = str_repeat('été ', 32);
+        $passphrase = mb_substr('À travers les collines, Zoé découvre un vieux moulin; près du jardin, Émile dessine quinze oiseaux bleus dans son carnet préféré.', 0, 128);
+        $this->assertSame(128, mb_strlen($passphrase));
+        $this->assertGreaterThan(128, strlen($passphrase));
         $this->postJson('/api/register', $this->registration('too-long@example.invalid', $passphrase.'x'))
-            ->assertUnprocessable()->assertJsonValidationErrors('password');
+            ->assertUnprocessable()->assertJsonPath('errors.password.0',
+                'Le mot de passe ne doit pas dépasser 128 caractères.');
         $this->postJson('/api/register', $this->registration('long-phrase@example.invalid', $passphrase))->assertCreated();
         $this->assertDatabaseCount('users', 1);
     }
@@ -320,6 +326,78 @@ class AuthProfileTest extends TestCase
         $this->postJson('/api/login', [
             'email' => $legacy->email, 'password' => str_repeat('P', 72).'Y',
         ])->assertUnprocessable();
+        $this->getJson('/api/user')->assertUnauthorized();
+    }
+
+    public function test_login_bounds_input_without_applying_registration_password_rules(): void
+    {
+        $this->postJson('/api/login', [
+            'email' => str_repeat('a', 244).'@example.com', 'password' => 'legacy-password',
+        ])->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->postJson('/api/login', [
+            'email' => 'bounded@example.invalid', 'password' => str_repeat('é', 4097),
+        ])->assertUnprocessable()->assertJsonValidationErrors('password');
+
+        // A pre-existing Argon2id password may exceed today's registration maximum.
+        $password = 'Ancienne phrase de passe '.str_repeat('é', 130);
+        $user = User::factory()->create([
+            'email' => 'long-legacy@example.invalid',
+            'password' => Hash::driver('argon2id')->make($password),
+        ]);
+        $this->postJson('/api/login', ['email' => $user->email, 'password' => $password])
+            ->assertOk()->assertJsonPath('id', (string) $user->id);
+    }
+
+    public function test_unknown_and_incorrect_credentials_use_the_same_laravel_timebox(): void
+    {
+        $user = User::factory()->create(['email' => 'known@example.invalid']);
+        $this->partialMock(Timebox::class, function ($mock): void {
+            $mock->shouldReceive('call')->twice()
+                ->withArgs(fn ($callback, $duration) => is_callable($callback) && $duration === 200000)
+                ->passthru();
+        });
+        foreach ([$user->email, 'unknown@example.invalid'] as $email) {
+            $this->postJson('/api/login', ['email' => $email, 'password' => 'incorrect-password'])
+                ->assertUnprocessable()->assertExactJson([
+                    'message' => 'Adresse e-mail ou mot de passe incorrect.',
+                ]);
+        }
+        $this->getJson('/api/user')->assertUnauthorized();
+    }
+
+    public function test_stale_expected_user_cannot_read_mutate_or_log_out_the_current_session(): void
+    {
+        $first = $this->postJson('/api/register', $this->registration('tab-a@example.invalid'))
+            ->assertCreated()->json();
+        $this->postJson('/api/logout')->assertNoContent();
+        $second = $this->postJson('/api/register', $this->registration('tab-b@example.invalid'))
+            ->assertCreated()->json();
+        $this->withHeader('X-Konta-Expected-User', $first['id']);
+
+        foreach (['/api/registre', '/api/comptes', '/api/journaux', '/api/ecritures', '/api/declarations-tva'] as $path) {
+            $this->getJson($path)->assertStatus(409)->assertJsonPath('code', 'SESSION_CHANGED');
+        }
+        $this->patchJson('/api/user', ['nom' => 'Stale modification'])
+            ->assertStatus(409)->assertJsonPath('code', 'SESSION_CHANGED');
+        $this->postJson('/api/comptes', ['numeroCompte' => '8899', 'libelleCompte' => 'Stale account'])
+            ->assertStatus(409)->assertJsonPath('code', 'SESSION_CHANGED');
+        $this->postJson('/api/declarations-tva', [
+            'periodeDebut' => '2026-12-01', 'periodeFin' => '2026-12-31',
+            'tvaFactureeAttendueCentimes' => 0, 'tvaRecuperableAttendueCentimes' => 0,
+        ])->assertStatus(409)->assertJsonPath('code', 'SESSION_CHANGED');
+        $this->postJson('/api/logout')->assertStatus(409)->assertJsonPath('code', 'SESSION_CHANGED');
+
+        // Session discovery deliberately ignores the stale owner header.
+        $this->getJson('/api/user')->assertOk()->assertJsonPath('id', $second['id']);
+        $this->assertDatabaseHas('users', ['id' => $second['id'], 'name' => 'Synthetic Student']);
+        $this->assertDatabaseMissing('accounts', ['numero_compte' => '8899']);
+        $this->assertDatabaseCount('vat_snapshots', 0);
+        $this->assertDatabaseCount('accounts', 20);
+        $this->assertDatabaseCount('journals', 10);
+
+        $this->withHeader('X-Konta-Expected-User', $second['id']);
+        $this->getJson('/api/registre')->assertOk()->assertJsonPath('utilisateurId', $second['id']);
+        $this->postJson('/api/logout')->assertNoContent();
         $this->getJson('/api/user')->assertUnauthorized();
     }
 

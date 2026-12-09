@@ -24,7 +24,7 @@ class EntryConcurrencyTest extends TestCase
         $bank = Account::where('user_id', $owner->id)->where('numero_compte', '5141')->firstOrFail();
         $client = Account::where('user_id', $owner->id)->where('numero_compte', '3421')->firstOrFail();
         $journal = Journal::where('user_id', $owner->id)->where('code_journal', 'OD')->firstOrFail();
-        $marker = storage_path('app/phase33-worker-'.$owner->id.'.flag');
+        $marker = storage_path('app/v2-entry-worker-'.$owner->id.'.flag');
         $worker = null;
         try {
             $connectionA = DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
@@ -42,9 +42,9 @@ class EntryConcurrencyTest extends TestCase
             ]);
 
             $environment = array_merge(getenv(), [
-                'PHASE33_WORKER_OWNER_ID' => (string) $owner->id,
-                'PHASE33_WORKER_ACCOUNT_ID' => (string) $bank->id,
-                'PHASE33_WORKER_MARKER' => $marker,
+                'V2_ENTRY_WORKER_OWNER_ID' => (string) $owner->id,
+                'V2_ENTRY_WORKER_ACCOUNT_ID' => (string) $bank->id,
+                'V2_ENTRY_WORKER_MARKER' => $marker,
                 'APP_ENV' => 'testing',
             ]);
             $worker = IndependentWorker::start(['php', 'vendor/bin/phpunit', '--filter', 'test_worker_account_update', '--no-progress'], $environment, base_path());
@@ -80,21 +80,21 @@ class EntryConcurrencyTest extends TestCase
 
     public function test_worker_account_update(): void
     {
-        $ownerId = getenv('PHASE33_WORKER_OWNER_ID');
+        $ownerId = getenv('V2_ENTRY_WORKER_OWNER_ID');
         if (! $ownerId) {
             $this->markTestSkipped('Only the parent concurrency test launches this worker.');
         }
         Sanctum::actingAs(User::findOrFail($ownerId));
         $connection = DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
-        IndependentWorker::markUserLockAttempt(getenv('PHASE33_WORKER_MARKER'), (string) $connection);
-        if (getenv('PHASE33_WORKER_ACTION') === 'renumber') {
-            $this->putJson('/api/comptes/'.getenv('PHASE33_WORKER_ACCOUNT_ID'), [
+        IndependentWorker::markUserLockAttempt(getenv('V2_ENTRY_WORKER_MARKER'), (string) $connection);
+        if (getenv('V2_ENTRY_WORKER_ACTION') === 'renumber') {
+            $this->putJson('/api/comptes/'.getenv('V2_ENTRY_WORKER_ACCOUNT_ID'), [
                 'numeroCompte' => '5142',
                 'libelleCompte' => 'Changed after draft commit',
             ])->assertStatus(409);
             return;
         }
-        $this->putJson('/api/comptes/'.getenv('PHASE33_WORKER_ACCOUNT_ID'), [
+        $this->putJson('/api/comptes/'.getenv('V2_ENTRY_WORKER_ACCOUNT_ID'), [
             'numeroCompte' => '5141',
             'libelleCompte' => 'Banque updated after entry commit',
         ])->assertOk();
@@ -110,7 +110,7 @@ class EntryConcurrencyTest extends TestCase
         $bank = Account::where('user_id', $owner->id)->where('numero_compte', '5141')->firstOrFail();
         $client = Account::where('user_id', $owner->id)->where('numero_compte', '3421')->firstOrFail();
         $journal = Journal::where('user_id', $owner->id)->where('code_journal', 'OD')->firstOrFail();
-        $marker = storage_path('app/phase34-renumber-'.$owner->id.'.flag');
+        $marker = storage_path('app/v2-account-renumber-'.$owner->id.'.flag');
         $worker = null;
         try {
             DB::beginTransaction();
@@ -126,10 +126,10 @@ class EntryConcurrencyTest extends TestCase
                     'debit_centimes' => 0, 'credit_centimes' => 100, 'ordre' => 2],
             ]);
             $environment = array_merge(getenv(), [
-                'PHASE33_WORKER_OWNER_ID' => (string) $owner->id,
-                'PHASE33_WORKER_ACCOUNT_ID' => (string) $bank->id,
-                'PHASE33_WORKER_MARKER' => $marker,
-                'PHASE33_WORKER_ACTION' => 'renumber',
+                'V2_ENTRY_WORKER_OWNER_ID' => (string) $owner->id,
+                'V2_ENTRY_WORKER_ACCOUNT_ID' => (string) $bank->id,
+                'V2_ENTRY_WORKER_MARKER' => $marker,
+                'V2_ENTRY_WORKER_ACTION' => 'renumber',
                 'APP_ENV' => 'testing',
             ]);
             $worker = IndependentWorker::start(['php', 'vendor/bin/phpunit', '--filter', 'test_worker_account_update', '--no-progress'], $environment, base_path());
@@ -181,14 +181,14 @@ class EntryConcurrencyTest extends TestCase
         ];
         $entry = $this->postJson('/api/ecritures', $payload)->assertCreated()->json();
         $connectionA = DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
-        $marker = storage_path('app/phase33-revision-'.$owner->id.'.flag');
+        $marker = storage_path('app/v2-entry-revision-'.$owner->id.'.flag');
         $worker = null;
         try {
             $environment = array_merge(getenv(), [
-                'PHASE33_WORKER_OWNER_ID' => (string) $owner->id,
-                'PHASE33_WORKER_ENTRY_ID' => $entry['id'],
-                'PHASE33_WORKER_REVISION' => $entry['revision'],
-                'PHASE33_WORKER_MARKER' => $marker,
+                'V2_ENTRY_WORKER_OWNER_ID' => (string) $owner->id,
+                'V2_ENTRY_WORKER_ENTRY_ID' => $entry['id'],
+                'V2_ENTRY_WORKER_REVISION' => $entry['revision'],
+                'V2_ENTRY_WORKER_MARKER' => $marker,
                 'APP_ENV' => 'testing',
             ]);
             $worker = IndependentWorker::start(['php', 'vendor/bin/phpunit', '--filter', 'test_worker_entry_update', '--no-progress'], $environment, base_path());
@@ -217,18 +217,18 @@ class EntryConcurrencyTest extends TestCase
 
     public function test_worker_entry_update(): void
     {
-        $ownerId = getenv('PHASE33_WORKER_OWNER_ID');
-        if (! $ownerId || ! getenv('PHASE33_WORKER_ENTRY_ID')) {
+        $ownerId = getenv('V2_ENTRY_WORKER_OWNER_ID');
+        if (! $ownerId || ! getenv('V2_ENTRY_WORKER_ENTRY_ID')) {
             $this->markTestSkipped('Only the parent concurrency test launches this worker.');
         }
         Sanctum::actingAs(User::findOrFail($ownerId));
         $connection = DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
-        file_put_contents(getenv('PHASE33_WORKER_MARKER'), (string) $connection);
+        file_put_contents(getenv('V2_ENTRY_WORKER_MARKER'), (string) $connection);
         $bank = (string) Account::where('user_id', $ownerId)->where('numero_compte', '5141')->value('id');
         $client = (string) Account::where('user_id', $ownerId)->where('numero_compte', '3421')->value('id');
         $journal = (string) Journal::where('user_id', $ownerId)->where('code_journal', 'OD')->value('id');
-        $this->withHeaders(['If-Match' => '"'.getenv('PHASE33_WORKER_REVISION').'"'])
-            ->putJson('/api/ecritures/'.getenv('PHASE33_WORKER_ENTRY_ID'), [
+        $this->withHeaders(['If-Match' => '"'.getenv('V2_ENTRY_WORKER_REVISION').'"'])
+            ->putJson('/api/ecritures/'.getenv('V2_ENTRY_WORKER_ENTRY_ID'), [
                 'journalId' => $journal, 'dateEcriture' => '2026-12-01',
                 'libelleEcriture' => 'After concurrent update',
                 'lignes' => [

@@ -1,7 +1,9 @@
 #!/bin/sh
 set -eu
 
-composer install --no-interaction --prefer-dist --no-progress
+if [ "${KONTA_DEPENDENCIES_READY:-0}" != "1" ]; then
+    composer install --no-interaction --prefer-dist --no-progress
+fi
 if [ ! -f .env ]; then cp .env.example .env; fi
 if ! grep -q '^APP_KEY=.' .env; then php artisan key:generate --force --no-interaction; fi
 

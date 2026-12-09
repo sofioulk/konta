@@ -2,7 +2,7 @@
 
 namespace Tests\Unit;
 
-use Phase3\IsolatedDatabaseGuard;
+use Konta\V2\IsolatedDatabaseGuard;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;

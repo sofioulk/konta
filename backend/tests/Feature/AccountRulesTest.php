@@ -35,7 +35,7 @@ class AccountRulesTest extends TestCase
         return $this->postJson('/api/ecritures', [
             'journalId' => (string) $journal->id,
             'dateEcriture' => '2026-12-01',
-            'referencePiece' => 'OD-PHASE34-001',
+            'referencePiece' => 'OD-V2-001',
             'datePiece' => '2026-12-01',
             'libelleEcriture' => 'Synthetic account usage',
             'lignes' => [

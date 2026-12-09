@@ -21,7 +21,7 @@ class RegistreConcurrencyTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        if (DB::getDriverName() !== 'mysql' || getenv('PHASE38_WORKER_OWNER_ID')) {
+        if (DB::getDriverName() !== 'mysql' || getenv('V2_REGISTER_WORKER_OWNER_ID')) {
             return;
         }
         $this->owner = User::factory()->create();
@@ -83,21 +83,21 @@ class RegistreConcurrencyTest extends TestCase
 
     private function interleave(string $mode, string $entryId, array $expected, callable $write): void
     {
-        $marker = storage_path('app/phase38-read-'.$this->owner->id.'.flag');
-        $release = storage_path('app/phase38-release-'.$this->owner->id.'.flag');
+        $marker = storage_path('app/v2-register-read-'.$this->owner->id.'.flag');
+        $release = storage_path('app/v2-register-release-'.$this->owner->id.'.flag');
         $worker = null;
         try {
             $parentConnection = (string) DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
             $environment = array_merge(getenv(), [
                 'APP_ENV' => 'testing',
-                'PHASE38_WORKER_OWNER_ID' => (string) $this->owner->id,
-                'PHASE38_WORKER_MODE' => $mode,
-                'PHASE38_WORKER_ENTRY_ID' => $entryId,
-                'PHASE38_WORKER_EXPECTED' => json_encode($expected, JSON_THROW_ON_ERROR),
-                'PHASE38_WORKER_MARKER' => $marker,
-                'PHASE38_WORKER_RELEASE' => $release,
+                'V2_REGISTER_WORKER_OWNER_ID' => (string) $this->owner->id,
+                'V2_REGISTER_WORKER_MODE' => $mode,
+                'V2_REGISTER_WORKER_ENTRY_ID' => $entryId,
+                'V2_REGISTER_WORKER_EXPECTED' => json_encode($expected, JSON_THROW_ON_ERROR),
+                'V2_REGISTER_WORKER_MARKER' => $marker,
+                'V2_REGISTER_WORKER_RELEASE' => $release,
             ]);
-            $worker = IndependentWorker::start(['php', 'vendor/bin/phpunit', '--filter', 'test_worker_phase38_read', '--no-progress'], $environment, base_path());
+            $worker = IndependentWorker::start(['php', 'vendor/bin/phpunit', '--filter', 'test_worker_v2_register_read', '--no-progress'], $environment, base_path());
             $deadline = microtime(true) + 20;
             while (! file_exists($marker) && microtime(true) < $deadline) {
                 usleep(100000);
@@ -197,14 +197,14 @@ class RegistreConcurrencyTest extends TestCase
         }
     }
 
-    public function test_worker_phase38_read(): void
+    public function test_worker_v2_register_read(): void
     {
-        $ownerId = getenv('PHASE38_WORKER_OWNER_ID');
+        $ownerId = getenv('V2_REGISTER_WORKER_OWNER_ID');
         if (! $ownerId) {
             $this->markTestSkipped('Only a parent MySQL consistency test launches this worker.');
         }
         Sanctum::actingAs(User::findOrFail($ownerId));
-        $mode = getenv('PHASE38_WORKER_MODE');
+        $mode = getenv('V2_REGISTER_WORKER_MODE');
         $needle = $mode === 'register' ? 'from `accounts`' : 'from `entries`';
         $connection = DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
         $paused = false;
@@ -213,20 +213,20 @@ class RegistreConcurrencyTest extends TestCase
                 return;
             }
             $paused = true;
-            file_put_contents(getenv('PHASE38_WORKER_MARKER'), (string) $connection);
+            file_put_contents(getenv('V2_REGISTER_WORKER_MARKER'), (string) $connection);
             $deadline = microtime(true) + 20;
-            while (! file_exists(getenv('PHASE38_WORKER_RELEASE')) && microtime(true) < $deadline) {
+            while (! file_exists(getenv('V2_REGISTER_WORKER_RELEASE')) && microtime(true) < $deadline) {
                 usleep(100000);
             }
-            $this->assertFileExists(getenv('PHASE38_WORKER_RELEASE'));
+            $this->assertFileExists(getenv('V2_REGISTER_WORKER_RELEASE'));
         });
-        $expected = json_decode(getenv('PHASE38_WORKER_EXPECTED'), true, 512, JSON_THROW_ON_ERROR);
+        $expected = json_decode(getenv('V2_REGISTER_WORKER_EXPECTED'), true, 512, JSON_THROW_ON_ERROR);
         if ($mode === 'register') {
             $response = $this->getJson('/api/registre')->assertOk();
         } elseif ($mode === 'entries') {
             $response = $this->getJson('/api/ecritures')->assertOk();
         } else {
-            $response = $this->getJson('/api/ecritures/'.getenv('PHASE38_WORKER_ENTRY_ID'))->assertOk();
+            $response = $this->getJson('/api/ecritures/'.getenv('V2_REGISTER_WORKER_ENTRY_ID'))->assertOk();
             $this->assertSame('"'.$expected['revision'].'"', $response->headers->get('ETag'));
         }
         $this->assertTrue($paused, 'Expected database query was not observed.');
