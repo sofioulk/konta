@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+const searchable = (text) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("fr");
 export function AccountCombobox({
   comptes,
   value,
@@ -18,9 +19,8 @@ export function AccountCombobox({
     : "";
   const options = comptes
     .filter((c) =>
-      (c.numeroCompte + " " + c.libelleCompte)
-        .toLocaleLowerCase("fr")
-        .includes(query.toLocaleLowerCase("fr")),
+      searchable(c.numeroCompte + " " + c.libelleCompte)
+        .includes(searchable(query)),
     )
     .sort((a, b) => a.numeroCompte.localeCompare(b.numeroCompte));
   useEffect(() => {
@@ -49,7 +49,8 @@ export function AccountCombobox({
         aria-activedescendant={
           open && options[active] ? id + "-" + active : undefined
         }
-        value={open ? query || selectedLabel : selectedLabel}
+        value={open ? query : selectedLabel}
+        title={selectedLabel}
         placeholder="Rechercher un compte…"
         onFocus={(e) => {
           setOpen(true);
@@ -57,17 +58,20 @@ export function AccountCombobox({
           setActive(0);
           e.target.select();
         }}
+        onClick={() => {
+          if (!open) { setQuery(""); setActive(0); setOpen(true); }
+        }}
         onChange={(e) => {
           setQuery(e.target.value);
           setOpen(true);
           setActive(0);
-          onChange("");
         }}
-        onBlur={() => setOpen(false)}
+        onBlur={() => { setOpen(false); setQuery(""); }}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.preventDefault();
             setOpen(false);
+            setQuery("");
           }
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();

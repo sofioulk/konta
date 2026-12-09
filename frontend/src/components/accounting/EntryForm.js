@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useBlocker, useNavigate } from "react-router-dom";
 import { Plus, Trash2, Sparkles, Check } from "lucide-react";
 import { AccountCombobox } from "@/components/accounting/AccountCombobox";
 import { MagneticButton } from "@/components/motion/MagneticButton";
@@ -11,17 +11,16 @@ import { FlowBeams } from "@/components/motion/FlowBeams";
 import { ParticleBurst } from "@/components/motion/ParticleBurst";
 import { useData } from "@/context/DataContext";
 import { usePeriod } from "@/context/PeriodContext";
-import { validerEcriture } from "@/domain/entryValidation";
+import { changerMontant, validerEcriture } from "@/domain/entryValidation";
 import { preparerFlux, totaliserSaisie } from "@/domain/flow";
-import { etatEquilibre } from "@/domain/selectors";
+import { contrepassationDirecte, etatEquilibre, numeroDefinitif } from "@/domain/selectors";
 import {
   centimesToDhInput,
   parseMoneyInput,
   formatMoney,
   formatAmount,
 } from "@/utils/money";
-import { lireErreurFormulaire } from "@/services/errors";
-import { configuration } from "@/services";
+import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 const empty = () => ({
   id: crypto.randomUUID(),
@@ -29,39 +28,35 @@ const empty = () => ({
   debit: "",
   credit: "",
 });
-export function EntryForm({ existing }) {
+const todayCasablanca = () => new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Africa/Casablanca", year: "numeric", month: "2-digit", day: "2-digit",
+}).format(new Date());
+export function EntryForm({ existing, currentEntry, mode }) {
   const formRef = useRef(null);
   const focusValidation = useRef(false);
+  const actionInFlight = useRef(false);
   const d = useData();
+  const reviewedRevision = useRef(existing?.revision);
   const { periode, setPeriode } = usePeriod();
   const nav = useNavigate();
   const reduced = useReducedMotion();
+  const linked = mode === "edit" && existing?.contrepassationDeId !== null && existing?.contrepassationDeId !== undefined;
+  const reversing = mode === "reverse";
+  const original = linked ? d.ecritures.find((entry) => entry.id === existing.contrepassationDeId) : reversing ? existing : null;
+  const originalJournal = d.journaux.find((item) => item.id === original?.journalId);
+  const directReversal = reversing ? contrepassationDirecte(existing, d.ecritures) : null;
   const initialJournal =
-    d.journaux.find((j) => j.codeJournal === "VE") ?? d.journaux[0];
-  const suggest = (jid, date) => {
-    const code = d.journaux.find((j) => j.id === jid)?.codeJournal ?? "",
-      prefix = code + "-" + date.slice(0, 4) + "-";
-    let n = 1;
-    while (
-      d.ecritures.some(
-        (e) => e.reference === prefix + String(n).padStart(3, "0"),
-      )
-    )
-      n++;
-    return prefix + String(n).padStart(3, "0");
-  };
-  const initialDate = configuration.dateInitiale.startsWith(periode)
-    ? configuration.dateInitiale
-    : periode + "-15";
-  const [date, setDate] = useState(existing?.dateEcriture ?? initialDate);
+    d.journaux.find((j) => j.codeJournal === (reversing ? "OD" : "VE")) ?? d.journaux[0];
+  const currentDate = todayCasablanca();
+  const initialDate = currentDate.startsWith(periode) ? currentDate : "";
+  const [date, setDate] = useState(reversing ? initialDate : existing?.dateEcriture ?? initialDate);
   const [journal, setJournal] = useState(
-    existing?.journalId ?? initialJournal?.id ?? "",
+    (reversing ? null : existing?.journalId) ?? initialJournal?.id ?? "",
   );
-  const [reference, setReference] = useState(
-    existing?.reference ?? suggest(initialJournal?.id ?? "", initialDate),
-  );
-  const [auto, setAuto] = useState(!existing);
-  const [label, setLabel] = useState(existing?.libelleEcriture ?? "");
+  const [reference, setReference] = useState(reversing ? "" : existing?.referencePiece ?? "");
+  const [documentDate, setDocumentDate] = useState(reversing ? "" : existing?.datePiece ?? "");
+  const [label, setLabel] = useState(reversing
+    ? `Contrepassation de ${numeroDefinitif(existing, originalJournal)}` : existing?.libelleEcriture ?? "");
   const [lignesSaisie, setLignesSaisie] = useState(() =>
     existing
       ? existing.lignes.map((l) => ({
@@ -76,12 +71,38 @@ export function EntryForm({ existing }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [confirmedEntry, setConfirmedEntry] = useState(null);
+  const [reviewVersion, setReviewVersion] = useState(0);
+  const entryMissing = mode === "edit" && d.fraicheur === "fresh" && !currentEntry;
+  const entryReadOnly = mode === "edit" && currentEntry?.validatedAt !== null && currentEntry;
+  const revisionChanged = mode === "edit" && currentEntry &&
+    currentEntry.revision !== reviewedRevision.current;
+  const locked = busy || d.mutationEnCours || saved || entryMissing || entryReadOnly ||
+    revisionChanged || Boolean(directReversal) || d.fraicheur !== "fresh" || d.reviewRequired;
+  const baseline = useRef(null);
+  const snapshot = JSON.stringify({ date, journal, reference, documentDate, label, lignesSaisie });
+  if (baseline.current === null) baseline.current = snapshot;
+  const dirty = !saved && snapshot !== baseline.current;
+  const blocker = useBlocker(dirty);
+  useEffect(() => {
+    if (blocker.state === "blocked") {
+      if (window.confirm("Abandonner les modifications non enregistrées ?")) blocker.proceed();
+      else blocker.reset();
+    }
+  }, [blocker]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   useEffect(() => {
     if (saved) {
-      const t = setTimeout(() => nav("/ecritures"), reduced ? 100 : 1700);
+      const target = reversing ? `/ecritures?detail=${confirmedEntry.id}` : "/ecritures";
+      const t = setTimeout(() => nav(target), reduced ? 100 : 1700);
       return () => clearTimeout(t);
     }
-  }, [saved, nav, reduced]);
+  }, [saved, nav, reduced, reversing, confirmedEntry]);
   useEffect(() => {
     if (focusValidation.current) {
       const target =
@@ -104,14 +125,17 @@ export function EntryForm({ existing }) {
     totauxSaisie.creditCentimes,
   );
   const montantsInvalides = totauxSaisie.invalide;
+  const validationErrors = validerEcriture({
+    dateEcriture: date, datePiece: documentDate || null,
+    referencePiece: reference.trim() || null, libelleEcriture: label.trim(),
+    journalId: journal, lignes: lignesCalculees,
+  }, d.comptes, d.journaux);
   const change = (i, k, v) => {
     setLignesSaisie((ls) =>
       ls.map((line, index) => {
         if (index !== i) return line;
         const updated = { ...line, [k]: v };
-        if (k === "debit" && v) updated.credit = "";
-        if (k === "credit" && v) updated.debit = "";
-        return updated;
+        return k === "debit" || k === "credit" ? changerMontant(line, k, v) : updated;
       }),
     );
     setFieldErrors((errors) => ({
@@ -122,26 +146,35 @@ export function EntryForm({ existing }) {
   };
   const submit = async (e) => {
     e.preventDefault();
-    if (busy) return;
+    if (actionInFlight.current || locked || d.reviewRequired || d.fraicheur !== "fresh") return;
     const entry = {
-        ...(existing ? { id: existing.id } : {}),
+        ...(mode === "edit" ? { id: existing.id, revision: reviewedRevision.current } : {}),
+        ...(linked ? { contrepassationDeId: existing.contrepassationDeId } : {}),
         dateEcriture: date,
-        reference: reference.trim(),
+        referencePiece: reference.trim() || null,
+        datePiece: documentDate || null,
         libelleEcriture: label.trim(),
         journalId: journal,
-        lignes: lignesCalculees,
       },
-      errs = validerEcriture(entry, d.ecritures, d.comptes, d.journaux);
+      errs = validerEcriture({ ...entry, lignes: lignesCalculees }, d.comptes, d.journaux);
     setErrors(errs.map((e) => e.message));
     setFieldErrors(Object.fromEntries(errs.map((e) => [e.champ, e.message])));
     focusValidation.current = true;
     if (errs.length) return;
+    if (reversing && !window.confirm("Créer un brouillon distinct avec les mouvements inversés ? L’écriture d’origine reste inchangée et validée.")) return;
+    actionInFlight.current = true;
     setBusy(true);
     try {
-      await d.enregistrer(entry);
-      setPeriode(entry.dateEcriture.slice(0, 7));
+      const confirmed = reversing ? await d.contrepasserEcriture(existing.id, entry) :
+        mode === "edit" ? await d.modifierEcriture(linked ? entry : { ...entry, lignes: lignesCalculees }) :
+          await d.creerEcriture({ ...entry, lignes: lignesCalculees });
+      setConfirmedEntry(confirmed);
+      setPeriode(confirmed.dateEcriture.slice(0, 7));
       setSaved(true);
     } catch (e) {
+      if ([404, 409, 412].includes(traduireErreur(e).statut)) {
+        try { await d.rafraichir(); } catch { /* The register banner offers a retry. */ }
+      }
       const result = lireErreurFormulaire(e, {
         debitCentimes: "debit",
         creditCentimes: "credit",
@@ -149,15 +182,14 @@ export function EntryForm({ existing }) {
       setErrors([result.message]);
       focusValidation.current = true;
       setFieldErrors(result.champs);
+    } finally {
+      actionInFlight.current = false;
       setBusy(false);
     }
   };
   const example = () => {
     const hasDraft = Boolean(
-      existing ||
-      (!auto && reference.trim()) ||
-      label.trim() ||
-      lignesSaisie.some((line) => line.compteId || line.debit || line.credit),
+      existing || dirty,
     );
     if (
       hasDraft &&
@@ -168,9 +200,13 @@ export function EntryForm({ existing }) {
       sales = d.comptes.find((c) => c.numeroCompte === "7111"),
       vat = d.comptes.find((c) => c.numeroCompte === "4455"),
       salesJournal = d.journaux.find((j) => j.codeJournal === "VE");
-    if (!client || !sales || !vat || !salesJournal) return;
+    if (!client || !sales || !vat || !salesJournal) {
+      setErrors(["Exemple indisponible : comptes ou journal de vente manquants."]);
+      return;
+    }
     setJournal(salesJournal.id);
-    setReference(suggest(salesJournal.id, date));
+    setReference("");
+    setDocumentDate("");
     setLabel("Vente de marchandises à crédit — TVA 20 %");
     setLignesSaisie([
       { ...empty(), compteId: client.id, debit: centimesToDhInput(120000) },
@@ -182,18 +218,55 @@ export function EntryForm({ existing }) {
   };
   return (
     <form ref={formRef} className="page" onSubmit={submit} noValidate>
+      {mode === "edit" && (entryMissing || entryReadOnly || revisionChanged) && (
+        <div role="alert" className="error">
+          {entryMissing ? "Ce brouillon a été supprimé. Votre saisie reste visible, mais ne peut plus être enregistrée." :
+            entryReadOnly ? "Cette écriture est maintenant validée. Votre saisie reste visible en lecture seule." :
+              <>Ce brouillon a changé depuis votre dernière revue (révision {reviewedRevision.current} → {currentEntry.revision}).
+                <details>
+                  <summary>Examiner la version enregistrée</summary>
+                  <p>Date comptable : {currentEntry.dateEcriture} · Journal : {d.journaux.find((item) => item.id === currentEntry.journalId)?.codeJournal}</p>
+                  <p>Pièce : {currentEntry.referencePiece ?? "sans référence"} · Date de pièce : {currentEntry.datePiece ?? "non renseignée"}</p>
+                  <p>Libellé : {currentEntry.libelleEcriture}</p>
+                  <ul>{currentEntry.lignes.map((line) => (
+                    <li key={line.id}>
+                      {d.comptes.find((account) => account.id === line.compteId)?.numeroCompte ?? "Compte indisponible"} ·
+                      Débit {formatMoney(line.debitCentimes)} · Crédit {formatMoney(line.creditCentimes)}
+                    </li>
+                  ))}</ul>
+                </details>
+                <Button type="button" onClick={() => {
+                  reviewedRevision.current = currentEntry.revision;
+                  setReviewVersion((version) => version + 1);
+                  d.confirmerRevue();
+                }}>J’ai examiné la version actuelle ; conserver ma saisie</Button>
+              </>}
+        </div>
+      )}
+      {reversing && directReversal && <div role="alert" className="error">
+        Une contrepassation directe existe déjà. Examinez-la avant toute nouvelle action.
+        <Link to={`/ecritures?detail=${directReversal.id}`}>Voir la contrepassation</Link>
+      </div>}
       <PageHeader
-        titre={existing ? "Modifier l’écriture" : "Nouvelle écriture"}
-        description="Chaque ligne porte soit un débit, soit un crédit. L’anneau se referme quand l’écriture est équilibrée."
+        titre={reversing ? "Créer une contrepassation" : linked ? "Modifier le brouillon de contrepassation" :
+          mode === "edit" ? "Modifier le brouillon" : "Nouvelle écriture"}
+        description={reversing
+          ? "Laravel créera une écriture distincte avec les mouvements inversés. L’original reste validé et inchangé."
+          : linked ? "Brouillon de contrepassation : seuls le journal, les dates, le libellé et la pièce sont modifiables."
+            : "Brouillon : aucun mouvement comptabilisé. Chaque ligne porte un débit ou un crédit."}
         actions={
-          <Button type="button" onClick={example}>
+          !linked && !reversing && <Button type="button" disabled={locked} onClick={example}>
             <Sparkles size={16} />
             Remplir un exemple
           </Button>
         }
       />
+      {original && <p className="muted">Écriture d’origine : <Link to={`/ecritures?detail=${original.id}`}>
+        {numeroDefinitif(original, originalJournal)}
+      </Link></p>}
       <div className="form-grid">
         <div className="form-main">
+          <fieldset disabled={locked} className="entry-editable" data-review-version={reviewVersion}>
           <div className="glass card">
             <div className="entry-fields">
               <label className="label">
@@ -208,7 +281,6 @@ export function EntryForm({ existing }) {
                   }
                   onChange={(e) => {
                     setJournal(e.target.value);
-                    if (auto) setReference(suggest(e.target.value, date));
                     setFieldErrors((errors) => ({
                       ...errors,
                       journalId: undefined,
@@ -228,14 +300,15 @@ export function EntryForm({ existing }) {
                 )}
               </label>
               <label className="label">
-                Date
+                Date comptable
                 <DateInput
+                  label="Date comptable"
+                  calendarLabel="Choisir la date comptable dans le calendrier"
                   value={date}
                   invalid={Boolean(fieldErrors.dateEcriture)}
                   errorId="entry-date-error"
                   onChange={(value) => {
                     setDate(value);
-                    if (auto) setReference(suggest(journal, value));
                     setFieldErrors((errors) => ({
                       ...errors,
                       dateEcriture: undefined,
@@ -249,28 +322,44 @@ export function EntryForm({ existing }) {
                 )}
               </label>
               <label className="label">
-                Référence
+                Référence de pièce (facultative)
                 <input
                   className="input"
-                  aria-label="Référence"
+                  aria-label="Référence de pièce"
                   value={reference}
-                  aria-invalid={Boolean(fieldErrors.reference)}
+                  aria-invalid={Boolean(fieldErrors.referencePiece)}
                   aria-describedby={
-                    fieldErrors.reference ? "entry-reference-error" : undefined
+                    fieldErrors.referencePiece ? "entry-reference-error" : undefined
                   }
                   onChange={(e) => {
                     setReference(e.target.value);
-                    setAuto(false);
                     setFieldErrors((errors) => ({
                       ...errors,
-                      reference: undefined,
+                      referencePiece: undefined,
                     }));
                   }}
                 />
-                {fieldErrors.reference && (
+                {fieldErrors.referencePiece && (
                   <small id="entry-reference-error" className="field-error">
-                    {fieldErrors.reference}
+                    {fieldErrors.referencePiece}
                   </small>
+                )}
+              </label>
+              <label className="label">
+                Date de pièce (facultative)
+                <DateInput
+                  label="Date de pièce"
+                  calendarLabel="Choisir la date de pièce dans le calendrier"
+                  value={documentDate}
+                  invalid={Boolean(fieldErrors.datePiece)}
+                  errorId="entry-document-date-error"
+                  onChange={(value) => {
+                    setDocumentDate(value);
+                    setFieldErrors((errors) => ({ ...errors, datePiece: undefined }));
+                  }}
+                />
+                {fieldErrors.datePiece && (
+                  <small id="entry-document-date-error" className="field-error">{fieldErrors.datePiece}</small>
                 )}
               </label>
             </div>
@@ -300,11 +389,12 @@ export function EntryForm({ existing }) {
               )}
             </label>
           </div>
-          <div className="glass card">
+          {!reversing && <div className="glass card">
             <header className="row-between entry-lines-header">
               <h2>Lignes</h2>
-              <span className="muted">Montants en DH · format 1 200,00</span>
+              <span className="muted">{linked ? "Lignes inversées par Laravel · lecture seule" : "Montants en DH · format 1 200,00"}</span>
             </header>
+            <fieldset disabled={linked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div className="entry-lines">
               {lignesSaisie.map((l, i) => (
                 <div className="entry-line" key={l.id}>
@@ -353,7 +443,7 @@ export function EntryForm({ existing }) {
                       )}
                     </div>
                   ))}
-                  <button
+                  {!linked && <button
                     className="icon-btn"
                     type="button"
                     disabled={lignesSaisie.length <= 2}
@@ -364,7 +454,7 @@ export function EntryForm({ existing }) {
                     }}
                   >
                     <Trash2 size={15} />
-                  </button>
+                  </button>}
                   {fieldErrors[`lignes.${i}`] && (
                     <small
                       id={`entry-line-${i}-error`}
@@ -376,14 +466,15 @@ export function EntryForm({ existing }) {
                 </div>
               ))}
             </div>
+            </fieldset>
             <footer className="entry-lines-footer row-between">
-              <Button
+              {!linked && <Button
                 type="button"
                 onClick={() => setLignesSaisie((ls) => [...ls, empty()])}
               >
                 <Plus size={15} />
                 Ajouter une ligne
-              </Button>
+              </Button>}
               <div className="mono">
                 <span>
                   <span className="muted">Débit </span>
@@ -395,7 +486,8 @@ export function EntryForm({ existing }) {
                 </span>
               </div>
             </footer>
-          </div>
+          </div>}
+          </fieldset>
           {errors.length > 0 && (
             <div role="alert" className="error" tabIndex={-1}>
               {errors.map((e, i) => (
@@ -406,7 +498,7 @@ export function EntryForm({ existing }) {
           <div className="actions entry-save">
             <Button
               type="button"
-              disabled={busy}
+              disabled={busy || d.mutationEnCours}
               onClick={() => nav("/ecritures")}
             >
               Annuler
@@ -414,25 +506,36 @@ export function EntryForm({ existing }) {
             <MagneticButton
               type="submit"
               variant="primary"
-              aria-label="Enregistrer l’écriture"
-              disabled={busy}
+              aria-label={reversing ? "Créer le brouillon de contrepassation" : "Enregistrer l’écriture"}
+              disabled={locked}
             >
               <Check size={16} />
-              {busy ? "Enregistrement…" : "Enregistrer"}
+              {busy ? "Enregistrement…" : reversing ? "Créer le brouillon de contrepassation" : "Enregistrer"}
             </MagneticButton>
           </div>
         </div>
-        <aside className="glass card balance-summary">
+        {!reversing && <aside className="glass card balance-summary">
           <header className="row-between">
             <h2>Équilibre</h2>
             <span className="muted">Débit = Crédit</span>
           </header>
-          <BalanceRing etat={etatBalance} large />
+          <BalanceRing etat={{ ...etatBalance, equilibree: validationErrors.length === 0,
+            incomplete: etatBalance.equilibree && validationErrors.length > 0 }} large />
           {montantsInvalides && (
             <p className="rose" aria-live="polite">
               Un montant est invalide.
             </p>
           )}
+          <p className="muted" role="status">
+            {lignesSaisie.every((line) => !line.compteId && !line.debit && !line.credit) && !label.trim()
+              ? "Formulaire vide"
+              : montantsInvalides ? "Montants invalides"
+                : lignesSaisie.some((line) => !line.compteId || (!line.debit && !line.credit))
+                  ? "Lignes incomplètes"
+                  : !etatBalance.equilibree ? "Totaux déséquilibrés"
+                    : validationErrors.length ? "Champs du brouillon incomplets ou invalides"
+                      : "Brouillon équilibré et prêt à enregistrer"}
+          </p>
           <div className="tax-pair">
             <div>
               <span className="muted">Débit</span>
@@ -443,13 +546,14 @@ export function EntryForm({ existing }) {
               <p className="mono">{formatMoney(totauxSaisie.creditCentimes)}</p>
             </div>
           </div>
-        </aside>
+        </aside>}
       </div>
       {saved && (
         <>
+          <span className="sr-only" role="status">{reversing ? "Brouillon de contrepassation créé" : "Brouillon enregistré"} — aucun mouvement comptabilisé</span>
           <FlowBeams
-            reference={reference}
-            flux={preparerFlux(lignesCalculees, d.comptes)}
+            reference={reversing ? "Brouillon de contrepassation créé" : "Brouillon enregistré — aucun mouvement comptabilisé"}
+            flux={preparerFlux(confirmedEntry.lignes, d.comptes)}
           />
           <ParticleBurst />
         </>

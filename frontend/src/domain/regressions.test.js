@@ -1,13 +1,16 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { NumberTicker } from "@/components/motion/NumberTicker";
+vi.mock("react", async (original) => ({
+  ...await original(), useEffect: vi.fn(), useState: vi.fn(),
+}));
+vi.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => false }));
 import {
   comptesDemo,
   ecrituresDemo,
   journauxDemo,
-} from "@/services/mock/demoData";
-import {
-  mockAccountingService as service,
-  mockAuthService,
-} from "@/services/mock/mockService";
+} from "@/test/fixtures/accounting";
 import { validerEcriture } from "./entryValidation";
 import { calculerGrandLivre } from "./ledger";
 import { calculerBalance } from "./balance";
@@ -20,11 +23,39 @@ import {
 } from "@/utils/money";
 import { dateValide } from "@/utils/dates";
 import { periodeVersBornes } from "@/context/PeriodContext";
-import { dansPeriode, mouvementsQuotidiens } from "./selectors";
+import { dansPeriode, ecrituresValidees, libelleRechercheEcriture, mouvementsQuotidiens, utilisationCompte } from "./selectors";
 const p = { debut: "2026-11-01", fin: "2026-11-30" },
   entry = () => structuredClone(ecrituresDemo[0]),
   validate = (e) =>
-    validerEcriture(e, ecrituresDemo, comptesDemo, journauxDemo);
+    validerEcriture(e, comptesDemo, journauxDemo);
+it.each([Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER, 123456, -123456, 0])(
+  "anime %s en centimes sûrs et termine sur le montant exact", (value) => {
+    let effect, frame, shown = 0;
+    const values = [];
+    const cancel = vi.fn();
+    vi.mocked(React.useEffect).mockImplementation((callback) => { effect = callback; });
+    vi.mocked(React.useState).mockImplementation(() => [shown, (amount) => {
+      values.push(amount); shown = amount;
+    }]);
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    vi.stubGlobal("requestAnimationFrame", (callback) => { frame = callback; return 1; });
+    vi.stubGlobal("cancelAnimationFrame", cancel);
+    try {
+      renderToStaticMarkup(<NumberTicker value={value} format={formatMoney} />);
+      const cleanup = effect();
+      for (let time = 0; time <= 1400; time += 20) frame(time);
+      expect(values.every(Number.isSafeInteger)).toBe(true);
+      expect(values.at(-1)).toBe(value);
+      if (value === 123456) expect(Math.max(...values)).toBeGreaterThan(value);
+      expect(renderToStaticMarkup(<NumberTicker value={value} format={formatMoney} />)).toBe(formatMoney(value));
+      cleanup();
+      expect(cancel).toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  },
+);
 describe("saisie et précision", () => {
   it.each(["abc", "1,234", "-5", "Infinity", "90071992547410"])(
     "refuse le montant %s sans casser la saisie",
@@ -57,16 +88,19 @@ describe("saisie et précision", () => {
       fin: "2024-02-29",
     });
   });
-  it("refuse les références dupliquées avec espaces et casse différente", () => {
+  it("autorise une référence de pièce répétée sur des brouillons", () => {
     const e = entry();
     e.id = "new";
-    e.reference = " ve-2026-001 ";
-    expect(validate(e).some((x) => x.champ === "reference")).toBe(true);
+    e.referencePiece = "PIECE-001";
+    expect(validate(e).some((x) => x.champ === "referencePiece")).toBe(false);
   });
-  it.each(["reference", "libelleEcriture"])("exige %s", (k) => {
+  it("autorise une pièce absente mais exige un libellé", () => {
     const e = entry();
-    e[k] = " ";
-    expect(validate(e).some((x) => x.champ === k)).toBe(true);
+    e.referencePiece = null;
+    e.datePiece = null;
+    expect(validate(e).some((x) => ["referencePiece", "datePiece"].includes(x.champ))).toBe(false);
+    e.libelleEcriture = " ";
+    expect(validate(e).some((x) => x.champ === "libelleEcriture")).toBe(true);
   });
   it("refuse un journal inconnu", () => {
     const e = entry();
@@ -98,6 +132,31 @@ describe("saisie et précision", () => {
   });
 });
 describe("rapports sans perte de lignes", () => {
+  it("recherche une écriture même sans numéro définitif ni pièce", () => {
+    expect(libelleRechercheEcriture({ id: "9", numeroEcriture: null, validatedAt: null,
+      referencePiece: null, libelleEcriture: "Brouillon" })).toBe("Brouillon · ID 9 · Brouillon");
+    expect(libelleRechercheEcriture({ id: "10", numeroEcriture: null, validatedAt: null,
+      referencePiece: null, libelleEcriture: "" })).toBe("Brouillon · ID 10");
+  });
+  it("ordonne deux écritures de même date par ID canonique sans référence", () => {
+    const first = { ...entry(), id: "9", referencePiece: null };
+    const second = { ...entry(), id: "10", referencePiece: null };
+    expect(dansPeriode([second, first], p).map((e) => e.id)).toEqual(["9", "10"]);
+    expect(calculerGrandLivre(comptesDemo[0], [second, first], p).lignes).toHaveLength(2);
+  });
+  it("écarte les brouillons des soldes, mouvements et TVA, mais pas de la protection des comptes", () => {
+    const draft = { ...entry(), id: "8", validatedAt: null, dateEcriture: "2026-10-31" };
+    const original = { ...entry(), id: "9", contrepassationParId: "10" };
+    const reversal = { ...entry(), id: "10", contrepassationDeId: "9" };
+    const entries = [draft, original, reversal];
+    expect(ecrituresValidees(entries, p).map((e) => e.id)).toEqual(["9", "10"]);
+    expect(calculerGrandLivre(comptesDemo[0], entries, p)).toMatchObject({
+      soldeOuvertureCentimes: 0, soldeClotureCentimes: 240000,
+    });
+    expect(calculerBalance(comptesDemo, entries, p, journauxDemo).totalDebitCentimes).toBe(240000);
+    expect(calculerTva(comptesDemo, entries, p).tvaCollecteeCentimes).toBe(40000);
+    expect(utilisationCompte(comptesDemo[0], [draft]).lignes).toBe(1);
+  });
   it("conserve deux mouvements opposés du même compte", () => {
     const e = entry();
     e.lignes = [
@@ -199,110 +258,5 @@ describe("rapports sans perte de lignes", () => {
     expect(
       dansPeriode(ecrituresDemo, { debut: "2026-10-01", fin: "2026-10-31" }),
     ).toEqual([]);
-  });
-});
-describe("service en mémoire", () => {
-  beforeEach(async () => {
-    await service.reinitialiserDemo?.();
-    await mockAuthService.connexion("test@konta.ma", "demo1234");
-  });
-  it("refuse aussi une écriture invalide au niveau du service", async () => {
-    const e = entry();
-    e.lignes[0].debitCentimes = 1;
-    await expect(service.creerEcriture(e)).rejects.toThrow();
-  });
-  it("retourne des copies indépendantes", async () => {
-    const entries = await service.listerEcritures();
-    entries[0].lignes[0].debitCentimes = 1;
-    expect((await service.listerEcritures())[0].lignes[0].debitCentimes).toBe(
-      120000,
-    );
-  });
-  it("fige la TVA après modification ultérieure des écritures", async () => {
-    const saved = await service.creerDeclarationTva({
-      id: "snapshot",
-      periodeDebut: p.debut,
-      periodeFin: p.fin,
-      tvaCollecteeCentimes: 0,
-      tvaDeductibleCentimes: 0,
-      montantNetCentimes: 0,
-      dateGeneration: "2026-11-13",
-      utilisateurId: "u1",
-    });
-    expect(saved.id).not.toBe("snapshot");
-    expect(saved.utilisateurId).toBe("u1");
-    expect(saved.montantNetCentimes).toBe(10000);
-    await service.supprimerEcriture("e1");
-    expect((await service.listerDeclarationsTva())[0].montantNetCentimes).toBe(
-      10000,
-    );
-  });
-  it("interdit de supprimer un compte utilisé", async () => {
-    await expect(service.supprimerCompte("c3421")).rejects.toThrow("utilisé");
-  });
-  it("gère création et suppression de compte libre", async () => {
-    const saved = await service.enregistrerCompte({
-      id: "new",
-      numeroCompte: "1234",
-      libelleCompte: "Compte de test",
-      typeCompte: "Actif",
-    });
-    expect(saved.id).not.toBe("new");
-    expect((await service.listerComptes()).some((c) => c.id === saved.id)).toBe(
-      true,
-    );
-    await service.supprimerCompte(saved.id);
-    expect((await service.listerComptes()).some((c) => c.id === saved.id)).toBe(
-      false,
-    );
-  });
-  it("attribue les IDs, l’ordre des lignes et le propriétaire côté service", async () => {
-    const draft = entry();
-    draft.id = "client-entry";
-    draft.reference = "VE-2026-NEW";
-    draft.utilisateurId = "another-user";
-    draft.lignes = draft.lignes.map((line, index) => ({
-      ...line,
-      id: `client-line-${index}`,
-      ordre: 90 - index,
-    }));
-    const saved = await service.creerEcriture(draft);
-    expect(saved.id).not.toBe(draft.id);
-    expect(saved.utilisateurId).toBe("u1");
-    expect(saved.lignes.map((line) => line.ordre)).toEqual([1, 2, 3]);
-    expect(
-      saved.lignes.every((line) => !line.id.startsWith("client-line")),
-    ).toBe(true);
-    const updated = await service.modifierEcriture({
-      ...saved,
-      utilisateurId: "another-user",
-      lignes: saved.lignes.map((line) => ({ ...line, id: "spoofed" })),
-    });
-    expect(updated.id).toBe(saved.id);
-    expect(updated.utilisateurId).toBe("u1");
-    expect(updated.lignes.every((line) => line.id !== "spoofed")).toBe(true);
-  });
-  it("refuse les mutations sans session", async () => {
-    await mockAuthService.deconnexion();
-    await expect(
-      service.enregistrerCompte({
-        numeroCompte: "1234",
-        libelleCompte: "Compte",
-        typeCompte: "Actif",
-      }),
-    ).rejects.toMatchObject({ statut: 401 });
-    await expect(service.creerEcriture(entry())).rejects.toMatchObject({
-      statut: 401,
-    });
-    await expect(
-      service.creerDeclarationTva({ periodeDebut: p.debut, periodeFin: p.fin }),
-    ).rejects.toMatchObject({ statut: 401 });
-  });
-  it("authentifie, modifie le profil et déconnecte", async () => {
-    await mockAuthService.connexion("test@konta.ma", "demo1234");
-    await mockAuthService.modifierProfil("Nouveau nom", "test@konta.ma");
-    expect((await mockAuthService.utilisateur())?.nom).toBe("Nouveau nom");
-    await mockAuthService.deconnexion();
-    expect(await mockAuthService.utilisateur()).toBeNull();
   });
 });

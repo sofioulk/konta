@@ -1,35 +1,59 @@
 import { useData } from "@/context/DataContext";
+import { useAuth } from "@/context/AuthContext";
 import { usePeriod, periodeVersBornes } from "@/context/PeriodContext";
 import { calculerBalance } from "@/domain/balance";
 import { calculerTva } from "@/domain/tva";
+import { verifierIntegrite } from "@/domain/entryValidation";
 import {
-  dansPeriode,
+  ecrituresValidees,
+  historiqueValide,
+  comparerEcrituresComptables,
   activiteJournaux,
   mouvementsQuotidiens,
   totaux,
 } from "@/domain/selectors";
-export function useRapports() {
-  const data = useData(),
-    { periode } = usePeriod(),
-    bornes = periodeVersBornes(periode),
-    entries = dansPeriode(data.ecritures, bornes);
-  let tva = null;
-  let tvaErreur = "";
+import { MonetaryLimitError } from "@/utils/money";
+
+export function calculerRapports(data, bornes, periode, utilisateurId) {
+  const anomalies = verifierIntegrite(data.ecritures, data.comptes, data.journaux,
+    bornes.fin, utilisateurId);
+  if (anomalies.length)
+    throw new Error(`Écritures comptables invalides : ${anomalies.join(", ")}.`);
+  const historique = historiqueValide(data.ecritures, bornes.fin);
+  const entries = ecrituresValidees(historique, bornes)
+    .sort(comparerEcrituresComptables(data.journaux));
+  let tva = null, erreurTva = null;
   try {
-    tva = calculerTva(data.comptes, data.ecritures, bornes);
+    tva = calculerTva(data.comptes, entries, bornes);
   } catch (error) {
-    tvaErreur = error.message;
+    erreurTva = error.message;
   }
   return {
-    ...data,
-    periode,
-    bornes,
+    historique,
     entries,
     totaux: totaux(entries),
-    balance: calculerBalance(data.comptes, data.ecritures, bornes, data.journaux),
+    balance: calculerBalance(data.comptes, historique, bornes, data.journaux, anomalies),
     tva,
-    tvaErreur,
+    erreurTva,
     activite: activiteJournaux(data.journaux, entries),
     mouvements: mouvementsQuotidiens(entries, periode),
   };
+}
+export function useRapports() {
+  const data = useData(),
+    { utilisateur } = useAuth(),
+    { periode } = usePeriod(),
+    bornes = periodeVersBornes(periode);
+  if (data.fraicheur !== "fresh" || data.reviewRequired || data.actualisation || data.mutationEnCours)
+    return { ...data, periode, bornes,
+      etatRapport: data.fraicheur === "loading" || data.actualisation || data.mutationEnCours ? "loading" :
+        data.fraicheur === "error" ? "error" : "stale" };
+  try {
+    return { ...data, periode, bornes, etatRapport: "valid",
+      ...calculerRapports(data, bornes, periode, utilisateur?.id) };
+  } catch (error) {
+    return { ...data, periode, bornes,
+      etatRapport: error instanceof MonetaryLimitError ? "limit" : "invalid",
+      erreurRapport: error.message };
+  }
 }

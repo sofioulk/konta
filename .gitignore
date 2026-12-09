@@ -1,1 +1,4 @@
 /design-export/
+.env
+.env.*
+!.env.example

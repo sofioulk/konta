@@ -1,10 +1,15 @@
 /** @import { CompteSaisie, DeclarationTvaSaisie, EcritureSaisie } from "@/types" */
+import { ServiceError } from "./errors";
+const required = (value, fields) => {
+  if (!value || fields.some((field) => value[field] === undefined))
+    throw new ServiceError("La saisie comptable est incomplète.", 422);
+};
 
 /**
  * Request bodies contain only editable fields. The server owns record IDs,
  * line IDs, the acting user and the amounts of frozen TVA snapshots.
- * @typedef {Pick<CompteSaisie, "numeroCompte" | "libelleCompte" | "typeCompte">} CompteRequest
- * @typedef {Pick<EcritureSaisie, "dateEcriture" | "reference" | "libelleEcriture" | "journalId"> & {lignes: Array<{compteId: string, debitCentimes: number, creditCentimes: number, ordre: number}>}} EcritureRequest
+ * @typedef {Pick<CompteSaisie, "numeroCompte" | "libelleCompte">} CompteRequest
+ * @typedef {Pick<EcritureSaisie, "dateEcriture" | "referencePiece" | "datePiece" | "libelleEcriture" | "journalId"> & {lignes: Array<{compteId: string, debitCentimes: number, creditCentimes: number}>}} EcritureRequest
  * @typedef {DeclarationTvaSaisie} DeclarationTvaRequest
  */
 
@@ -12,25 +17,45 @@
 export const compteMutation = (compte) => ({
   numeroCompte: compte.numeroCompte,
   libelleCompte: compte.libelleCompte,
-  typeCompte: compte.typeCompte,
 });
 
 /** @param {EcritureSaisie} ecriture @returns {EcritureRequest} */
-export const ecritureMutation = (ecriture) => ({
+export const ecritureMutation = (ecriture) => {
+  required(ecriture, ["journalId", "dateEcriture", "libelleEcriture", "referencePiece", "datePiece", "lignes"]);
+  if (!Array.isArray(ecriture.lignes)) throw new ServiceError("Les lignes sont requises.", 422);
+  return ({
   dateEcriture: ecriture.dateEcriture,
-  reference: ecriture.reference,
+  referencePiece: ecriture.referencePiece,
+  datePiece: ecriture.datePiece,
   libelleEcriture: ecriture.libelleEcriture,
   journalId: ecriture.journalId,
-  lignes: ecriture.lignes.map((ligne, index) => ({
+  lignes: ecriture.lignes.map((ligne) => ({
     compteId: ligne.compteId,
     debitCentimes: ligne.debitCentimes,
     creditCentimes: ligne.creditCentimes,
-    ordre: index + 1,
   })),
-});
+  });
+};
+
+/** Only metadata may change on a linked reversal draft. */
+export const metadataMutation = (entry) => {
+  required(entry, ["dateEcriture", "libelleEcriture"]);
+  return ({
+  ...(entry.journalId !== undefined ? { journalId: entry.journalId } : {}),
+  dateEcriture: entry.dateEcriture,
+  libelleEcriture: entry.libelleEcriture,
+  ...(entry.referencePiece !== undefined ? { referencePiece: entry.referencePiece } : {}),
+  ...(entry.datePiece !== undefined ? { datePiece: entry.datePiece } : {}),
+  });
+};
 
 /** @param {DeclarationTvaSaisie} declaration @returns {DeclarationTvaRequest} */
-export const declarationTvaMutation = (declaration) => ({
+export const declarationTvaMutation = (declaration) => {
+  required(declaration, ["periodeDebut", "periodeFin", "tvaFactureeAttendueCentimes", "tvaRecuperableAttendueCentimes"]);
+  return ({
   periodeDebut: declaration.periodeDebut,
   periodeFin: declaration.periodeFin,
-});
+  tvaFactureeAttendueCentimes: declaration.tvaFactureeAttendueCentimes,
+  tvaRecuperableAttendueCentimes: declaration.tvaRecuperableAttendueCentimes,
+  });
+};

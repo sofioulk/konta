@@ -16,7 +16,7 @@ const Balance = lazy(() => import("@/pages/Balance"));
 const TVA = lazy(() => import("@/pages/TVA"));
 const Parametres = lazy(() => import("@/pages/Parametres"));
 const S = ({ children }) => (
-  <Suspense fallback={<div className="empty">Chargement de l’écran…</div>}>
+  <Suspense fallback={null}>
     {children}
   </Suspense>
 );
@@ -52,7 +52,7 @@ export const router = createBrowserRouter([
     errorElement: <RouteError />,
     element: (
       <S>
-        <AuthPage />
+        <AuthPage key="connexion" />
       </S>
     ),
   },
@@ -61,7 +61,7 @@ export const router = createBrowserRouter([
     errorElement: <RouteError />,
     element: (
       <S>
-        <AuthPage inscription />
+        <AuthPage key="inscription" inscription />
       </S>
     ),
   },
@@ -117,6 +117,14 @@ export const router = createBrowserRouter([
             element: (
               <S>
                 <Formulaire />
+              </S>
+            ),
+          },
+          {
+            path: "ecritures/:id/contrepasser",
+            element: (
+              <S>
+                <Formulaire reverse />
               </S>
             ),
           },

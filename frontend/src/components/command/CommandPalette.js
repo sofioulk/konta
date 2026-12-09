@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { useData } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { Dialog } from "@/components/ui/Dialog";
+import { libelleRechercheEcriture } from "@/domain/selectors";
 const routes = [
   ["Créer une écriture", "/ecritures/nouvelle"],
   ["Tableau de bord", "/"],
@@ -22,7 +23,7 @@ export function CommandPalette({ fermer }) {
     [i, setI] = useState(0),
     nav = useNavigate(),
     { toggle } = useTheme(),
-    { comptes, ecritures } = useData(),
+    { comptes, ecritures, journaux } = useData(),
     items = useMemo(
       () =>
         [
@@ -33,13 +34,14 @@ export function CommandPalette({ fermer }) {
             "/grand-livre?compte=" + c.id,
           ]),
           ...ecritures.map((e) => [
-            e.reference,
-            "/ecritures/" + e.id + "/modifier",
+            libelleRechercheEcriture(e, journaux.find((journal) => journal.id === e.journalId)),
+            e.validatedAt === null
+              ? "/ecritures/" + e.id + "/modifier" : "/ecritures?detail=" + e.id,
           ]),
         ].filter((x) =>
           x[0].toLocaleLowerCase("fr").includes(q.toLocaleLowerCase("fr")),
         ),
-      [q, comptes, ecritures],
+      [q, comptes, ecritures, journaux],
     );
   const go = (to) => {
     if (to === "#theme") toggle();

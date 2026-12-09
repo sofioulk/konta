@@ -13,6 +13,32 @@ require __DIR__.'/vendor/autoload.php';
 /** @var Application $app */
 $app = require_once __DIR__.'/bootstrap/app.php';
 
+// Resolve the exact command before Laravel can execute a database operation.
+$arguments = array_slice($_SERVER['argv'], 1);
+try {
+    require_once __DIR__.'/scripts/IsolatedDatabaseGuard.php';
+    $command = \Konta\V2\IsolatedDatabaseGuard::commandFromArguments($arguments);
+    $kernel = $app->make(\Illuminate\Contracts\Console\Kernel::class);
+    $kernel->bootstrap();
+    $installed = [];
+    foreach ($kernel->all() as $name => $installedCommand) {
+        $installed[$name] = $installedCommand->getName();
+    }
+    \Konta\V2\IsolatedDatabaseGuard::assertExactArtisanCommand($command, $installed);
+
+    if (preg_match('/^(?:migrate(?::|$)|db:(?:seed|wipe)$|schema:dump$)/', $command)) {
+        if (getenv('KONTA_INT4_UPGRADE_RECEIPT')) {
+            \Konta\V2\IsolatedDatabaseGuard::assertApprovedOriginalUpgrade($app, $arguments);
+        } else {
+            $target = \Konta\V2\IsolatedDatabaseGuard::assertSafe($app, false, true);
+            \Konta\V2\IsolatedDatabaseGuard::assertArtisanCommandAllowed($command, $arguments, $target);
+        }
+    }
+} catch (\Throwable $exception) {
+    fwrite(STDERR, $exception->getMessage().PHP_EOL);
+    exit(1);
+}
+
 $status = $app->handleCommand(new ArgvInput);
 
 exit($status);

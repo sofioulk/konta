@@ -1,47 +1,8 @@
-<laravel-boost-guidelines>
-# Laravel Application
+# KONTA V2 — consignes backend
 
-This repository contains a Laravel application. Complete the following setup before working on the user's request.
-
-## Prerequisites
-
-Verify that PHP and Composer are available:
-
-```sh
-php -v
-composer -V
-```
-
-If either command is unavailable, detect the user's operating system and install the prerequisites with the appropriate command:
-
-macOS:
-
-```sh
-/bin/bash -c "$(curl -fsSL https://php.new/install/mac/8.5)"
-```
-
-Windows PowerShell:
-
-```powershell
-Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://php.new/install/windows/8.5'))
-```
-
-Linux:
-
-```sh
-/bin/bash -c "$(curl -fsSL https://php.new/install/linux/8.5)"
-```
-
-After installation, ask the user to restart their terminal. If the agent needs the restarted shell to continue, ask the user to reopen their terminal and rerun their original prompt.
-
-## Agent Setup
-
-Install Laravel Boost from the application root before making application changes:
-
-```sh
-composer require laravel/boost --dev
-php artisan boost:install
-```
-
-Boost replaces these bootstrap instructions with guidelines tailored to the application. After installation, read `AGENTS.md` again and continue with the user's original request using the generated guidelines.
-</laravel-boost-guidelines>
+- Travailler dans `C:\Users\thinkpad\konta` sur `main`. Le worktree `konta-phase3-test` et la branche `konta-v2` sont des sauvegardes temporaires. Préserver les modifications existantes et les fichiers privés. Aucun commit/push/merge/reset sans instruction explicite.
+- Suivre [la procédure de référence](../V2_ISOLATION.md) et le périmètre demandé ; [le README backend](README.md) présente les sources. Les deux piles partagent les sources, jamais les bases/volumes/réseaux.
+- Protéger `konta_db`, la fixture legacy, les volumes et les fichiers privés. INT-4 a appliqué les quatre migrations approuvées ; tout upgrade futur nécessite une nouvelle autorisation. Le démarrage sert uniquement l'application, sans migrations ni installation.
+- Garder Artisan, TestCase, preflight et gardes live. Ne pas contourner un refus. Les tests MySQL écrivent uniquement dans la cible isolée vérifiée après autorisation ; jamais dans la fixture protégée.
+- Utiliser PHP/Composer dans Docker et les lockfiles existants. Préserver les réglages VS Code fonctionnels. Ne pas installer Boost ni mettre à jour les dépendances automatiquement. Aucun secret ou identifiant de session dans les sorties.
+- Limiter les vérifications au changement demandé, ne pas lancer de suite complète automatiquement et ne pas traiter un autre élément COR sans demande.

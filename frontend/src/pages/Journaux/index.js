@@ -2,14 +2,18 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LayoutGrid, List, ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { ReportState } from "@/components/ui/StateView";
 import { useRapports } from "@/hooks/useRapports";
 import { formatMoney } from "@/utils/money";
 import { periodLabel } from "@/utils/dates";
 import { journalColor } from "@/domain/selectors";
 export default function Journaux() {
-  const d = useRapports(),
-    nav = useNavigate(),
-    [cards, setCards] = useState(true);
+  const d = useRapports();
+  const nav = useNavigate();
+  const [cards, setCards] = useState(true);
+  if (d.etatRapport !== "valid")
+    return <div className="page"><ReportState rapport={d} /></div>;
+  const activite = d.activite;
   return (
     <div className="page">
       <PageHeader
@@ -17,7 +21,7 @@ export default function Journaux() {
         description={
           "Activité sur " +
           periodLabel(d.periode) +
-          " · cliquez un journal pour voir ses écritures"
+          " · écritures validées uniquement · cliquez un journal pour voir ses écritures"
         }
         actions={
           <div className="segmented" role="group" aria-label="Présentation">
@@ -34,7 +38,7 @@ export default function Journaux() {
       />
       {cards ? (
         <div className="journal-grid">
-          {d.activite.map(({ journal: j, nombre, montantCentimes }) => (
+          {activite.map(({ journal: j, nombre, montantCentimes }) => (
             <button
               className="journal-card glass spotlight"
               key={j.id}
@@ -75,7 +79,7 @@ export default function Journaux() {
               </tr>
             </thead>
             <tbody>
-              {d.activite.map(({ journal: j, nombre, montantCentimes }) => (
+              {activite.map(({ journal: j, nombre, montantCentimes }) => (
                 <tr key={j.id}>
                   <td>
                     <button

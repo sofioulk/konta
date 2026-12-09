@@ -1,25 +1,88 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { useData } from "@/context/DataContext";
 import { formatMoney } from "@/utils/money";
 import { formatDate } from "@/utils/dates";
-import { traduireErreur } from "@/services/errors";
+import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
+import { contrepassationDirecte, identificationEcriture, numeroDefinitif, statutEcriture, totaux } from "@/domain/selectors";
 export function EntryDetail({ entry, fermer }) {
   const data = useData(),
     nav = useNavigate(),
-    [confirm, setConfirm] = useState(false),
+    [, setParams] = useSearchParams(),
+    [confirm, setConfirm] = useState(null),
+    [reviewedRevision, setReviewedRevision] = useState(null),
+    [confirmedEntry, setConfirmedEntry] = useState(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const current = confirmedEntry && entry?.validatedAt === null ? confirmedEntry : entry;
+  const draft = current?.validatedAt === null;
+  const missingDocument = !current?.referencePiece?.trim() || !current?.datePiece;
+  const journal = data.journaux.find((j) => j.id === current?.journalId);
+  const original = data.ecritures.find((candidate) => candidate.id === current?.contrepassationDeId);
+  const reversal = current ? contrepassationDirecte(current, data.ecritures) : null;
+  const title = !current ? "Écriture indisponible" : identificationEcriture(current, journal);
+  const canAct = !busy && !data.mutationEnCours && !data.reviewRequired && data.fraicheur === "fresh";
+  if (!current) return <Dialog titre={title} fermer={fermer}><p role="alert">Cette écriture a été supprimée du registre.</p></Dialog>;
+  let total, erreurTotaux;
+  try { total = totaux([current]); }
+  catch (error) { erreurTotaux = error.message; }
+  const startConfirmation = (action) => {
+    setReviewedRevision(current.revision);
+    setConfirm(action);
+    setError("");
+  };
+  const openRelated = (id) => setParams((previous) => {
+    const next = new URLSearchParams(previous);
+    next.set("detail", id);
+    return next;
+  });
+  const submit = async () => {
+    if (inFlight.current || !canAct || reviewedRevision !== current.revision) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      if (confirm === "delete") {
+        await data.supprimerEcriture(current.id, reviewedRevision);
+        fermer();
+      } else if (confirm === "validate") {
+        const validated = await data.validerEcriture(current.id, reviewedRevision);
+        setConfirmedEntry(validated);
+        setConfirm(null);
+      }
+    } catch (e) {
+      const failure = traduireErreur(e);
+      setError(lireErreurFormulaire(e).message);
+      setConfirm(null);
+      if ([404, 409, 412].includes(failure.statut)) {
+        try { await data.rafraichir(); } catch { /* Retry through the register banner. */ }
+      }
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  };
   return (
-    <Dialog titre={entry.reference} fermer={fermer}>
+    <Dialog titre={title} fermer={fermer}>
       <p className="muted">
-        {formatDate(entry.dateEcriture)} ·{" "}
-        {data.journaux.find((j) => j.id === entry.journalId)?.libelleJournal}
+        Date comptable : {formatDate(current.dateEcriture)} · {journal?.libelleJournal}
       </p>
-      <p>{entry.libelleEcriture}</p>
-      <div className="table-wrap">
+      <p className="muted">{current.referencePiece ? `Pièce : ${current.referencePiece}` : "Sans référence de pièce"}
+        {current.datePiece ? ` · Date de pièce : ${formatDate(current.datePiece)}` : " · Date de pièce non renseignée"}</p>
+      <p className="muted">{statutEcriture(current, data.ecritures)} · {draft ? "aucun mouvement comptabilisé" : "lecture seule"}</p>
+      {current.validatedAt !== null && <p className="muted">Numéro définitif : {numeroDefinitif(current, journal)} · Validée le {formatDate(current.validatedAt)}</p>}
+      {original && <p className="muted">Écriture d’origine : <Button type="button" onClick={() => openRelated(original.id)}>
+        {numeroDefinitif(original, data.journaux.find((item) => item.id === original.journalId))}
+      </Button></p>}
+      {reversal && <p className="muted">Contrepassation {reversal.validatedAt === null ? "en cours" : "validée"} :
+        <Button type="button" onClick={() => openRelated(reversal.id)}>
+          {reversal.validatedAt === null ? "Voir le brouillon" :
+            numeroDefinitif(reversal, data.journaux.find((item) => item.id === reversal.journalId))}
+        </Button></p>}
+      <p>{current.libelleEcriture}</p>
+      {erreurTotaux ? <p className="error" role="alert">Totaux indisponibles : {erreurTotaux}</p> : <div className="table-wrap">
         <table>
           <thead>
             <tr>
@@ -29,59 +92,70 @@ export function EntryDetail({ entry, fermer }) {
             </tr>
           </thead>
           <tbody>
-            {entry.lignes.map((l) => (
+            {current.lignes.map((l) => (
               <tr key={l.id}>
                 <td>
-                  {data.comptes.find((c) => c.id === l.compteId)?.numeroCompte}
+                  {(() => { const c = data.comptes.find((c) => c.id === l.compteId); return c ? `${c.numeroCompte} — ${c.libelleCompte}` : "Compte indisponible"; })()}
                 </td>
                 <td>{formatMoney(l.debitCentimes)}</td>
                 <td>{formatMoney(l.creditCentimes)}</td>
               </tr>
             ))}
           </tbody>
+          <tfoot><tr><th>Total</th><th>{formatMoney(total.debitCentimes)}</th><th>{formatMoney(total.creditCentimes)}</th></tr></tfoot>
         </table>
-      </div>
+      </div>}
+      {draft && missingDocument && (
+        <p role="status">Pour valider, renseignez {[
+          !current.referencePiece?.trim() && "la référence de pièce",
+          !current.datePiece && "la date de pièce",
+        ].filter(Boolean).join(" et ")} dans le formulaire de modification.</p>
+      )}
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
+      {confirm && reviewedRevision !== current.revision && (
+        <p role="alert" className="error">Cette écriture a changé. Examinez les détails actuels, puis demandez une nouvelle confirmation.</p>
+      )}
+      {data.reviewRequired && data.fraicheur === "fresh" && (
+        <Button type="button" onClick={data.confirmerRevue}>
+          J’ai examiné cette version du registre
+        </Button>
+      )}
       <footer className="actions">
-        {confirm ? (
+        {draft && confirm ? (
           <>
-            <span>Supprimer définitivement cette écriture ?</span>
+            <span>{confirm === "validate"
+              ? "Après validation, cette écriture recevra un numéro définitif et ne pourra plus être modifiée ni supprimée."
+              : "Supprimer définitivement cette écriture ?"}</span>
             <Button
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  await data.supprimer(entry.id);
-                  fermer();
-                } catch (e) {
-                  setError(traduireErreur(e).message);
-                } finally {
-                  setBusy(false);
-                }
-              }}
+              disabled={!canAct || reviewedRevision !== current.revision || (confirm === "validate" && missingDocument)}
+              onClick={submit}
             >
-              Confirmer
+              {confirm === "validate" ? "Confirmer la validation" : "Confirmer"}
             </Button>
-            <Button onClick={() => setConfirm(false)}>Annuler</Button>
+            <Button disabled={busy} onClick={() => setConfirm(null)}>Annuler</Button>
           </>
-        ) : (
+        ) : draft ? (
           <>
-            <Button onClick={() => setConfirm(true)}>Supprimer</Button>
+            <Button disabled={!canAct} onClick={() => startConfirmation("delete")}>Supprimer</Button>
             <Button
               variant="primary"
+              disabled={!canAct}
               onClick={() => {
                 fermer();
-                nav("/ecritures/" + entry.id + "/modifier");
+                nav("/ecritures/" + current.id + "/modifier");
               }}
             >
-              Modifier l’écriture
+              {missingDocument ? "Compléter la pièce" : "Modifier l’écriture"}
             </Button>
+            {!missingDocument && <Button disabled={!canAct} onClick={() => startConfirmation("validate")}>Valider l’écriture</Button>}
           </>
-        )}
+        ) : !reversal && <Button disabled={!canAct} onClick={() => {
+          nav(`/ecritures/${current.id}/contrepasser`);
+        }}>Contrepasser</Button>}
       </footer>
     </Dialog>
   );

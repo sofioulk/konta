@@ -1,3 +1,5 @@
+import { additionnerCentimes } from "@/utils/money";
+
 export function preparerFlux(lignes, comptes) {
   const noeuds = (debit) =>
     lignes
@@ -14,7 +16,7 @@ export function preparerFlux(lignes, comptes) {
   return {
     deb: noeuds(true),
     cre: noeuds(false),
-    totalCentimes: lignes.reduce((s, l) => s + l.debitCentimes, 0),
+    totalCentimes: lignes.reduce((s, l) => additionnerCentimes(s, l.debitCentimes), 0),
   };
 }
 /** Les valeurs invalides de saisie ne doivent jamais faire planter le rendu. */

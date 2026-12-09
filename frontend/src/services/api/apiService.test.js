@@ -1,379 +1,142 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  apiAccountingService as accounting,
-  apiAuthService as auth,
-} from "./apiService";
+import { AxiosError } from "axios";
+import { apiAccountingService as accounting, apiAuthService as auth } from "./apiService";
 import { http } from "./httpClient";
 import { ServiceError, traduireErreur } from "../errors";
-import { AxiosError } from "axios";
-import {
-  comptesDemo,
-  ecrituresDemo,
-  utilisateurDemo,
-} from "../mock/demoData";
-import { chargerCollection } from "./collections";
-import { normaliserDeclarationTva } from "./normalize";
+
+const owner = "9007199254740993";
+const user = { id: owner, nom: "Karim", email: "karim@example.ma", nomEntreprise: null };
+const account = { id: "11", numeroCompte: "3421", libelleCompte: "Clients", typeCompte: "Actif" };
+const journal = { id: "12", codeJournal: "VE", libelleJournal: "Ventes", typeJournal: "Ventes" };
+const entry = {
+  id: "13", utilisateurId: owner, journalId: "12", dateEcriture: "2026-12-05",
+  libelleEcriture: "Vente", referencePiece: null, datePiece: null,
+  numeroEcriture: null, validatedAt: null, createdAt: null, updatedAt: null,
+  contrepassationDeId: null, revision: "a".repeat(64),
+  lignes: [
+    { id: "14", compteId: "11", debitCentimes: 10025, creditCentimes: 0, ordre: 1 },
+    { id: "15", compteId: "16", debitCentimes: 0, creditCentimes: 10025, ordre: 2 },
+  ],
+};
+const secondAccount = { ...account, id: "16", numeroCompte: "7111", typeCompte: "Produits" };
+const snapshot = {
+  id: "17", utilisateurId: owner, periodeDebut: "2026-12-01", periodeFin: "2026-12-31",
+  tvaCollecteeCentimes: -500, tvaDeductibleCentimes: -200,
+  montantNetCentimes: -300, dateGeneration: "2026-12-31T10:00:00+00:00",
+};
 beforeEach(() => vi.restoreAllMocks());
-describe("contrat REST Laravel", () => {
-  it("accepte les montants TVA signés des extournes", () => {
-    expect(normaliserDeclarationTva({
-      id: 1,
-      periodeDebut: "2026-11-01",
-      periodeFin: "2026-11-30",
-      tvaCollecteeCentimes: -500,
-      tvaDeductibleCentimes: -200,
-      montantNetCentimes: -300,
-      dateGeneration: "2026-12-01T10:00:00Z",
-      utilisateurId: 7,
-    })).toMatchObject({
-      tvaCollecteeCentimes: -500,
-      tvaDeductibleCentimes: -200,
-      montantNetCentimes: -300,
-    });
-  });
-  it("envoie les cookies Sanctum et le jeton XSRF", () => {
+
+describe("services Laravel", () => {
+  it("garde les cookies et le jeton CSRF, puis utilise le profil retourné sans GET supplémentaire", async () => {
     expect(http.defaults.withCredentials).toBe(true);
     expect(http.defaults.withXSRFToken).toBe(true);
-  });
-  it("initialise CSRF avant de se connecter", async () => {
-    const calls = [];
-    vi.spyOn(http, "get").mockImplementation(async (url) => {
-      calls.push(url);
-      return { data: url === "/api/user" ? utilisateurDemo : null };
+    const get = vi.spyOn(http, "get").mockResolvedValue({ data: null });
+    const post = vi.spyOn(http, "post").mockResolvedValue({ data: user });
+    expect(await auth.connexion(user.email, "secret")).toEqual(user);
+    expect(await auth.inscription("Karim", user.email, "secret", "confirmation indépendante")).toEqual(user);
+    expect(get.mock.calls.map(([path]) => path)).toEqual([
+      "/sanctum/csrf-cookie", "/sanctum/csrf-cookie",
+    ]);
+    expect(post).toHaveBeenCalledWith("/api/register", {
+      name: "Karim", email: user.email, password: "secret",
+      password_confirmation: "confirmation indépendante",
     });
-    const post = vi.spyOn(http, "post").mockImplementation(async (url) => {
-      calls.push(url);
-      return { data: { data: utilisateurDemo } };
-    });
-    expect(await auth.connexion("test@example.ma", "password")).toEqual(
-      utilisateurDemo,
-    );
-    expect(calls).toEqual(["/sanctum/csrf-cookie", "/api/login", "/api/user"]);
     expect(post).toHaveBeenCalledWith("/api/login", {
-      email: "test@example.ma",
-      password: "password",
-    });
-  });
-  it("seule une réponse 401 signifie une session absente", async () => {
-    const get = vi
-      .spyOn(http, "get")
-      .mockRejectedValue(new ServiceError("Session expirée.", 401));
-    expect(await auth.utilisateur()).toBeNull();
-    get.mockRejectedValue(new ServiceError("Indisponible", 503));
-    await expect(auth.utilisateur()).rejects.toMatchObject({ statut: 503 });
-  });
-  it("distingue la création et la modification des comptes", async () => {
-    const post = vi
-      .spyOn(http, "post")
-      .mockResolvedValue({ data: comptesDemo[0] });
-    const put = vi
-      .spyOn(http, "put")
-      .mockResolvedValue({ data: { data: comptesDemo[0] } });
-    expect(await accounting.enregistrerCompte(comptesDemo[0], false)).toEqual(
-      comptesDemo[0],
-    );
-    expect(await accounting.enregistrerCompte(comptesDemo[0], true)).toEqual(
-      comptesDemo[0],
-    );
-    const request = {
-      numeroCompte: comptesDemo[0].numeroCompte,
-      libelleCompte: comptesDemo[0].libelleCompte,
-      typeCompte: comptesDemo[0].typeCompte,
-    };
-    expect(post).toHaveBeenCalledWith("/api/comptes", request);
-    expect(put).toHaveBeenCalledWith(
-      "/api/comptes/" + comptesDemo[0].id,
-      request,
-    );
-  });
-  it("transmet les montants entiers sans conversion DH", async () => {
-    const post = vi
-      .spyOn(http, "post")
-      .mockResolvedValue({ data: { data: ecrituresDemo[0] } });
-    const draft = structuredClone(ecrituresDemo[0]);
-    draft.lignes.forEach((line) => (line.ordre = 99));
-    expect(await accounting.creerEcriture(draft)).toEqual(ecrituresDemo[0]);
-    expect(post).toHaveBeenCalledWith("/api/ecritures", {
-      dateEcriture: ecrituresDemo[0].dateEcriture,
-      reference: ecrituresDemo[0].reference,
-      libelleEcriture: ecrituresDemo[0].libelleEcriture,
-      journalId: ecrituresDemo[0].journalId,
-      lignes: ecrituresDemo[0].lignes.map((line, index) => ({
-        compteId: line.compteId,
-        debitCentimes: line.debitCentimes,
-        creditCentimes: line.creditCentimes,
-        ordre: index + 1,
-      })),
-    });
-    expect(ecrituresDemo[0].lignes[0].debitCentimes).toBe(120000);
-  });
-  it.each([401, 403, 404, 409, 422])(
-    "traduit HTTP %i et conserve les erreurs de champs",
-    (status) => {
-      const error = new AxiosError("English server message");
-      error.response = {
-        status,
-        data: { errors: { reference: ["Référence déjà utilisée."] } },
-        statusText: "Error",
-        headers: {},
-        config: { headers: http.defaults.headers },
-      };
-      const translated = traduireErreur(error);
-      expect(translated.statut).toBe(status);
-      expect(translated.message).not.toContain("English");
-      expect(translated.champs?.reference).toEqual([
-        "Référence déjà utilisée.",
-      ]);
-    },
-  );
-  it("ne transforme pas un échec d’enregistrement en succès", async () => {
-    vi.spyOn(http, "post").mockRejectedValue(new ServiceError("Conflit", 409));
-    await expect(
-      accounting.creerEcriture(ecrituresDemo[0]),
-    ).rejects.toMatchObject({ statut: 409 });
-  });
-});
-it.each(["connexion", "inscription"])(
-  "récupère le profil après %s Sanctum HTTP 204",
-  async (action) => {
-    const get = vi
-      .spyOn(http, "get")
-      .mockResolvedValue({ data: { data: utilisateurDemo } });
-    vi.spyOn(http, "post").mockResolvedValue({ status: 204, data: "" });
-    const user =
-      action === "connexion"
-        ? await auth.connexion("test@example.ma", "password")
-        : await auth.inscription("Test", "test@example.ma", "password");
-    expect(user).toEqual(utilisateurDemo);
-    expect(get.mock.calls.map((c) => c[0])).toEqual([
-      "/sanctum/csrf-cookie",
-      "/api/user",
-    ]);
-  },
-);
-
-describe("DTO Laravel vers modèle frontend", () => {
-  const laravelUser = {
-    id: 7,
-    name: "Karim Benali",
-    email: "karim@example.ma",
-    email_verified_at: null,
-  };
-  const expectedUser = {
-    id: "7",
-    nom: "Karim Benali",
-    email: "karim@example.ma",
-  };
-  const laravelAccount = {
-    id: 12,
-    numero_compte: "3421",
-    libelle_compte: "Clients",
-    type_compte: "Actif",
-  };
-  const laravelJournal = {
-    id: 4,
-    code_journal: "VE",
-    libelle_journal: "Ventes",
-    type_journal: "Ventes",
-  };
-  const laravelEntry = {
-    id: 41,
-    date_ecriture: "2026-11-05",
-    reference: "VE-2026-001",
-    libelle_ecriture: "Vente",
-    journal_id: 4,
-    user_id: 7,
-    lignes: [
-      {
-        id: 91,
-        compte_id: 12,
-        debit_centimes: 120000,
-        credit_centimes: 0,
-        ordre: 1,
-      },
-    ],
-  };
-
-  it("accepte /api/user Eloquent et les réponses de connexion/profil", async () => {
-    const get = vi.spyOn(http, "get").mockImplementation(async (url) => ({
-      data: url === "/api/user" ? laravelUser : null,
-    }));
-    vi.spyOn(http, "post").mockResolvedValue({ status: 204, data: "" });
-    vi.spyOn(http, "patch").mockResolvedValue({
-      data: { data: laravelUser },
-    });
-    expect(await auth.utilisateur()).toEqual(expectedUser);
-    expect(await auth.connexion("karim@example.ma", "password")).toEqual(
-      expectedUser,
-    );
-    expect(
-      await auth.modifierProfil("Karim Benali", "karim@example.ma"),
-    ).toEqual(expectedUser);
-    expect(get.mock.calls.map(([url]) => url)).toEqual([
-      "/api/user",
-      "/sanctum/csrf-cookie",
-      "/api/user",
-    ]);
-  });
-
-  it("aligne les IDs numériques et clés étrangères avec les paramètres d’URL", async () => {
-    vi.spyOn(http, "get").mockImplementation(async (url) => ({
-      data:
-        url === "/api/comptes"
-          ? [laravelAccount]
-          : url === "/api/journaux"
-            ? [laravelJournal]
-            : [laravelEntry],
-    }));
-    const comptes = await accounting.listerComptes();
-    const journaux = await accounting.listerJournaux();
-    const ecritures = await accounting.listerEcritures();
-    expect(comptes[0]).toEqual({
-      id: "12",
-      numeroCompte: "3421",
-      libelleCompte: "Clients",
-      typeCompte: "Actif",
-    });
-    expect(journaux[0].id).toBe("4");
-    expect(ecritures[0]).toMatchObject({
-      id: "41",
-      journalId: "4",
-      utilisateurId: "7",
-      lignes: [{ id: "91", compteId: "12", debitCentimes: 120000 }],
-    });
-    expect(ecritures.find((e) => e.id === "41")).toBeDefined();
-    expect(
-      comptes.find((c) => c.id === ecritures[0].lignes[0].compteId),
-    ).toBeDefined();
-  });
-
-  it("normalise aussi les objets retournés par lecture et mutation", async () => {
-    vi.spyOn(http, "get").mockResolvedValue({ data: { data: laravelEntry } });
-    const post = vi
-      .spyOn(http, "post")
-      .mockResolvedValue({ data: { data: laravelEntry } });
-    const put = vi.spyOn(http, "put").mockResolvedValue({ data: laravelEntry });
-    expect((await accounting.obtenirEcriture("41")).id).toBe("41");
-    expect(
-      (await accounting.creerEcriture(ecrituresDemo[0])).lignes[0].compteId,
-    ).toBe("12");
-    expect(
-      (await accounting.modifierEcriture(ecrituresDemo[0])).journalId,
-    ).toBe("4");
-    expect(post.mock.calls[0][1]).not.toHaveProperty("utilisateurId");
-    expect(post.mock.calls[0][1]).not.toHaveProperty("id");
-    expect(post.mock.calls[0][1].lignes[0]).not.toHaveProperty("id");
-    expect(put.mock.calls[0][0]).toBe("/api/ecritures/e1");
-    expect(put.mock.calls[0][1]).not.toHaveProperty("id");
-    expect(put.mock.calls[0][1].lignes[0]).not.toHaveProperty("id");
-  });
-
-  it("normalise les IDs des instantanés TVA et conserve le net signé", async () => {
-    const declaration = {
-      id: 8,
-      periode_debut: "2026-11-01",
-      periode_fin: "2026-11-30",
-      tva_collectee_centimes: 10000,
-      tva_deductible_centimes: 12000,
-      montant_net_centimes: -2000,
-      date_generation: "2026-12-01T10:00:00Z",
-      user_id: 7,
-    };
-    vi.spyOn(http, "get").mockResolvedValue({ data: [declaration] });
-    const post = vi
-      .spyOn(http, "post")
-      .mockResolvedValue({ data: { data: declaration } });
-    expect((await accounting.listerDeclarationsTva())[0]).toMatchObject({
-      id: "8",
-      montantNetCentimes: -2000,
-      utilisateurId: "7",
-    });
-    expect(
-      (
-        await accounting.creerDeclarationTva({
-          id: "client-id",
-          periodeDebut: "2026-11-01",
-          periodeFin: "2026-11-30",
-          tvaCollecteeCentimes: 999999,
-          montantNetCentimes: 999999,
-          utilisateurId: "another-user",
-        })
-      ).id,
-    ).toBe("8");
-    expect(post).toHaveBeenCalledWith("/api/declarations-tva", {
-      periodeDebut: "2026-11-01",
-      periodeFin: "2026-11-30",
+      email: user.email, password: "secret",
     });
   });
 
-  it("rejette les champs manquants ou les montants textuels avant le rendu", async () => {
-    const get = vi.spyOn(http, "get");
-    get.mockResolvedValueOnce({ data: { id: 7, email: "karim@example.ma" } });
-    await expect(auth.utilisateur()).rejects.toMatchObject({ statut: 502 });
-    get.mockResolvedValueOnce({
-      data: [{ ...laravelAccount, numero_compte: 3421 }],
-    });
-    await expect(accounting.listerComptes()).rejects.toMatchObject({
-      statut: 502,
-    });
-    get.mockResolvedValueOnce({
-      data: [{ ...laravelAccount, type_compte: "Inconnu" }],
-    });
-    await expect(accounting.listerComptes()).rejects.toMatchObject({
-      statut: 502,
-    });
-    get.mockResolvedValueOnce({
-      data: [
-        {
-          ...laravelEntry,
-          lignes: [{ ...laravelEntry.lignes[0], debit_centimes: "120000" }],
-        },
-      ],
-    });
-    await expect(accounting.listerEcritures()).rejects.toMatchObject({
-      statut: 502,
-    });
-    get.mockResolvedValueOnce({
-      data: [
-        {
-          id: 8,
-          periode_debut: "date invalide",
-          periode_fin: "2026-11-30",
-          tva_collectee_centimes: 10000,
-          tva_deductible_centimes: 12000,
-          montant_net_centimes: -2000,
-          date_generation: "2026-12-01T10:00:00Z",
-          user_id: 7,
-        },
-      ],
-    });
-    await expect(accounting.listerDeclarationsTva()).rejects.toMatchObject({
-      statut: 502,
-    });
+  it("restaure la session et modifie le profil sans envoyer l'email", async () => {
+    vi.spyOn(http, "get").mockResolvedValue({ data: user });
+    const patch = vi.spyOn(http, "patch").mockResolvedValue({ data: { ...user, nomEntreprise: "KONTA" } });
+    expect(await auth.utilisateur()).toEqual(user);
+    expect((await auth.modifierProfil("Karim", "KONTA")).nomEntreprise).toBe("KONTA");
+    expect(patch).toHaveBeenCalledWith("/api/user", { nom: "Karim", nomEntreprise: "KONTA" });
+    patch.mockResolvedValueOnce({ data: user });
+    expect((await auth.modifierProfil("Karim", null)).nomEntreprise).toBeNull();
+    expect(patch).toHaveBeenLastCalledWith("/api/user", { nom: "Karim", nomEntreprise: null });
   });
-});
 
-describe("collections complètes", () => {
-  it("charge une seule liste brute complète", async () => {
+  it("envoie uniquement les champs éditables du compte", async () => {
+    const post = vi.spyOn(http, "post").mockResolvedValue({ data: account });
+    const put = vi.spyOn(http, "put").mockResolvedValue({ data: account });
+    await accounting.enregistrerCompte(account);
+    await accounting.enregistrerCompte(account, true);
+    const body = { numeroCompte: "3421", libelleCompte: "Clients" };
+    expect(post).toHaveBeenCalledWith("/api/comptes", body);
+    expect(put).toHaveBeenCalledWith("/api/comptes/11", body);
+  });
+
+  it("charge un registre complet et vérifie les relations et le propriétaire", async () => {
     const get = vi.spyOn(http, "get").mockResolvedValue({
-      data: [{ id: "older" }, { id: "current" }],
+      data: { utilisateurId: owner, comptes: [account, secondAccount], journaux: [journal], ecritures: [entry] },
     });
-    expect(await chargerCollection("/api/ecritures")).toEqual([
-      { id: "older" },
-      { id: "current" },
-    ]);
-    expect(get).toHaveBeenCalledOnce();
+    expect(await accounting.chargerRegistre(owner)).toEqual({
+      comptes: [account, secondAccount], journaux: [journal], ecritures: [entry],
+    });
+    expect(get).toHaveBeenCalledWith("/api/registre");
+    get.mockResolvedValueOnce({ data: { utilisateurId: owner, comptes: [account], journaux: [journal], ecritures: [entry] } });
+    await expect(accounting.chargerRegistre(owner)).rejects.toMatchObject({ statut: 502 });
+    get.mockResolvedValueOnce({ data: { utilisateurId: owner, comptes: [account, secondAccount], journaux: [journal], ecritures: [entry] } });
+    await expect(accounting.chargerRegistre("2")).rejects.toMatchObject({ statut: 502 });
+    get.mockResolvedValueOnce({ data: { comptes: [], journaux: [] } });
+    await expect(accounting.chargerRegistre(owner)).rejects.toMatchObject({ statut: 502 });
   });
 
-  it.each([
-    { data: { data: [{ id: "a" }] } },
-    { data: null },
-    { data: [{ id: "a" }, { id: "a" }] },
-    { data: [{ id: " " }] },
-  ])("refuse une réponse incomplète ou invalide", async (response) => {
-    vi.spyOn(http, "get").mockResolvedValue(response);
-    await expect(chargerCollection("/api/ecritures")).rejects.toMatchObject({
-      statut: 502,
+  it("envoie le brouillon exact, la révision If-Match et la contrepassation metadata seule", async () => {
+    const post = vi.spyOn(http, "post").mockResolvedValue({ data: entry });
+    const put = vi.spyOn(http, "put").mockResolvedValue({ data: entry });
+    const del = vi.spyOn(http, "delete").mockResolvedValue({ status: 204 });
+    const draft = { ...entry, id: "13", lignes: entry.lignes.map((line) => ({ ...line, ordre: 99 })) };
+    await accounting.creerEcriture(draft);
+    expect(post).toHaveBeenCalledWith("/api/ecritures", {
+      journalId: "12", dateEcriture: "2026-12-05", libelleEcriture: "Vente",
+      referencePiece: null, datePiece: null,
+      lignes: [
+        { compteId: "11", debitCentimes: 10025, creditCentimes: 0 },
+        { compteId: "16", debitCentimes: 0, creditCentimes: 10025 },
+      ],
+    });
+    await accounting.modifierEcriture(draft);
+    expect(put.mock.calls[0][2]).toEqual({ headers: { "If-Match": '"' + entry.revision + '"' } });
+    await accounting.supprimerEcriture(entry.id, entry.revision);
+    expect(del).toHaveBeenCalledWith("/api/ecritures/13", { headers: { "If-Match": '"' + entry.revision + '"' } });
+    await accounting.validerEcriture(entry.id, entry.revision);
+    expect(post).toHaveBeenCalledWith("/api/ecritures/13/valider", undefined, {
+      headers: { "If-Match": '"' + entry.revision + '"' },
+    });
+    await accounting.contrepasserEcriture(entry.id, { dateEcriture: entry.dateEcriture, libelleEcriture: "Correction" });
+    expect(post).toHaveBeenCalledWith("/api/ecritures/13/contrepasser", {
+      dateEcriture: entry.dateEcriture, libelleEcriture: "Correction",
+    });
+    await accounting.modifierEcriture({ ...draft, contrepassationDeId: "10" });
+    expect(put.mock.calls[1][1]).toEqual({
+      journalId: "12", dateEcriture: entry.dateEcriture, libelleEcriture: entry.libelleEcriture,
+      referencePiece: null, datePiece: null,
+    });
+  });
+
+  it("propage le refus d'une mutation comptable", async () => {
+    const failure = new ServiceError("Écriture refusée", 422);
+    vi.spyOn(http, "post").mockRejectedValueOnce(failure);
+    await expect(accounting.creerEcriture(entry)).rejects.toBe(failure);
+  });
+
+  it("conserve les montants TVA signés et les données du conflit de prévisualisation", async () => {
+    const post = vi.spyOn(http, "post").mockResolvedValue({ data: snapshot });
+    expect(await accounting.creerDeclarationTva({
+      periodeDebut: snapshot.periodeDebut, periodeFin: snapshot.periodeFin,
+      tvaFactureeAttendueCentimes: -500, tvaRecuperableAttendueCentimes: -200,
+    })).toEqual(snapshot);
+    expect(post.mock.calls[0][1]).toEqual({
+      periodeDebut: "2026-12-01", periodeFin: "2026-12-31",
+      tvaFactureeAttendueCentimes: -500, tvaRecuperableAttendueCentimes: -200,
+    });
+    const error = new AxiosError("Conflict");
+    error.response = { status: 409, data: { code: "TVA_PREVIEW_CHANGED",
+      tvaCollecteeCentimes: -450, tvaDeductibleCentimes: -200, montantNetCentimes: -250 } };
+    expect(traduireErreur(error).donnees).toMatchObject({
+      code: "TVA_PREVIEW_CHANGED", montantNetCentimes: -250,
     });
   });
 });

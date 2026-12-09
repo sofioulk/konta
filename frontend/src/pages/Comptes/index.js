@@ -6,17 +6,11 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { useData } from "@/context/DataContext";
 import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
-const types = [
-  "Actif",
-  "Passif",
-  "Trésorerie",
-  "Charges",
-  "Produits",
-  "Capitaux",
-];
+import { typePourNumero, typesCompte, utilisationCompte } from "@/domain/selectors";
 export default function Comptes() {
   const formRef = useRef(null);
   const focusValidation = useRef(false);
+  const actionInFlight = useRef(false);
   const d = useData(),
     nav = useNavigate(),
     [q, setQ] = useState(""),
@@ -27,8 +21,21 @@ export default function Comptes() {
     [fieldErrors, setFieldErrors] = useState({}),
     [busy, setBusy] = useState(false),
     [confirm, setConfirm] = useState(false),
-    usageCounts = new Map(),
-    usage = (id) => usageCounts.get(id) ?? 0,
+    [conflict, setConflict] = useState(false),
+    [pendingClose, setPendingClose] = useState(false),
+    protections = new Map(d.comptes.map((compte) => [compte.id, utilisationCompte(compte, d.ecritures)])),
+    original = selected?.id ? d.comptes.find((c) => c.id === selected.id) : null,
+    protection = original ? protections.get(original.id) : null,
+    typeDerive = typePourNumero(selected?.numeroCompte),
+    numeroVerrouille = Boolean(selected?.id && (!original || protection.numeroVerrouille)),
+    libelleVerrouille = Boolean(selected?.id && (!original || protection.libelleVerrouille)),
+    peutEnregistrer = Boolean(selected && (!selected.id || original) && !pendingClose &&
+      (!selected.id || selected.numeroCompte !== original?.numeroCompte ||
+        selected.libelleCompte.trim() !== original?.libelleCompte) &&
+      !(numeroVerrouille && libelleVerrouille) &&
+      (!numeroVerrouille || selected.numeroCompte === original?.numeroCompte) &&
+      (!libelleVerrouille || selected.libelleCompte.trim() === original?.libelleCompte)),
+    peutSupprimer = Boolean(original && !pendingClose && !protection.suppressionVerrouillee),
     rows = d.comptes
       .filter(
         (c) =>
@@ -38,12 +45,6 @@ export default function Comptes() {
             .includes(q.toLowerCase()),
       )
       .sort((a, b) => a[sort].localeCompare(b[sort], "fr"));
-  for (const ecriture of d.ecritures)
-    for (const ligne of ecriture.lignes)
-      usageCounts.set(
-        ligne.compteId,
-        (usageCounts.get(ligne.compteId) ?? 0) + 1,
-      );
   useEffect(() => {
     if (focusValidation.current) {
       const target =
@@ -54,23 +55,49 @@ export default function Comptes() {
       focusValidation.current = false;
     }
   }, [fieldErrors, error]);
+  useEffect(() => {
+    setConfirm(false);
+  }, [original?.numeroCompte, original?.libelleCompte, protection?.lignes]);
+  useEffect(() => {
+    if (pendingClose && d.fraicheur === "fresh" && !d.reviewRequired) {
+      setSelected(null);
+      setPendingClose(false);
+    }
+  }, [pendingClose, d.fraicheur, d.reviewRequired]);
   const save = async (e) => {
     e.preventDefault();
-    if (!selected) return;
+    if (!peutEnregistrer || actionInFlight.current || d.mutationEnCours || d.reviewRequired) return;
+    const champs = {};
+    if (!typeDerive) champs.numeroCompte = "Numéro requis : 4 à 10 chiffres, commençant par 1 à 8.";
+    if (!selected.libelleCompte.trim() || selected.libelleCompte.trim().length > 255)
+      champs.libelleCompte = "Libellé requis (255 caractères maximum).";
+    if (Object.keys(champs).length) {
+      setFieldErrors(champs);
+      focusValidation.current = true;
+      return;
+    }
+    actionInFlight.current = true;
     setBusy(true);
     setError("");
     setFieldErrors({});
     focusValidation.current = false;
     try {
-      await d.enregistrerCompte(selected);
-      setSelected(null);
-      void d.rafraichir().catch(() => {});
+      const saisie = { ...selected,
+        numeroCompte: numeroVerrouille ? original.numeroCompte : selected.numeroCompte,
+        libelleCompte: libelleVerrouille ? original.libelleCompte : selected.libelleCompte.trim() };
+      if (selected.id) await d.modifierCompte(saisie);
+      else await d.creerCompte(saisie);
+      setConflict(false);
+      setPendingClose(true);
     } catch (e) {
       const result = lireErreurFormulaire(e);
       setError(result.message);
+      setConflict(traduireErreur(e).statut === 409 ||
+        (Boolean(selected.id) && traduireErreur(e).statut === 404));
       focusValidation.current = true;
       setFieldErrors(result.champs);
     } finally {
+      actionInFlight.current = false;
       setBusy(false);
     }
   };
@@ -92,10 +119,11 @@ export default function Comptes() {
               setError("");
               setFieldErrors({});
               setConfirm(false);
+              setConflict(false);
+              setPendingClose(false);
               setSelected({
                 numeroCompte: "",
                 libelleCompte: "",
-                typeCompte: "Actif",
               });
             }}
           >
@@ -113,7 +141,7 @@ export default function Comptes() {
           onChange={(e) => setQ(e.target.value)}
         />
         <div className="chips">
-          {["Tous", ...types].map((t) => (
+          {["Tous", ...typesCompte].map((t) => (
             <button
               aria-pressed={t === type}
               key={t}
@@ -155,18 +183,18 @@ export default function Comptes() {
                 <td className="mono">{c.numeroCompte}</td>
                 <td>{c.libelleCompte}</td>
                 <td>
-                  <span className={"badge account-type type-" + c.typeCompte}>
+                  <span className={"badge account-type type-" + c.numeroCompte[0]}>
                     {c.typeCompte}
                   </span>
                 </td>
                 <td className="muted">
-                  {usage(c.id) > 0 ? (
+                  {protections.get(c.id).lignes > 0 ? (
                     <span className="inline-flex items-center gap-2">
                       <Lock size={13} />
-                      {usage(c.id)} ligne{usage(c.id) > 1 ? "s" : ""}
+                      {protections.get(c.id).lignes} ligne{protections.get(c.id).lignes > 1 ? "s" : ""}
                     </span>
                   ) : (
-                    "Libre"
+                    protections.get(c.id).racineTva ? "TVA protégée" : "Libre"
                   )}
                 </td>
                 <td>
@@ -185,6 +213,8 @@ export default function Comptes() {
                       setError("");
                       setFieldErrors({});
                       setConfirm(false);
+                      setConflict(false);
+                      setPendingClose(false);
                     }}
                   >
                     <ChevronRight size={16} />
@@ -204,11 +234,15 @@ export default function Comptes() {
         <Dialog
           className="account-drawer"
           titre={
-            d.comptes.some((c) => c.id === selected.id)
+            selected.id
               ? "Détail du compte"
               : "Nouveau compte"
           }
-          fermer={() => setSelected(null)}
+          fermer={() => {
+            if (busy) return;
+            setSelected(null);
+            setPendingClose(false);
+          }}
         >
           <form ref={formRef} className="auth-form" onSubmit={save}>
             <label className="label">
@@ -217,13 +251,14 @@ export default function Comptes() {
                 className="input"
                 aria-label="Numéro de compte"
                 value={selected.numeroCompte}
-                disabled={usage(selected.id) > 0}
+                disabled={numeroVerrouille || busy}
                 aria-invalid={Boolean(fieldErrors.numeroCompte)}
                 aria-describedby={
                   fieldErrors.numeroCompte ? "account-number-error" : undefined
                 }
                 onChange={(e) => {
                   setSelected({ ...selected, numeroCompte: e.target.value });
+                  setConfirm(false);
                   setFieldErrors((errors) => ({
                     ...errors,
                     numeroCompte: undefined,
@@ -242,12 +277,14 @@ export default function Comptes() {
                 className="input"
                 aria-label="Libellé du compte"
                 value={selected.libelleCompte}
+                disabled={libelleVerrouille || busy}
                 aria-invalid={Boolean(fieldErrors.libelleCompte)}
                 aria-describedby={
                   fieldErrors.libelleCompte ? "account-label-error" : undefined
                 }
                 onChange={(e) => {
                   setSelected({ ...selected, libelleCompte: e.target.value });
+                  setConfirm(false);
                   setFieldErrors((errors) => ({
                     ...errors,
                     libelleCompte: undefined,
@@ -261,40 +298,17 @@ export default function Comptes() {
               )}
             </label>
             <label className="label">
-              Type
-              <select
-                aria-label="Type de compte"
-                className="select"
-                value={selected.typeCompte}
-                aria-invalid={Boolean(fieldErrors.typeCompte)}
-                aria-describedby={
-                  fieldErrors.typeCompte ? "account-type-error" : undefined
-                }
-                onChange={(e) => {
-                  setSelected({
-                    ...selected,
-                    typeCompte: e.target.value,
-                  });
-                  setFieldErrors((errors) => ({
-                    ...errors,
-                    typeCompte: undefined,
-                  }));
-                }}
-              >
-                {types.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-              {fieldErrors.typeCompte && (
-                <small id="account-type-error" className="field-error">
-                  {fieldErrors.typeCompte}
-                </small>
-              )}
+              Type calculé
+              <span className="input" aria-label="Type calculé">
+                {typeDerive ?? "Saisissez un numéro valide"}
+              </span>
             </label>
-            {usage(selected.id) > 0 && (
+            {selected.id && (numeroVerrouille || libelleVerrouille || !original) && (
               <p className="muted">
-                Ce compte est utilisé dans {usage(selected.id)} lignes. Sa
-                suppression est verrouillée.
+                {!original ? "Ce compte n’est plus présent dans le registre. Actualisez les données." :
+                  protection.valide ? "Compte lié à une écriture validée : numéro, libellé et suppression verrouillés." :
+                    protection.racineTva ? "Compte TVA protégé : numéro et suppression verrouillés. Le libellé reste modifiable tant qu’aucune écriture validée ne l’utilise." :
+                      "Compte utilisé dans un brouillon : numéro et suppression verrouillés. Le libellé reste modifiable."}
               </p>
             )}
             {error && (
@@ -302,27 +316,65 @@ export default function Comptes() {
                 {error}
               </p>
             )}
-            <div className="actions">
-              <Button type="submit" variant="primary" disabled={busy}>
-                Enregistrer
+            {original && ((numeroVerrouille && selected.numeroCompte !== original.numeroCompte) ||
+              (libelleVerrouille && selected.libelleCompte !== original.libelleCompte)) && (
+              <p className="error" role="alert" tabIndex={-1}>
+                La protection a changé. Votre saisie est conservée. Valeurs enregistrées :
+                {" "}{original.numeroCompte} — {original.libelleCompte}.{" "}
+                <button type="button" className="text-btn" onClick={() => {
+                  setSelected((current) => ({ ...current,
+                    numeroCompte: numeroVerrouille ? original.numeroCompte : current.numeroCompte,
+                    libelleCompte: libelleVerrouille ? original.libelleCompte : current.libelleCompte }));
+                  setConfirm(false);
+                }}>Reprendre les valeurs protégées</button>
+              </p>
+            )}
+            {pendingClose && (
+              <p className="muted" role="status">
+                Opération enregistrée. Vérifiez le registre avant de continuer.
+              </p>
+            )}
+            {conflict && (
+              <Button type="button" disabled={busy || d.actualisation}
+                onClick={() => void d.rafraichir()
+                  .then(() => { setConflict(false); setConfirm(false); })
+                  .catch((e) => setError(traduireErreur(e).message))}>
+                Actualiser le registre sans effacer la saisie
               </Button>
-              {d.comptes.some((c) => c.id === selected.id) && (
+            )}
+            {d.reviewRequired && d.fraicheur === "fresh" && (
+              <Button type="button" onClick={d.confirmerRevue}>
+                J’ai examiné le registre et ma saisie
+              </Button>
+            )}
+            <div className="actions">
+              {peutEnregistrer && (
+                <Button type="submit" variant="primary" disabled={busy || d.mutationEnCours || d.reviewRequired}>
+                  Enregistrer
+                </Button>
+              )}
+              {selected.id && peutSupprimer && (
                 <Button
                   type="button"
-                  disabled={busy || usage(selected.id) > 0}
+                  disabled={busy || d.mutationEnCours || d.reviewRequired}
                   onClick={async () => {
+                    if (actionInFlight.current || d.mutationEnCours) return;
                     if (!confirm) {
                       setConfirm(true);
                       return;
                     }
+                    actionInFlight.current = true;
                     setBusy(true);
+                    setError("");
                     try {
                       await d.supprimerCompte(selected.id);
-                      setSelected(null);
-                      void d.rafraichir().catch(() => {});
+                      setConflict(false);
+                      setPendingClose(true);
                     } catch (e) {
                       setError(traduireErreur(e).message);
+                      setConflict([404, 409].includes(traduireErreur(e).statut));
                     } finally {
+                      actionInFlight.current = false;
                       setBusy(false);
                     }
                   }}

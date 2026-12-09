@@ -1,6 +1,7 @@
 /** @import { Compte, Ecriture, Periode } from "@/types" */
 import { additionnerCentimes } from "@/utils/money";
 import { verifierIntegrite } from "./entryValidation";
+import { historiqueValide } from "./selectors";
 
 /**
  * @typedef {Object} LigneBalance
@@ -21,13 +22,14 @@ import { verifierIntegrite } from "./entryValidation";
  * @property {string[]} ecrituresDesequilibrees
  */
 
-export function calculerBalance(comptes, ecritures, periode, journaux) {
+export function calculerBalance(comptes, ecritures, periode, journaux, anomalies) {
+  const validees = historiqueValide(ecritures, periode.fin);
   const lignes = comptes
     .map((compte) => {
       let initial = 0;
       let debit = 0;
       let credit = 0;
-      for (const ecriture of ecritures) {
+      for (const ecriture of validees) {
         for (const ligne of ecriture.lignes) {
           if (ligne.compteId !== compte.id) continue;
           if (ecriture.dateEcriture < periode.debut) {
@@ -53,13 +55,7 @@ export function calculerBalance(comptes, ecritures, periode, journaux) {
         soldeDebiteurCentimes: Math.max(0, solde),
         soldeCrediteurCentimes: Math.max(0, -solde),
       };
-    })
-    .filter(
-      (l) =>
-        l.soldeInitialCentimes ||
-        l.mouvementDebitCentimes ||
-        l.mouvementCreditCentimes,
-    );
+    });
   const totalDebitCentimes = lignes.reduce(
     (total, ligne) => additionnerCentimes(total, ligne.mouvementDebitCentimes),
     0,
@@ -68,7 +64,7 @@ export function calculerBalance(comptes, ecritures, periode, journaux) {
     (total, ligne) => additionnerCentimes(total, ligne.mouvementCreditCentimes),
     0,
   );
-  const ecrituresDesequilibrees = verifierIntegrite(
+  const ecrituresDesequilibrees = anomalies ?? verifierIntegrite(
     ecritures,
     comptes,
     journaux,
@@ -79,6 +75,7 @@ export function calculerBalance(comptes, ecritures, periode, journaux) {
     totalDebitCentimes,
     totalCreditCentimes,
     equilibree:
+      lignes.reduce((total, ligne) => additionnerCentimes(total, ligne.soldeInitialCentimes), 0) === 0 &&
       totalDebitCentimes === totalCreditCentimes &&
       lignes.reduce(
         (total, ligne) =>

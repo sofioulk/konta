@@ -3,7 +3,7 @@ import {
   comptesDemo,
   ecrituresDemo,
   journauxDemo,
-} from "@/services/mock/demoData";
+} from "@/test/fixtures/accounting";
 import { formatMoney } from "@/utils/money";
 import { validerEcriture } from "./entryValidation";
 import { calculerGrandLivre } from "./ledger";
@@ -17,7 +17,6 @@ describe("domaine comptable", () => {
     expect(
       validerEcriture(
         ecrituresDemo[0],
-        ecrituresDemo,
         comptesDemo,
         journauxDemo,
       ),

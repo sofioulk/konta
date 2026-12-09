@@ -2,18 +2,26 @@ import { Fragment, useState } from "react";
 import { Printer, ChevronDown, CircleCheck } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
+import { ReportState } from "@/components/ui/StateView";
 import { useRapports } from "@/hooks/useRapports";
 import { formatDate, periodLabel } from "@/utils/dates";
 import { formatAmount, formatMoney } from "@/utils/money";
-import { journalColor, totaux } from "@/domain/selectors";
+import { journalColor, numeroDefinitif, totaux } from "@/domain/selectors";
 export default function JournalComptable() {
   const d = useRapports();
   const [closed, setClosed] = useState([]);
+  const [journalId, setJournalId] = useState("");
+  if (d.etatRapport !== "valid")
+    return <div className="page journal-book"><ReportState rapport={d} /></div>;
+  const journal = d.journaux.find((j) => j.id === journalId);
+  const entries = journal ? d.entries.filter((e) => e.journalId === journal.id) : d.entries;
+  const total = totaux(entries);
+  const scope = journal ? `${journal.codeJournal} · ${journal.libelleJournal}` : "Tous les journaux";
   return (
     <div className="page journal-book">
       <PageHeader
         titre="Journal comptable"
-        description={"Ordre chronologique · " + periodLabel(d.periode)}
+        description={`Ordre chronologique · ${periodLabel(d.periode)} · ${scope} · montants en DH`}
         actions={
           <Button onClick={() => print()}>
             <Printer size={15} />
@@ -21,6 +29,19 @@ export default function JournalComptable() {
           </Button>
         }
       />
+      <div className="filters" data-noprint>
+        <div className="chips" role="group" aria-label="Filtrer par journal">
+          <button type="button" aria-pressed={!journal} onClick={() => setJournalId("")}>
+            Tous les journaux
+          </button>
+          {d.journaux.map((j) => (
+            <button type="button" key={j.id} aria-pressed={journal?.id === j.id}
+              onClick={() => setJournalId(j.id)}>
+              {j.codeJournal} · {j.libelleJournal}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="glass table-wrap">
         <table>
           <thead>
@@ -32,7 +53,7 @@ export default function JournalComptable() {
             </tr>
           </thead>
           <tbody>
-            {d.entries.map((e) => {
+            {entries.map((e) => {
               const j = d.journaux.find((j) => j.id === e.journalId),
                 t = totaux([e]),
                 isClosed = closed.includes(e.id);
@@ -60,18 +81,19 @@ export default function JournalComptable() {
                         <strong className="mono">
                           {formatDate(e.dateEcriture)}
                         </strong>
-                        <strong className="mono">{e.reference}</strong>
+                        <strong className="mono">{numeroDefinitif(e, j)}</strong>
                         <span
                           className="journal-badge"
                           style={{ color: journalColor(j?.codeJournal ?? "") }}
                         >
                           {j?.codeJournal}
                         </span>
+                        <span>Pièce : {e.referencePiece}</span>
                         <span>{e.libelleEcriture}</span>
                       </button>
                     </td>
                   </tr>
-                  {e.lignes.map((l) => {
+                  {[...e.lignes].sort((a, b) => a.ordre - b.ordre).map((l) => {
                     const c = d.comptes.find((c) => c.id === l.compteId);
                     return (
                       <tr
@@ -113,15 +135,20 @@ export default function JournalComptable() {
             <tr>
               <td />
               <th>
-                Totaux de la période <CircleCheck size={14} className="green" />
+                Totaux de la période · {scope}{" "}
+                {entries.length > 0 && total.debitCentimes === total.creditCentimes && (
+                  <CircleCheck size={14} className="green" aria-label="Débits et crédits égaux pour la sélection" />
+                )}
               </th>
-              <th className="mono">{formatMoney(d.totaux.debitCentimes)}</th>
-              <th className="mono">{formatMoney(d.totaux.creditCentimes)}</th>
+              <th className="mono">{formatMoney(total.debitCentimes)}</th>
+              <th className="mono">{formatMoney(total.creditCentimes)}</th>
             </tr>
           </tfoot>
         </table>
-        {!d.entries.length && (
-          <div className="empty">Aucune écriture sur la période.</div>
+        {!entries.length && (
+          <div className="empty">{d.entries.length
+            ? "Aucune écriture validée ne correspond au journal sélectionné pour cette période."
+            : "Aucune écriture validée pour cette période."}</div>
         )}
       </div>
     </div>

@@ -7,136 +7,172 @@ import {
   useState,
 } from "react";
 import { accountingService } from "@/services";
-import { traduireErreur } from "@/services/errors";
+import { ServiceError, traduireErreur, lireErreurFormulaire } from "@/services/errors";
+import { currentSessionGeneration } from "@/services/api/httpClient";
 import { useAuth } from "./AuthContext";
+
 const C = createContext(null);
+const emptyRegister = { comptes: [], journaux: [], ecritures: [] };
+
 export function DataProvider({ children }) {
   const { utilisateur } = useAuth();
+  const generation = currentSessionGeneration();
   return (
-    <DataSession key={utilisateur?.id ?? "anonymous"}>{children}</DataSession>
+    <DataSession key={`${utilisateur?.id ?? "anonymous"}:${generation}`}
+      ownerId={utilisateur?.id} generation={generation}>
+      {children}
+    </DataSession>
   );
 }
-function DataSession({ children }) {
-  const { utilisateur } = useAuth();
-  const [data, setData] = useState({
-    comptes: [],
-    journaux: [],
-    ecritures: [],
-  });
+
+function DataSession({ children, ownerId, generation }) {
+  const [data, setData] = useState(emptyRegister);
+  const [fraicheur, setFraicheur] = useState("loading");
   const [chargement, setChargement] = useState(true);
   const [actualisation, setActualisation] = useState(false);
+  const [mutationEnCours, setMutationEnCours] = useState(false);
   const [erreur, setErreur] = useState(null);
   const [erreurActualisation, setErreurActualisation] = useState(null);
+  const [reviewRequired, setReviewRequired] = useState(false);
+  const reviewPending = useRef(false);
+  const freshness = useRef("loading");
   const version = useRef(0);
-  const mounted = useRef(false);
+  const mounted = useRef(true);
   const hasLoaded = useRef(false);
-  const chargerDonnees = async () => {
-    const [comptes, journaux, ecritures] = await Promise.all([
-      accountingService.listerComptes(),
-      accountingService.listerJournaux(),
-      accountingService.listerEcritures(),
-    ]);
-    return { comptes, journaux, ecritures };
+  const mutationInFlight = useRef(false);
+  const active = () => mounted.current && generation === currentSessionGeneration();
+  const changeFreshness = (value) => {
+    freshness.current = value;
+    setFraicheur(value);
   };
-  const rafraichir = useCallback(async () => {
+
+  const loadRegister = useCallback(async (afterMutation = false) => {
+    if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
     const requestVersion = ++version.current;
     const initial = !hasLoaded.current;
     if (initial) setChargement(true);
     else setActualisation(true);
-    setErreurActualisation(null);
+    if (!afterMutation && freshness.current === "fresh") setErreurActualisation(null);
+    const current = () => active() && requestVersion === version.current;
     try {
-      const result = await chargerDonnees();
-      if (mounted.current && requestVersion === version.current) {
+      const result = await accountingService.chargerRegistre(ownerId);
+      if (current()) {
         setData(result);
-        setErreur(null);
         hasLoaded.current = true;
+        changeFreshness("fresh");
+        setErreur(null);
+        setErreurActualisation(null);
       }
-    } catch (e) {
-      if (mounted.current && requestVersion === version.current) {
-        if (initial) setErreur(traduireErreur(e).message);
-        else setErreurActualisation(traduireErreur(e).message);
+    } catch (error) {
+      if (current()) {
+        const message = lireErreurFormulaire(error).message;
+        if (afterMutation) {
+          reviewPending.current = true;
+          setReviewRequired(true);
+        }
+        changeFreshness(initial ? "error" : freshness.current === "uncertain" ? "uncertain" : "stale");
+        if (initial) setErreur(message);
+        else setErreurActualisation(afterMutation
+          ? `Opération enregistrée, mais les données doivent être actualisées. ${message}`
+          : freshness.current === "uncertain"
+            ? `Résultat de l’opération toujours incertain. Rechargez le registre. ${message}`
+            : `Données non vérifiées. Actualisez le registre. ${message}`);
       }
-      throw e;
+      throw error;
     } finally {
-      if (mounted.current && requestVersion === version.current) {
+      if (current()) {
         setChargement(false);
         setActualisation(false);
       }
     }
-  }, []);
+  }, [ownerId, generation]);
+
+  const rafraichir = useCallback(async () => {
+    if (mutationInFlight.current)
+      throw new ServiceError("Une opération comptable est en cours.", 409);
+    return loadRegister();
+  }, [loadRegister]);
+
   useEffect(() => {
     mounted.current = true;
-    if (!utilisateur) return;
-    void rafraichir().catch(() => {});
+    if (ownerId) void loadRegister().catch(() => {});
     return () => {
       mounted.current = false;
       version.current++;
     };
-  }, [utilisateur?.id, rafraichir]);
-  const enregistrer = async (e) => {
-    version.current++;
+  }, [ownerId, loadRegister]);
+
+  const mutate = async (request) => {
+    if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
+    if (mutationInFlight.current)
+      throw new ServiceError("Une opération comptable est déjà en cours.", 409);
+    if (freshness.current !== "fresh" || reviewPending.current)
+      throw new ServiceError("Actualisez le registre avant de continuer.", 409);
+    mutationInFlight.current = true;
+    version.current++; // Invalidate reads started before this write.
     setActualisation(false);
-    const saved = data.ecritures.some((x) => x.id === e.id)
-      ? await accountingService.modifierEcriture(e)
-      : await accountingService.creerEcriture(e);
-    setData((d) => ({
-      ...d,
-      ecritures: [...d.ecritures.filter((x) => x.id !== saved.id), saved],
-    }));
-    return saved;
+    setMutationEnCours(true);
+    try {
+      const result = await request();
+      if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
+      try {
+        await loadRegister(true);
+      } catch {
+        // The write was confirmed. Keep its result and the last coherent register.
+      }
+      if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
+      return result;
+    } catch (error) {
+      const status = traduireErreur(error).statut;
+      if (active() && (status == null || status >= 500 || status === 412)) {
+        changeFreshness(status === 412 ? "stale" : "uncertain");
+        reviewPending.current = true;
+        setReviewRequired(true);
+        setErreurActualisation(
+          status === 412
+            ? "L’écriture a changé. Rechargez le registre et examinez sa version actuelle avant une nouvelle action."
+            : "Résultat de l’opération incertain. Rechargez le registre avant toute autre action.",
+        );
+      }
+      throw error;
+    } finally {
+      mutationInFlight.current = false;
+      if (active()) setMutationEnCours(false);
+    }
   };
-  const supprimer = async (id) => {
-    version.current++;
-    setActualisation(false);
-    await accountingService.supprimerEcriture(id);
-    setData((d) => ({
-      ...d,
-      ecritures: d.ecritures.filter((e) => e.id !== id),
-    }));
+
+  const value = {
+    ...data,
+    fraicheur,
+    registreVide: fraicheur === "fresh" &&
+      !data.comptes.length && !data.journaux.length && !data.ecritures.length,
+    chargement,
+    actualisation,
+    mutationEnCours,
+    erreur,
+    erreurActualisation,
+    reviewRequired,
+    confirmerRevue: () => {
+      if (freshness.current === "fresh") {
+        reviewPending.current = false;
+        setReviewRequired(false);
+      }
+    },
+    rafraichir,
+    creerCompte: (compte) => mutate(() => accountingService.enregistrerCompte(compte, false)),
+    modifierCompte: (compte) => mutate(() => accountingService.enregistrerCompte(compte, true)),
+    supprimerCompte: (id) => mutate(() => accountingService.supprimerCompte(id)),
+    creerEcriture: (entry) => mutate(() => accountingService.creerEcriture(entry)),
+    modifierEcriture: (entry) => mutate(() => accountingService.modifierEcriture(entry)),
+    supprimerEcriture: (id, revision) => mutate(() => accountingService.supprimerEcriture(id, revision)),
+    validerEcriture: (id, revision) => mutate(() => accountingService.validerEcriture(id, revision)),
+    contrepasserEcriture: (id, metadata) => mutate(() => accountingService.contrepasserEcriture(id, metadata)),
   };
-  const enregistrerCompte = async (compte) => {
-    version.current++;
-    setActualisation(false);
-    const saved = await accountingService.enregistrerCompte(
-      compte,
-      data.comptes.some((item) => item.id === compte.id),
-    );
-    setData((current) => ({
-      ...current,
-      comptes: [...current.comptes.filter((item) => item.id !== saved.id), saved],
-    }));
-    return saved;
-  };
-  const supprimerCompte = async (id) => {
-    version.current++;
-    setActualisation(false);
-    await accountingService.supprimerCompte(id);
-    setData((current) => ({
-      ...current,
-      comptes: current.comptes.filter((item) => item.id !== id),
-    }));
-  };
-  return (
-    <C.Provider
-      value={{
-        ...data,
-        chargement,
-        actualisation,
-        erreur,
-        erreurActualisation,
-        rafraichir,
-        enregistrer,
-        supprimer,
-        enregistrerCompte,
-        supprimerCompte,
-      }}
-    >
-      {children}
-    </C.Provider>
-  );
+  return <C.Provider value={value}>{children}</C.Provider>;
 }
+
 export const useData = () => {
-  const v = useContext(C);
-  if (!v) throw new Error("DataProvider manquant");
-  return v;
+  const value = useContext(C);
+  if (!value) throw new Error("DataProvider manquant");
+  return value;
 };

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ServiceError, lireErreurFormulaire } from "./errors";
+import { traduireErreur } from "./errors";
+import { AxiosError } from "axios";
 
 describe("erreurs de validation Laravel", () => {
   it("associe name, password et les lignes imbriquées aux contrôles frontend", () => {
@@ -39,4 +41,33 @@ describe("erreurs de validation Laravel", () => {
       champs: {},
     });
   });
+
+  it("affiche le détail français d’une erreur d’intégrité du registre", () => {
+    const message = "Données comptables incohérentes : le type enregistré d’un compte comptable ne correspond pas à son numéro.";
+    const error = new AxiosError("Request failed");
+    error.response = { status: 422, data: { message, errors: { comptes: [message] } } };
+    expect(lireErreurFormulaire(traduireErreur(error))).toMatchObject({
+      message, champs: { comptes: message },
+    });
+  });
+});
+it.each([401, 419, 404, 409, 412, 422, 428, 429])(
+  "conserve le statut HTTP %i et les données structurées",
+  (status) => {
+    const error = new AxiosError("Server error");
+    error.response = {
+      status,
+      data: { code: "TVA_PREVIEW_CHANGED", montantNetCentimes: -25,
+        errors: { dateEcriture: ["Date invalide."] } },
+    };
+    const translated = traduireErreur(error);
+    expect(translated.statut).toBe(status);
+    expect(translated.donnees.code).toBe("TVA_PREVIEW_CHANGED");
+    expect(translated.champs.dateEcriture).toEqual(["Date invalide."]);
+  },
+);
+it("distingue une erreur réseau d'une collection vide", () => {
+  const translated = traduireErreur(new AxiosError("Network Error"));
+  expect(translated.statut).toBeUndefined();
+  expect(translated.message).toContain("Connexion");
 });

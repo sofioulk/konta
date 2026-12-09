@@ -5,10 +5,11 @@ import { MagneticButton } from "@/components/motion/MagneticButton";
 import { LoginNetwork } from "@/components/motion/LoginNetwork";
 import { useAuth } from "@/context/AuthContext";
 import { lireErreurFormulaire } from "@/services/errors";
-import { configuration, modeDemo } from "@/services";
 import { ParticleFlight } from "@/components/motion/ParticleFlight";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Logo } from "@/components/brand/Logo";
+const incorrectCredentials = "Adresse e-mail ou mot de passe incorrect.";
+const incorrectConfirmation = "Les mots de passe ne correspondent pas.";
 export function AuthPage({ inscription = false }) {
   const form = useRef(null);
   const focusValidation = useRef(false);
@@ -16,24 +17,26 @@ export function AuthPage({ inscription = false }) {
   const [flight, setFlight] = useState(null);
   const [destination, setDestination] = useState(null);
   const [nom, setNom] = useState(""),
-    [email, setEmail] = useState(
-      inscription ? "" : configuration.identifiants.email,
-    ),
-    [pwd, setPwd] = useState(
-      inscription ? "" : configuration.identifiants.motDePasse,
-    ),
+    [email, setEmail] = useState(""),
+    [pwd, setPwd] = useState(""),
+    [confirmation, setConfirmation] = useState(""),
     [show, setShow] = useState(false),
     [error, setError] = useState(""),
     [fieldErrors, setFieldErrors] = useState({}),
     [busy, setBusy] = useState(false),
     auth = useAuth(),
     nav = useNavigate(),
-    loc = useLocation(),
-    strength =
-      Number(pwd.length >= 8) +
-      Number(/[A-Z]/.test(pwd)) +
-      Number(/\d/.test(pwd)) +
-      Number(/[^A-Za-z0-9]/.test(pwd));
+    loc = useLocation();
+  const blocked = busy || auth.chargement || auth.deconnexionEnCours || auth.logoutUnconfirmed || auth.sessionChanged;
+  const requested = loc.state?.from;
+  const returnTo = requested?.pathname?.startsWith("/") &&
+    !requested.pathname.startsWith("//") &&
+    !["/connexion", "/inscription"].includes(requested.pathname)
+    ? requested.pathname + (requested.search ?? "") : "/";
+  useEffect(() => {
+    if (!auth.chargement && auth.utilisateur && !busy && destination === null)
+      nav(returnTo, { replace: true });
+  }, [auth.chargement, auth.utilisateur, busy, destination, nav, returnTo]);
   useEffect(() => {
     if (destination === null) return;
     const timer = setTimeout(() => nav(destination), reduced ? 0 : 720);
@@ -50,28 +53,58 @@ export function AuthPage({ inscription = false }) {
   }, [fieldErrors, error]);
   const submit = async (e) => {
     e.preventDefault();
-    if (busy || auth.chargement) return;
+    if (blocked) return;
     setBusy(true);
     setError("");
     setFieldErrors({});
     focusValidation.current = false;
     try {
-      if (inscription) await auth.inscription(nom, email, pwd);
+      if (inscription) {
+        const validation = {};
+        // Laravel's string min/max rules count Unicode code points, not UTF-16 units.
+        const length = [...pwd].length;
+        if (length < 15)
+          validation.pwd = "Le mot de passe doit contenir au moins 15 caractères.";
+        else if (length > 128)
+          validation.pwd = "Le mot de passe ne doit pas dépasser 128 caractères.";
+        if (pwd !== confirmation) validation.confirmation = incorrectConfirmation;
+        if (Object.keys(validation).length) {
+          setFieldErrors(validation);
+          focusValidation.current = true;
+          return;
+        }
+        await auth.inscription(nom, email, pwd, confirmation);
+      }
       else await auth.connexion(email, pwd);
       if (form.current && !reduced)
         setFlight(form.current.getBoundingClientRect());
-      setDestination(
-        (loc.state?.from?.pathname ?? "/") + (loc.state?.from?.search ?? ""),
-      );
+      setDestination(returnTo);
     } catch (e) {
       const result = lireErreurFormulaire(e, {
         name: "nom",
         password: "pwd",
-        passwordConfirmation: "pwd",
+        passwordConfirmation: "confirmation",
       });
-      setError(result.message);
+      if (inscription && result.champs.pwd === incorrectConfirmation) {
+        result.champs.confirmation = result.champs.pwd;
+        delete result.champs.pwd;
+      }
+      let message = result.message;
+      if (Object.keys(result.champs).length) {
+        message = Object.entries(result.champs)
+          .filter(([field]) => !["nom", "email", "pwd", "confirmation"].includes(field))
+          .map(([, text]) => text).join(" ");
+      } else if (!inscription && e.statut === 422) {
+        message = incorrectCredentials;
+      } else if (e.statut === 429) {
+        message = "Trop de tentatives. Réessayez dans un instant.";
+      } else if (e.statut == null || e.statut >= 500) {
+        message = "Impossible de joindre le serveur. Réessayez.";
+      }
+      setError(message);
       focusValidation.current = true;
       setFieldErrors(result.champs);
+    } finally {
       setBusy(false);
     }
   };
@@ -94,13 +127,14 @@ export function AuthPage({ inscription = false }) {
         <form
           ref={form}
           className={
-            "auth-card glass" + (destination !== null ? " dissolving" : "")
+            "auth-card glass" + (inscription ? " auth-card--registration" : "") +
+            (destination !== null ? " dissolving" : "")
           }
           onSubmit={submit}
         >
-          <h2>Bienvenue sur Konta</h2>
+          <h2>{inscription ? "Créez votre espace KONTA" : "Bienvenue sur Konta"}</h2>
           <p className="muted">
-            Connectez-vous à l’espace de {configuration.entreprise}.
+            {inscription ? "Votre comptabilité commence ici." : "Connectez-vous à votre espace KONTA."}
           </p>
           <div className="segmented auth-tabs">
             <Link className={!inscription ? "selected" : ""} to="/connexion">
@@ -129,6 +163,8 @@ export function AuthPage({ inscription = false }) {
                   }
                   placeholder="Votre nom"
                   required
+                  minLength={2}
+                  maxLength={255}
                 />
                 {fieldErrors.nom && (
                   <small id="auth-nom-error" className="field-error">
@@ -148,12 +184,14 @@ export function AuthPage({ inscription = false }) {
                 onChange={(e) => {
                   setEmail(e.target.value);
                   setFieldErrors((errors) => ({ ...errors, email: undefined }));
+                  if (error === incorrectCredentials) setError("");
                 }}
                 aria-invalid={Boolean(fieldErrors.email)}
                 aria-describedby={
                   fieldErrors.email ? "auth-email-error" : undefined
                 }
                 required
+                maxLength={inscription ? 255 : undefined}
               />
               {fieldErrors.email && (
                 <small id="auth-email-error" className="field-error">
@@ -174,14 +212,14 @@ export function AuthPage({ inscription = false }) {
                   value={pwd}
                   onChange={(e) => {
                     setPwd(e.target.value);
-                    setFieldErrors((errors) => ({ ...errors, pwd: undefined }));
+                    setFieldErrors((errors) => ({ ...errors, pwd: undefined, confirmation: undefined }));
+                    if (error === incorrectCredentials) setError("");
                   }}
                   aria-invalid={Boolean(fieldErrors.pwd)}
                   aria-describedby={
                     fieldErrors.pwd ? "auth-pwd-error" : undefined
                   }
                   required
-                  minLength={6}
                 />
                 <button
                   type="button"
@@ -203,58 +241,61 @@ export function AuthPage({ inscription = false }) {
               )}
             </label>
             {inscription && (
-              <div>
-                <div className="strength">
-                  {[0, 1, 2, 3].map((i) => (
-                    <span key={i} className={i < strength ? "filled" : ""} />
-                  ))}
-                </div>
-                <small className="muted">
-                  Robustesse :{" "}
-                  {
-                    ["Très faible", "Faible", "Moyen", "Bon", "Excellent"][
-                      strength
-                    ]
-                  }
-                </small>
+              <label className="label">
+                Confirmer le mot de passe
+                <input
+                  className="input"
+                  aria-label="Confirmer le mot de passe"
+                  type={show ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={confirmation}
+                  onChange={(e) => {
+                    setConfirmation(e.target.value);
+                    setFieldErrors((errors) => ({ ...errors, confirmation: undefined }));
+                  }}
+                  aria-invalid={Boolean(fieldErrors.confirmation)}
+                  aria-describedby={fieldErrors.confirmation ? "auth-confirmation-error" : undefined}
+                  required
+                />
+                {fieldErrors.confirmation && (
+                  <small id="auth-confirmation-error" className="field-error">
+                    {fieldErrors.confirmation}
+                  </small>
+                )}
+              </label>
+            )}
+            {inscription && (
+              <small className="muted">
+                De 15 à 128 caractères. Privilégiez une phrase de passe et évitez les motifs répétés.
+              </small>
+            )}
+            {(error || auth.erreur) && !auth.deconnexionEnCours && !auth.logoutUnconfirmed && (
+              <div className="error" role="alert" tabIndex={-1}>
+                {auth.erreur || error}
               </div>
             )}
-            {(error || auth.erreur) && (
-              <div className="error" role="alert" tabIndex={-1}>
-                {error || auth.erreur}
-              </div>
+            {(auth.erreur || auth.deconnexionEnCours) && (
+              <button type="button" className="text-btn" onClick={auth.logoutUnconfirmed ? auth.reessayerDeconnexion : auth.reessayerSession}
+                disabled={busy || auth.chargement || auth.deconnexionEnCours}>
+                {auth.deconnexionEnCours ? "Déconnexion en cours…"
+                  : auth.logoutUnconfirmed ? "Réessayer la déconnexion"
+                    : auth.sessionChanged ? "Continuer avec le compte connecté"
+                      : "Réessayer la connexion au serveur"}
+              </button>
             )}
             <MagneticButton
               type="submit"
               variant="primary"
-              disabled={busy || auth.chargement}
+              disabled={blocked}
             >
               {busy
-                ? "Connexion…"
+                ? inscription ? "Création…" : "Connexion…"
                 : inscription
                   ? "Créer mon espace"
                   : "Se connecter"}
               <ArrowRight size={16} />
             </MagneticButton>
-            <div className="row-between">
-              <button
-                type="button"
-                className="text-btn"
-                onClick={() => setError("La récupération du mot de passe n’est pas disponible dans cette version.")}
-              >
-                Mot de passe oublié ?
-              </button>
-              {modeDemo && (
-                <small className="muted">Connexion de démonstration</small>
-              )}
-            </div>
           </div>
-          {modeDemo && (
-            <p className="auth-note">
-              Prototype : aucune donnée n’est envoyée. Toute adresse valide et
-              un mot de passe de 6 caractères minimum ouvrent la démo.
-            </p>
-          )}
         </form>
       </section>
     </div>

@@ -1,23 +1,31 @@
+const MAX = 9007199254740991;
+export class MonetaryLimitError extends Error {}
 const entier = (value) => {
-  if (!Number.isSafeInteger(value))
-    throw new Error("Montant hors limites : centimes entiers requis.");
+  if (!Number.isSafeInteger(value) || Math.abs(value) > MAX)
+    throw new MonetaryLimitError("Montant hors limites : centimes entiers requis.");
   return value;
 };
 export const additionnerCentimes = (total, montant) =>
   entier(entier(total) + entier(montant));
-export const formatAmount = (v) =>
-  new Intl.NumberFormat("fr-FR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })
-    .format(entier(v) / 100)
-    .replace(/[\u202f\u00a0]/g, " ");
+export const formatAmount = (v) => {
+  const amount = BigInt(entier(v));
+  const absolute = amount < 0n ? -amount : amount;
+  const whole = Number(absolute / 100n);
+  const fraction = String(absolute % 100n).padStart(2, "0");
+  return (amount < 0n ? "-" : "") +
+    new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 })
+      .format(whole).replace(/[\u202f\u00a0]/g, " ") + "," + fraction;
+};
 export const formatMoney = (v) => formatAmount(v) + " DH";
 export const dhToCentimes = (value) => {
-  const s = value.trim().replace(/\s/g, "").replace(",", ".");
-  if (!/^\d+(\.\d{0,2})?$/.test(s)) throw new Error("Montant invalide.");
+  const input = value.trim();
+  if (!/^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[,.]\d{1,2})?$/.test(input))
+    throw new Error("Montant invalide.");
+  const s = input.replace(/[ \u00a0\u202f]/g, "").replace(",", ".");
   const [u, d = ""] = s.split(".");
-  return entier(Number(u) * 100 + Number(d.padEnd(2, "0")));
+  const cents = BigInt(u) * 100n + BigInt(d.padEnd(2, "0") || "0");
+  if (cents > BigInt(MAX)) throw new Error("Montant hors limites.");
+  return Number(cents);
 };
 export const parseMoneyInput = (v) => {
   if (!v.trim()) return 0;
@@ -29,5 +37,8 @@ export const parseMoneyInput = (v) => {
 };
 export const centimesToDhInput = (v) => {
   entier(v);
-  return Math.floor(v / 100) + "," + String(v % 100).padStart(2, "0");
+  const amount = BigInt(v);
+  const absolute = amount < 0n ? -amount : amount;
+  return (amount < 0n ? "-" : "") + String(absolute / 100n) +
+    "," + String(absolute % 100n).padStart(2, "0");
 };
