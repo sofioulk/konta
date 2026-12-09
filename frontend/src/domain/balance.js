@@ -55,13 +55,7 @@ export function calculerBalance(comptes, ecritures, periode, journaux, anomalies
         soldeDebiteurCentimes: Math.max(0, solde),
         soldeCrediteurCentimes: Math.max(0, -solde),
       };
-    })
-    .filter(
-      (l) =>
-        l.soldeInitialCentimes ||
-        l.mouvementDebitCentimes ||
-        l.mouvementCreditCentimes,
-    );
+    });
   const totalDebitCentimes = lignes.reduce(
     (total, ligne) => additionnerCentimes(total, ligne.mouvementDebitCentimes),
     0,
@@ -71,7 +65,7 @@ export function calculerBalance(comptes, ecritures, periode, journaux, anomalies
     0,
   );
   const ecrituresDesequilibrees = anomalies ?? verifierIntegrite(
-    validees,
+    ecritures,
     comptes,
     journaux,
     periode.fin,
@@ -81,6 +75,7 @@ export function calculerBalance(comptes, ecritures, periode, journaux, anomalies
     totalDebitCentimes,
     totalCreditCentimes,
     equilibree:
+      lignes.reduce((total, ligne) => additionnerCentimes(total, ligne.soldeInitialCentimes), 0) === 0 &&
       totalDebitCentimes === totalCreditCentimes &&
       lignes.reduce(
         (total, ligne) =>

@@ -16,6 +16,8 @@ import { comparerEcritures, comparerEcrituresComptables, historiqueValide } from
  * @property {Compte} compte
  * @property {number} soldeOuvertureCentimes
  * @property {LigneGrandLivre[]} lignes
+ * @property {number} totalDebitCentimes
+ * @property {number} totalCreditCentimes
  * @property {number} soldeClotureCentimes
  */
 
@@ -30,6 +32,7 @@ export function calculerGrandLivre(compte, ecritures, periode, journaux) {
       0,
     );
   let solde = soldeOuvertureCentimes;
+  let totalDebitCentimes = 0, totalCreditCentimes = 0;
   const lignes = [];
   const ecrituresPeriode = validees
     .filter(
@@ -41,6 +44,8 @@ export function calculerGrandLivre(compte, ecritures, periode, journaux) {
       (a, b) => a.ordre - b.ordre,
     )) {
       if (ligne.compteId !== compte.id) continue;
+      totalDebitCentimes = additionnerCentimes(totalDebitCentimes, ligne.debitCentimes);
+      totalCreditCentimes = additionnerCentimes(totalCreditCentimes, ligne.creditCentimes);
       solde = additionnerCentimes(
         solde,
         ligne.debitCentimes - ligne.creditCentimes,
@@ -58,6 +63,8 @@ export function calculerGrandLivre(compte, ecritures, periode, journaux) {
     compte,
     soldeOuvertureCentimes,
     lignes,
+    totalDebitCentimes,
+    totalCreditCentimes,
     soldeClotureCentimes: solde,
   };
 }

@@ -1,6 +1,6 @@
 import { AxiosError } from "axios";
 import { expect, it, vi } from "vitest";
-import { advanceSessionGeneration, http, onSessionExpired } from "./httpClient";
+import { advanceSessionGeneration, http, onSessionExpired, setExpectedOwnerId } from "./httpClient";
 
 const rejectWith = (url, status, method = "get", attempt = vi.fn()) =>
   http.request({
@@ -81,5 +81,36 @@ it.each([401, 419])("ignore un HTTP %i issu d'une ancienne session", async (stat
     expect(listener).not.toHaveBeenCalled();
   } finally {
     unsubscribe();
+  }
+});
+
+it("envoie le propriétaire sur les lectures et mutations protégées, avec découverte séparée", async () => {
+  const owner = "9007199254740993";
+  setExpectedOwnerId(owner);
+  const adapter = async (config) => ({ data: null, status: 200, headers: {}, config });
+  try {
+    for (const [url, method] of [
+      ["/api/registre", "get"], ["/api/comptes", "get"], ["/api/journaux", "get"],
+      ["/api/ecritures", "get"], ["/api/declarations-tva", "get"],
+      ["/api/user", "patch"], ["/api/comptes", "post"], ["/api/comptes/1", "put"],
+      ["/api/comptes/1", "delete"], ["/api/ecritures", "post"], ["/api/ecritures/1", "put"],
+      ["/api/ecritures/1", "delete"], ["/api/ecritures/1/valider", "post"],
+      ["/api/ecritures/1/contrepasser", "post"], ["/api/declarations-tva", "post"],
+      ["/api/logout", "post"],
+    ]) {
+      const response = await http.request({ url, method, adapter });
+      expect(response.config.headers.get("X-Konta-Expected-User")).toBe(owner);
+    }
+    for (const [url, method] of [["/api/user", "get"], ["/api/login", "post"],
+      ["/api/register", "post"], ["/sanctum/csrf-cookie", "get"]]) {
+      const response = await http.request({ url, method, adapter });
+      expect(response.config.headers.has("X-Konta-Expected-User")).toBe(false);
+    }
+    const response = await http.post("/api/logout", undefined, {
+      adapter, headers: { "X-Konta-Expected-User": "7" },
+    });
+    expect(response.config.headers.get("X-Konta-Expected-User")).toBe("7");
+  } finally {
+    setExpectedOwnerId(null);
   }
 });

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { EntryDetail } from "@/components/accounting/EntryDetail";
@@ -8,7 +8,7 @@ import { useData } from "@/context/DataContext";
 import { usePeriod, periodeVersBornes } from "@/context/PeriodContext";
 import { formatDate, periodLabel } from "@/utils/dates";
 import { formatAmount } from "@/utils/money";
-import { filtrerEcritures, journalColor, numeroDefinitif, statutEcriture, totaux } from "@/domain/selectors";
+import { filtrerEcritures, identificationEcriture, journalColor, statutEcriture, totaux } from "@/domain/selectors";
 
 export default function Liste() {
   const d = useData();
@@ -23,8 +23,6 @@ export default function Liste() {
   const periodEntries = d.ecritures.filter((e) =>
     e.dateEcriture >= bounds.debut && e.dateEcriture <= bounds.fin);
   const rows = filtrerEcritures(d.ecritures, d.comptes, d.journaux, bounds, code, status, q);
-  const identification = (e) => e.validatedAt === null ? statutEcriture(e, d.ecritures) :
-    numeroDefinitif(e, d.journaux.find((j) => j.id === e.journalId));
   const showDetail = (id) => setParams((previous) => {
     const next = new URLSearchParams(previous);
     next.set("detail", id);
@@ -35,15 +33,20 @@ export default function Liste() {
     next.delete("detail");
     return next;
   });
+  const setJournalFilter = (journalCode) => setParams((previous) => {
+    const next = new URLSearchParams(previous);
+    if (journalCode) next.set("journal", journalCode);
+    else next.delete("journal");
+    return next;
+  });
   return (
     <div className="page entries-page">
       <PageHeader titre="Écritures"
         description={`${rows.length} écriture${rows.length > 1 ? "s" : ""} · ${periodLabel(periode)} · brouillons et écritures validées`}
-        actions={<Link className="btn btn-primary" to="/ecritures/nouvelle"><Plus size={16} />Nouvelle écriture</Link>}
       />
       <div className="filters">
         <input className="input" aria-label="Rechercher une écriture"
-          placeholder="Libellé, pièce, numéro ou compte…" value={q}
+          placeholder="Libellé, pièce, numéro, ID de brouillon ou compte…" value={q}
           onChange={(e) => setQ(e.target.value)} />
         <div className="chips" aria-label="Statut des écritures">
           {[["all", "Toutes"], ["draft", "Brouillons"], ["validated", "Validées"]].map(([value, label]) => (
@@ -51,10 +54,10 @@ export default function Liste() {
           ))}
         </div>
         <div className="chips" aria-label="Filtrer par journal">
-          <button aria-pressed={!code} onClick={() => setParams({})}>Tous les journaux</button>
+          <button aria-pressed={!code} onClick={() => setJournalFilter(null)}>Tous les journaux</button>
           {d.journaux.map((j) => (
             <button key={j.id} aria-pressed={code === j.codeJournal}
-              onClick={() => setParams({ journal: j.codeJournal })}>{j.codeJournal} · {j.libelleJournal}</button>
+              onClick={() => setJournalFilter(j.codeJournal)}>{j.codeJournal} · {j.libelleJournal}</button>
           ))}
         </div>
       </div>
@@ -63,17 +66,23 @@ export default function Liste() {
           <thead><tr><th>Date comptable</th><th>Identification</th><th>Pièce</th><th>Journal</th><th>Libellé</th><th>Statut</th><th>Débit</th><th>Crédit</th><th /></tr></thead>
           <tbody>{rows.map((e) => {
             const j = d.journaux.find((x) => x.id === e.journalId);
-            const t = totaux([e]);
+            let t, erreurTotaux;
+            try { t = totaux([e]); }
+            catch (error) { erreurTotaux = error.message; }
             const draft = e.validatedAt === null;
             return <tr key={e.id}>
               <td className="mono">{formatDate(e.dateEcriture)}</td>
-              <td><button className="text-btn mono" onClick={() => showDetail(e.id)}>{identification(e)}</button></td>
+              <td><button className="text-btn mono" onClick={() => showDetail(e.id)}>{identificationEcriture(e, j)}</button></td>
               <td>{e.referencePiece ?? "—"}</td>
               <td><span className="journal-badge" style={{ color: journalColor(j?.codeJournal ?? "") }}>{j?.codeJournal}</span></td>
               <td>{e.libelleEcriture}<small className="muted block">{e.lignes.length} lignes</small></td>
               <td>{statutEcriture(e, d.ecritures)}</td>
-              <td className="mono">{formatAmount(t.debitCentimes)}</td>
-              <td className="mono">{formatAmount(t.creditCentimes)}</td>
+              {erreurTotaux ? <td colSpan={2} className="error" role="alert">
+                Totaux indisponibles : {erreurTotaux}
+              </td> : <>
+                <td className="mono">{formatAmount(t.debitCentimes)}</td>
+                <td className="mono">{formatAmount(t.creditCentimes)}</td>
+              </>}
               <td>{draft && <Link className="icon-btn" aria-label={`Modifier le brouillon ${e.id}`}
                 to={`/ecritures/${e.id}/modifier`}><Pencil size={16} /></Link>}</td>
             </tr>;

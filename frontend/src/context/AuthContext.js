@@ -17,22 +17,55 @@ import {
 } from "@/services/api/httpClient";
 
 const C = createContext(null);
+const pendingLogoutKey = "konta-pending-logout";
+const logoutUnconfirmedMessage = "Impossible de confirmer la déconnexion. Votre accès local reste fermé. Réessayez.";
+
+function lireDeconnexionEnAttente() {
+  if (typeof window === "undefined") return null;
+  try {
+    const ownerId = window.sessionStorage.getItem(pendingLogoutKey);
+    return ownerId === null || /^[1-9][0-9]*$/.test(ownerId) ? ownerId : "";
+  } catch {
+    return ""; // Unknown storage state requires explicit session verification.
+  }
+}
+
+function memoriserDeconnexion(ownerId) {
+  try {
+    if (ownerId === null) window.sessionStorage.removeItem(pendingLogoutKey);
+    else window.sessionStorage.setItem(pendingLogoutKey, ownerId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function AuthProvider({ children }) {
   const transition = useRef(false);
-  const [logoutUnconfirmed, setLogoutUnconfirmed] = useState(false);
-  const logoutPending = useRef(false);
+  const [initialLogout] = useState(lireDeconnexionEnAttente);
+  const [logoutState, setLogoutState] = useState(
+    initialLogout === null ? "idle" : initialLogout ? "unconfirmed" : "changed",
+  );
+  const logoutPending = useRef(initialLogout);
   const [utilisateur, setUtilisateur] = useState(null);
-  const [chargement, setChargement] = useState(true);
-  const [erreur, setErreur] = useState(null);
+  const [chargement, setChargement] = useState(initialLogout === null);
+  const [erreur, setErreur] = useState(initialLogout === null ? null
+    : initialLogout ? logoutUnconfirmedMessage
+      : "Le stockage de session est indisponible ou invalide. Confirmez le compte connecté avant de continuer.");
 
-  const restaurer = useCallback(async () => {
-    if (transition.current || logoutPending.current) return;
+  const restaurer = useCallback(async (resoudreSession = false) => {
+    if (transition.current || (logoutPending.current && !resoudreSession)) return;
     const generation = advanceSessionGeneration();
     setChargement(true);
     setErreur(null);
     try {
       const user = await authService.utilisateur();
       if (generation === currentSessionGeneration()) {
+        if (resoudreSession) {
+          memoriserDeconnexion(null);
+          logoutPending.current = null;
+        }
+        setLogoutState("idle");
         setExpectedOwnerId(user?.id ?? null);
         setUtilisateur(user);
       }
@@ -45,15 +78,17 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    void restaurer();
+    if (initialLogout === null) void restaurer();
     return () => { advanceSessionGeneration(); };
-  }, [restaurer]);
+  }, [initialLogout, restaurer]);
 
   useEffect(() => onSessionExpired((error, generation) => {
     if (generation !== currentSessionGeneration()) return;
     advanceSessionGeneration();
     setExpectedOwnerId(null);
     setUtilisateur(null);
+    setLogoutState(error.donnees?.code === "SESSION_CHANGED" ? "changed"
+      : logoutPending.current ? "unconfirmed" : "idle");
     setChargement(false);
     setErreur(error.message);
   }), []);
@@ -71,7 +106,7 @@ export function AuthProvider({ children }) {
   };
 
   const authenticate = async (request) => {
-    if (logoutPending.current)
+    if (logoutPending.current || logoutState === "changed")
       throw new ServiceError("Confirmez la déconnexion avant de vous reconnecter.", 409);
     const generation = beginTransition();
     try {
@@ -86,32 +121,48 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const logout = async (ownerId, verifierSession = false) => {
+    const generation = beginTransition();
+    logoutPending.current = ownerId;
+    const persisted = memoriserDeconnexion(ownerId);
+    setLogoutState("pending");
+    try {
+      await authService.deconnexion(ownerId, { verifierSession });
+    } catch (e) {
+      if (generation !== currentSessionGeneration()) return false;
+      const error = traduireErreur(e);
+      if (error.statut !== 401) {
+        if (error.donnees?.code === "SESSION_CHANGED") {
+          setLogoutState("changed");
+          setErreur(error.message);
+        } else {
+          setLogoutState("unconfirmed");
+          setErreur(logoutUnconfirmedMessage + (persisted ? ""
+            : " Le navigateur ne peut pas mémoriser cette déconnexion. Évitez de recharger la page avant sa confirmation."));
+        }
+        return false;
+      }
+    } finally {
+      transition.current = false;
+    }
+    if (generation !== currentSessionGeneration()) return false;
+    memoriserDeconnexion(null);
+    logoutPending.current = null;
+    setLogoutState("idle");
+    return true;
+  };
+
   const value = useMemo(() => ({
     utilisateur,
     chargement,
     erreur,
-    logoutUnconfirmed,
-    reessayerSession: restaurer,
-    reessayerDeconnexion: async () => {
-      if (!logoutPending.current || transition.current) return false;
-      transition.current = true;
-      try {
-        await authService.deconnexion();
-        logoutPending.current = false;
-        setLogoutUnconfirmed(false);
-        setErreur(null);
-        return true;
-      } catch (e) {
-        if (traduireErreur(e).statut === 401) {
-          logoutPending.current = false;
-          setLogoutUnconfirmed(false);
-          setErreur(null);
-          return true;
-        }
-        return false;
-      } finally {
-        transition.current = false;
-      }
+    logoutUnconfirmed: logoutState === "unconfirmed",
+    deconnexionEnCours: logoutState === "pending",
+    sessionChanged: logoutState === "changed",
+    reessayerSession: () => restaurer(true),
+    reessayerDeconnexion: () => {
+      if (!logoutPending.current || transition.current) return Promise.resolve(false);
+      return logout(logoutPending.current, true);
     },
     modifierProfil: async (nom, nomEntreprise) => {
       const generation = currentSessionGeneration();
@@ -127,25 +178,9 @@ export function AuthProvider({ children }) {
       authenticate(() => authService.connexion(email, password)),
     inscription: (nom, email, password, confirmation) =>
       authenticate(() => authService.inscription(nom, email, password, confirmation)),
-    deconnexion: async () => {
-      beginTransition();
-      try {
-        await authService.deconnexion();
-        return true;
-      } catch (e) {
-        const error = traduireErreur(e);
-        if (error.statut !== 401)
-          logoutPending.current = true;
-        if (error.statut !== 401)
-          setLogoutUnconfirmed(true);
-        if (error.statut !== 401)
-          setErreur("Accès local fermé ; le serveur n’a pas confirmé la déconnexion.");
-        return error.statut === 401;
-      } finally {
-        transition.current = false;
-      }
-    },
-  }), [utilisateur, chargement, erreur, logoutUnconfirmed, restaurer]);
+    // Evaluate the intended owner before logout clears local authentication.
+    deconnexion: () => logout(utilisateur?.id),
+  }), [utilisateur, chargement, erreur, logoutState, restaurer]);
   return <C.Provider value={value}>{children}</C.Provider>;
 }
 export const useAuth = () => {

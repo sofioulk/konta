@@ -63,6 +63,7 @@ export function AppShell() {
   const auth = useAuth();
   const data = useData();
   const blocked = data.fraicheur !== "fresh";
+  const syncError = data.erreurActualisation || data.erreur;
   const companyName = auth.utilisateur?.nomEntreprise || "Mon entreprise";
   const [cmd, setCmd] = useState(false);
   const [more, setMore] = useState(false);
@@ -70,6 +71,8 @@ export function AppShell() {
   const [collapsed, setCollapsed] = useState(() => innerWidth < 1100);
   const navTo = useNavigate();
   const loc = useLocation();
+  const settingsPage = /^\/parametres\/?$/.test(loc.pathname);
+  const contentBlocked = blocked && !settingsPage;
   const current = nav.find(({ to }) =>
     to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(to),
   );
@@ -264,20 +267,27 @@ export function AppShell() {
             </div>
           </header>
           <main className="content">
-            {(blocked || data.reviewRequired) && (
-              <div className="error" role="alert" data-noprint>
-                {data.erreurActualisation || data.erreur ||
-                  (data.chargement ? "Chargement du registre…" : "Vérifiez le registre avant de continuer.")}{" "}
-                {blocked ? (
-                  <button className="btn" onClick={() => void data.rafraichir().catch(() => {})}
-                    disabled={data.actualisation || data.mutationEnCours}>Actualiser le registre</button>
-                ) : (
-                  <button className="btn" onClick={data.confirmerRevue}>J’ai vérifié le registre et ma saisie</button>
-                )}
-              </div>
+            {contentBlocked && !syncError && (
+              <p className="muted" role="status" data-noprint>
+                Chargement du registre comptable…
+              </p>
             )}
-            <div style={blocked ? { display: "none" } : undefined} inert={blocked ? true : undefined}
-              aria-hidden={blocked}>
+            {!settingsPage && (syncError || data.reviewRequired) &&
+              !data.chargement && !data.actualisation && !data.mutationEnCours && (
+              <p className="muted" role="alert" data-noprint>
+                {data.fraicheur === "uncertain" ? "Opération à vérifier." :
+                  syncError || "Vérifiez le registre avant de continuer."}{" "}
+                {blocked ? (
+                  <button className="text-btn" onClick={() => void data.rafraichir().catch(() => {})}>
+                    {data.reviewRequired ? "Recharger" : "Réessayer"}
+                  </button>
+                ) : (
+                  <button className="text-btn" onClick={data.confirmerRevue}>J’ai vérifié le registre et ma saisie</button>
+                )}
+              </p>
+            )}
+            <div style={contentBlocked ? { display: "none" } : undefined} inert={contentBlocked ? true : undefined}
+              aria-hidden={contentBlocked}>
             <div className="print-heading">
               KONTA — {current?.label}
               <p>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Printer, ShieldCheck } from "lucide-react";
+import { Printer } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ReportState } from "@/components/ui/StateView";
@@ -15,18 +15,12 @@ export default function Balance() {
   const classes = [
     ...new Set(d.comptes.map((compte) => compte.numeroCompte[0])),
   ].sort();
-  const rows = d.comptes
-    .map(
-      (compte) =>
-        d.balance.lignes.find((ligne) => ligne.compte.id === compte.id) ?? {
-          compte,
-          soldeInitialCentimes: 0,
-          mouvementDebitCentimes: 0,
-          mouvementCreditCentimes: 0,
-          soldeDebiteurCentimes: 0,
-          soldeCrediteurCentimes: 0,
-        },
-    )
+  const hasOpening = d.balance.lignes.some((ligne) => ligne.soldeInitialCentimes !== 0);
+  const hasMovements = d.balance.totalDebitCentimes !== 0 || d.balance.totalCreditCentimes !== 0;
+  const hasActivity = hasOpening || hasMovements;
+  const globalStatus = !d.balance.equilibree ? "Anomalie comptable globale" :
+    hasActivity ? "Balance globale équilibrée" : "Aucune activité comptable ni solde initial";
+  const rows = d.balance.lignes
     .filter(
       (ligne) =>
         (classe === "Toutes" || ligne.compte.numeroCompte.startsWith(classe)) &&
@@ -36,8 +30,8 @@ export default function Balance() {
           ligne.mouvementCreditCentimes),
     )
     .sort((a, b) => a.compte.numeroCompte.localeCompare(b.compte.numeroCompte));
-  const sum = (key) =>
-    rows.reduce((total, ligne) => additionnerCentimes(total, ligne[key]), 0);
+  const sum = (value) =>
+    rows.reduce((total, ligne) => additionnerCentimes(total, value(ligne)), 0);
   const amount = (value) => (value ? formatAmount(value) : "—");
   return (
     <div className="page balance-page">
@@ -45,31 +39,24 @@ export default function Balance() {
         titre="Balance générale"
         description={periodLabel(d.periode) + " · montants en DH"}
         actions={
-          <>
-            <span
-              className={d.balance.equilibree ? "integrity badge" : "error"}
-              role="status"
-            >
-              <ShieldCheck size={16} />
-              {d.balance.equilibree
-                ? "Balance équilibrée"
-                : "Anomalie comptable"}
-            </span>
-            <Button onClick={() => print()}>
-              <Printer size={16} />
-              Imprimer
-            </Button>
-          </>
+          <Button onClick={() => print()}>
+            <Printer size={16} />
+            Imprimer
+          </Button>
         }
       />
       <p className="balance-print-scope">
         Portée :{" "}
         {classe === "Toutes" ? "toutes les classes" : `classe ${classe}`}
         {hide
-          ? " · comptes avec mouvement ou solde initial"
+          ? " · comptes sans solde ni mouvement masqués"
           : " · tous les comptes"}
-        . Les sous-totaux filtrés ne sont pas un contrôle global d’équilibre.
+        . Contrôle global : {globalStatus}.
+        Les sous-totaux filtrés ne sont pas un contrôle global d’équilibre.
       </p>
+      {hasOpening && !hasMovements && <p className="muted" role="status">
+        Aucun mouvement sur la période. Les soldes initiaux sont conservés dans les soldes finaux.
+      </p>}
       <div className="filters">
         <div className="chips">
           {["Toutes", ...classes].map((c) => (
@@ -96,13 +83,19 @@ export default function Balance() {
         <table>
           <thead>
             <tr>
-              <th>Numéro</th>
-              <th>Libellé</th>
-              <th>Solde initial</th>
-              <th>Total débit</th>
-              <th>Total crédit</th>
-              <th>Solde débiteur</th>
-              <th>Solde créditeur</th>
+              <th rowSpan={2} scope="col">Numéro</th>
+              <th rowSpan={2} scope="col">Libellé</th>
+              <th colSpan={2} scope="colgroup">Solde initial</th>
+              <th colSpan={2} scope="colgroup">Mouvements</th>
+              <th colSpan={2} scope="colgroup">Solde final</th>
+            </tr>
+            <tr>
+              <th scope="col">Débit</th>
+              <th scope="col">Crédit</th>
+              <th scope="col">Débit</th>
+              <th scope="col">Crédit</th>
+              <th scope="col">Débit</th>
+              <th scope="col">Crédit</th>
             </tr>
           </thead>
           <tbody>
@@ -119,14 +112,8 @@ export default function Balance() {
               >
                 <td className="mono">{l.compte.numeroCompte}</td>
                 <td>{l.compte.libelleCompte}</td>
-                <td className="mono">
-                  {amount(Math.abs(l.soldeInitialCentimes))}
-                  {l.soldeInitialCentimes
-                    ? l.soldeInitialCentimes > 0
-                      ? " D"
-                      : " C"
-                    : ""}
-                </td>
+                <td className="mono">{amount(Math.max(l.soldeInitialCentimes, 0))}</td>
+                <td className="mono">{amount(Math.max(-l.soldeInitialCentimes, 0))}</td>
                 <td className="mono">{amount(l.mouvementDebitCentimes)}</td>
                 <td className="mono">{amount(l.mouvementCreditCentimes)}</td>
                 <td className="mono">{amount(l.soldeDebiteurCentimes)}</td>
@@ -137,10 +124,12 @@ export default function Balance() {
           <tfoot>
             <tr>
               <th colSpan={2}>
-                Totaux{classe !== "Toutes" ? ` · classe ${classe}` : ""}
-                {hide ? " · comptes actifs" : ""}
+                {classe === "Toutes" && !hide ? "Totaux" : "Sous-totaux"}
+                {classe !== "Toutes" ? ` · classe ${classe}` : " · toutes les classes"}
+                {hide ? " · comptes avec solde ou mouvement" : ""}
               </th>
-              <th className="mono">{amount(sum("soldeInitialCentimes"))}</th>
+              <th className="mono">{formatAmount(sum((l) => Math.max(l.soldeInitialCentimes, 0)))}</th>
+              <th className="mono">{formatAmount(sum((l) => Math.max(-l.soldeInitialCentimes, 0)))}</th>
               {[
                 "mouvementDebitCentimes",
                 "mouvementCreditCentimes",
@@ -148,7 +137,7 @@ export default function Balance() {
                 "soldeCrediteurCentimes",
               ].map((k) => (
                 <th key={k} className="mono">
-                  {formatAmount(sum(k))}
+                  {formatAmount(sum((l) => l[k]))}
                 </th>
               ))}
             </tr>
@@ -157,13 +146,6 @@ export default function Balance() {
         {!rows.length && (
           <div className="empty">Aucun compte ne correspond aux filtres.</div>
         )}
-      </div>
-      <div hidden={d.balance.equilibree} className="error" role="status">
-        <ShieldCheck size={16} />
-        {d.balance.equilibree
-          ? "Contrôle d’intégrité : débits = crédits et soldes débiteurs = soldes créditeurs."
-          : "Anomalie comptable : " +
-            d.balance.ecrituresDesequilibrees.join(", ")}
       </div>
     </div>
   );

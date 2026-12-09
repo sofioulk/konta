@@ -127,7 +127,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
   const montantsInvalides = totauxSaisie.invalide;
   const validationErrors = validerEcriture({
     dateEcriture: date, datePiece: documentDate || null,
-    referencePiece: reference.trim() || null, libelleEcriture: label,
+    referencePiece: reference.trim() || null, libelleEcriture: label.trim(),
     journalId: journal, lignes: lignesCalculees,
   }, d.comptes, d.journaux);
   const change = (i, k, v) => {
@@ -172,7 +172,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
       setPeriode(confirmed.dateEcriture.slice(0, 7));
       setSaved(true);
     } catch (e) {
-      if ([409, 412].includes(traduireErreur(e).statut)) {
+      if ([404, 409, 412].includes(traduireErreur(e).statut)) {
         try { await d.rafraichir(); } catch { /* The register banner offers a retry. */ }
       }
       const result = lireErreurFormulaire(e, {
@@ -247,7 +247,6 @@ export function EntryForm({ existing, currentEntry, mode }) {
         Une contrepassation directe existe déjà. Examinez-la avant toute nouvelle action.
         <Link to={`/ecritures?detail=${directReversal.id}`}>Voir la contrepassation</Link>
       </div>}
-      <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }} data-review-version={reviewVersion}>
       <PageHeader
         titre={reversing ? "Créer une contrepassation" : linked ? "Modifier le brouillon de contrepassation" :
           mode === "edit" ? "Modifier le brouillon" : "Nouvelle écriture"}
@@ -256,7 +255,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
           : linked ? "Brouillon de contrepassation : seuls le journal, les dates, le libellé et la pièce sont modifiables."
             : "Brouillon : aucun mouvement comptabilisé. Chaque ligne porte un débit ou un crédit."}
         actions={
-          !linked && !reversing && <Button type="button" onClick={example}>
+          !linked && !reversing && <Button type="button" disabled={locked} onClick={example}>
             <Sparkles size={16} />
             Remplir un exemple
           </Button>
@@ -267,6 +266,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
       </Link></p>}
       <div className="form-grid">
         <div className="form-main">
+          <fieldset disabled={locked} className="entry-editable" data-review-version={reviewVersion}>
           <div className="glass card">
             <div className="entry-fields">
               <label className="label">
@@ -487,6 +487,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
               </div>
             </footer>
           </div>}
+          </fieldset>
           {errors.length > 0 && (
             <div role="alert" className="error" tabIndex={-1}>
               {errors.map((e, i) => (
@@ -506,7 +507,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
               type="submit"
               variant="primary"
               aria-label={reversing ? "Créer le brouillon de contrepassation" : "Enregistrer l’écriture"}
-              disabled={busy || d.mutationEnCours || saved}
+              disabled={locked}
             >
               <Check size={16} />
               {busy ? "Enregistrement…" : reversing ? "Créer le brouillon de contrepassation" : "Enregistrer"}
@@ -557,7 +558,6 @@ export function EntryForm({ existing, currentEntry, mode }) {
           <ParticleBurst />
         </>
       )}
-      </fieldset>
     </form>
   );
 }

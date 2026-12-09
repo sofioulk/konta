@@ -43,7 +43,11 @@ export default function Parametres() {
       setMsg("Profil enregistré.");
     } catch (e) {
       const result = lireErreurFormulaire(e, { name: "nom" });
-      setError(result.message);
+      setError(Object.keys(result.champs).length
+        ? Object.entries(result.champs)
+          .filter(([field]) => !["nom", "nomEntreprise"].includes(field))
+          .map(([, message]) => message).join(" ")
+        : result.message);
       focusValidation.current = true;
       setFieldErrors(result.champs);
     } finally {
@@ -71,13 +75,15 @@ export default function Parametres() {
         <form ref={formRef} className="glass card" onSubmit={save}>
           <h2>Profil</h2>
           <label className="label">
-            Nom
+            Nom complet
             <input
               className="input"
-              aria-label="Nom"
+              aria-label="Nom complet"
               value={nom}
+              disabled={busy}
               onChange={(e) => {
                 setNom(e.target.value);
+                setMsg("");
                 setFieldErrors((errors) => ({ ...errors, nom: undefined }));
               }}
               aria-invalid={Boolean(fieldErrors.nom)}
@@ -95,23 +101,29 @@ export default function Parametres() {
             )}
           </label>
           <label className="label">
-            E-mail
+            Adresse e-mail
             <input
               className="input"
-              aria-label="E-mail"
+              aria-label="Adresse e-mail"
               type="email"
               value={auth.utilisateur?.email ?? ""}
+              aria-describedby="profile-email-help"
               readOnly
             />
+            <small id="profile-email-help" className="muted">
+              L’adresse e-mail ne peut pas être modifiée ici.
+            </small>
           </label>
           <label className="label">
-            Entreprise (facultatif)
+            Nom de l’entreprise (facultatif)
             <input
               className="input"
-              aria-label="Entreprise"
+              aria-label="Nom de l’entreprise"
               value={nomEntreprise}
+              disabled={busy}
               onChange={(e) => {
                 setNomEntreprise(e.target.value);
+                setMsg("");
                 setFieldErrors((errors) => ({ ...errors, nomEntreprise: undefined }));
               }}
               aria-invalid={Boolean(fieldErrors.nomEntreprise)}
@@ -125,7 +137,7 @@ export default function Parametres() {
             )}
           </label>
           <Button type="submit" variant="primary" disabled={busy}>
-            Enregistrer
+            {busy ? "Enregistrement…" : "Enregistrer"}
           </Button>
         </form>
         <section className="glass card">
@@ -159,7 +171,6 @@ export default function Parametres() {
         <section className="glass card">
           <h2>Comptabilité</h2>
           {[
-            ["Entreprise", auth.utilisateur?.nomEntreprise || "Mon entreprise"],
             ["Devise", "MAD — Dirham marocain (DH)"],
             ["Référentiel", "CGNC simplifié"],
           ].map(([l, v]) => (
@@ -168,10 +179,6 @@ export default function Parametres() {
               <span>{v}</span>
             </div>
           ))}
-        </section>
-        <section className="glass card">
-          <h2>Application</h2>
-          <p className="muted">KONTA 1.0 · espace connecté.</p>
         </section>
       </div>
     </div>

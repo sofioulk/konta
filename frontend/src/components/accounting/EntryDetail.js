@@ -6,7 +6,7 @@ import { useData } from "@/context/DataContext";
 import { formatMoney } from "@/utils/money";
 import { formatDate } from "@/utils/dates";
 import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
-import { contrepassationDirecte, numeroDefinitif, statutEcriture, totaux } from "@/domain/selectors";
+import { contrepassationDirecte, identificationEcriture, numeroDefinitif, statutEcriture, totaux } from "@/domain/selectors";
 export function EntryDetail({ entry, fermer }) {
   const data = useData(),
     nav = useNavigate(),
@@ -23,10 +23,12 @@ export function EntryDetail({ entry, fermer }) {
   const journal = data.journaux.find((j) => j.id === current?.journalId);
   const original = data.ecritures.find((candidate) => candidate.id === current?.contrepassationDeId);
   const reversal = current ? contrepassationDirecte(current, data.ecritures) : null;
-  const title = !current ? "Écriture indisponible" : draft ? statutEcriture(current, data.ecritures) : numeroDefinitif(current, journal);
+  const title = !current ? "Écriture indisponible" : identificationEcriture(current, journal);
   const canAct = !busy && !data.mutationEnCours && !data.reviewRequired && data.fraicheur === "fresh";
   if (!current) return <Dialog titre={title} fermer={fermer}><p role="alert">Cette écriture a été supprimée du registre.</p></Dialog>;
-  const total = totaux([current]);
+  let total, erreurTotaux;
+  try { total = totaux([current]); }
+  catch (error) { erreurTotaux = error.message; }
   const startConfirmation = (action) => {
     setReviewedRevision(current.revision);
     setConfirm(action);
@@ -54,7 +56,7 @@ export function EntryDetail({ entry, fermer }) {
       const failure = traduireErreur(e);
       setError(lireErreurFormulaire(e).message);
       setConfirm(null);
-      if (failure.statut === 412 || failure.statut === 409) {
+      if ([404, 409, 412].includes(failure.statut)) {
         try { await data.rafraichir(); } catch { /* Retry through the register banner. */ }
       }
     } finally {
@@ -80,7 +82,7 @@ export function EntryDetail({ entry, fermer }) {
             numeroDefinitif(reversal, data.journaux.find((item) => item.id === reversal.journalId))}
         </Button></p>}
       <p>{current.libelleEcriture}</p>
-      <div className="table-wrap">
+      {erreurTotaux ? <p className="error" role="alert">Totaux indisponibles : {erreurTotaux}</p> : <div className="table-wrap">
         <table>
           <thead>
             <tr>
@@ -102,7 +104,7 @@ export function EntryDetail({ entry, fermer }) {
           </tbody>
           <tfoot><tr><th>Total</th><th>{formatMoney(total.debitCentimes)}</th><th>{formatMoney(total.creditCentimes)}</th></tr></tfoot>
         </table>
-      </div>
+      </div>}
       {draft && missingDocument && (
         <p role="status">Pour valider, renseignez {[
           !current.referencePiece?.trim() && "la référence de pièce",
@@ -141,6 +143,7 @@ export function EntryDetail({ entry, fermer }) {
             <Button disabled={!canAct} onClick={() => startConfirmation("delete")}>Supprimer</Button>
             <Button
               variant="primary"
+              disabled={!canAct}
               onClick={() => {
                 fermer();
                 nav("/ecritures/" + current.id + "/modifier");

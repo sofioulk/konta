@@ -195,3 +195,98 @@ test.describe("navigation mobile réelle", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test("COR-2 : sessions croisées et reprise de déconnexion après rechargement", async ({ page, context }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const suffix = Date.now();
+  const password = "Une phrase COR2 sûre !";
+  async function register(tab, name, email) {
+    await tab.goto("/inscription");
+    await tab.getByLabel("Nom complet").fill(name);
+    await tab.getByLabel("Adresse e-mail").fill(email);
+    await tab.getByLabel("Mot de passe", { exact: true }).fill(password);
+    await tab.getByLabel("Confirmer le mot de passe").fill(password);
+    await expect(tab.getByRole("button", { name: "Créer mon espace" })).toBeEnabled();
+    const response = tab.waitForResponse((r) => r.url().endsWith("/api/register") && r.request().method() === "POST", { timeout: 20000 });
+    await tab.getByRole("button", { name: "Créer mon espace" }).click();
+    const registered = await response;
+    expect(registered.status()).toBe(201);
+    const user = await registered.json();
+    expect(user.id).toMatch(/^[1-9][0-9]*$/);
+    await expect(tab.getByText(name, { exact: true }).first()).toBeVisible();
+    return user;
+  }
+  const first = await register(page, "COR2 Alpha", "cor2-a-" + suffix + "@example.invalid");
+  await page.goto("/comptes");
+  await expect(page.getByRole("heading", { name: "Plan comptable" })).toBeVisible();
+
+  // Two tabs share browser cookies, but the first tab still holds Alpha's UI state.
+  const other = await context.newPage();
+  await other.emulateMedia({ reducedMotion: "reduce" });
+  await other.goto("/");
+  await other.getByRole("button", { name: "Déconnexion", exact: true }).click();
+  await expect(other.getByRole("button", { name: "Se connecter", exact: true })).toBeVisible();
+  // Wait for logout confirmation before a hard navigation can interrupt its cleanup.
+  await expect(other.getByRole("button", { name: "Se connecter", exact: true })).toBeEnabled();
+  const email = "cor2-b-" + suffix + "@example.invalid";
+  const second = await register(other, "COR2 Bravo", email);
+  await expect(page.getByText("COR2 Alpha", { exact: true }).first()).toBeVisible();
+
+  const rejected = await page.evaluate(async ({ staleId }) => {
+    const { http } = await import("/src/services/api/httpClient.js");
+    const results = [];
+    // First read exercises the real client's automatically supplied owner header.
+    try { await http.get("/api/registre"); } catch (error) {
+      results.push({ status: error.statut, code: error.donnees?.code });
+    }
+    // Keep the original intended identity after the first conflict closes local access.
+    for (const [method, url, data] of [
+      ["get", "/api/declarations-tva"],
+      ["patch", "/api/user", { nom: "Modification interdite" }],
+      ["post", "/api/comptes", { numeroCompte: "8899", libelleCompte: "Compte interdit" }],
+      ["post", "/api/declarations-tva", { periodeDebut: "2026-12-01", periodeFin: "2026-12-31",
+        tvaFactureeAttendueCentimes: 0, tvaRecuperableAttendueCentimes: 0 }],
+      ["post", "/api/logout"],
+    ]) {
+      try { await http.request({ method, url, data, headers: { "X-Konta-Expected-User": staleId } }); }
+      catch (error) { results.push({ status: error.statut, code: error.donnees?.code }); }
+    }
+    return results;
+  }, { staleId: first.id });
+  expect(rejected).toEqual(Array.from({ length: 6 }, () => ({ status: 409, code: "SESSION_CHANGED" })));
+  await expect(page.getByRole("button", { name: "Continuer avec le compte connecté" })).toBeVisible();
+  await expect(page.getByText("COR2 Alpha", { exact: true })).toHaveCount(0);
+
+  const state = await other.evaluate(async ({ owner }) => {
+    const { http } = await import("/src/services/api/httpClient.js");
+    const profile = (await http.get("/api/user")).data;
+    const register = (await http.get("/api/registre", { headers: { "X-Konta-Expected-User": owner } })).data;
+    return { id: profile.id, name: profile.nom, forbiddenAccount: register.comptes.some((a) => a.numeroCompte === "8899") };
+  }, { owner: second.id });
+  expect(state).toEqual({ id: second.id, name: "COR2 Bravo", forbiddenAccount: false });
+
+  // Simulate an unconfirmed logout without changing the server's authenticated session.
+  await other.route("**/api/logout", (route) => route.abort("failed"));
+  await other.getByRole("button", { name: "Déconnexion", exact: true }).click();
+  await expect(other.getByRole("button", { name: "Réessayer la déconnexion" })).toBeVisible();
+  await other.reload();
+  await expect(other.getByRole("button", { name: "Réessayer la déconnexion" })).toBeVisible();
+  await expect(other.getByText("COR2 Bravo", { exact: true })).toHaveCount(0);
+  await other.unroute("**/api/logout");
+  const logout = other.waitForResponse((r) => r.url().endsWith("/api/logout") && r.request().method() === "POST");
+  await other.getByRole("button", { name: "Réessayer la déconnexion" }).click();
+  const loggedOut = await logout;
+  expect(loggedOut.status()).toBe(204);
+  expect(loggedOut.request().headers()["x-konta-expected-user"]).toBe(second.id);
+  const guestStatus = await other.evaluate(async () => {
+    const { http } = await import("/src/services/api/httpClient.js");
+    try { return (await http.get("/api/user")).status; } catch (error) { return error.statut; }
+  });
+  expect(guestStatus).toBe(401);
+  await other.getByLabel("Adresse e-mail").fill(email);
+  await other.getByLabel("Mot de passe", { exact: true }).fill(password);
+  await other.getByRole("button", { name: "Se connecter", exact: true }).click();
+  await expect(other.getByText("COR2 Bravo", { exact: true }).first()).toBeVisible();
+  await other.reload();
+  await expect(other.getByText("COR2 Bravo", { exact: true }).first()).toBeVisible();
+});

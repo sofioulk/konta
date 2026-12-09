@@ -54,6 +54,9 @@ export const journalColor = (code) =>
   `var(--journal-${["AC", "VE", "BQ", "CA", "OD"].includes(code) ? code : "OD"})`;
 export const numeroDefinitif = (ecriture, journal) =>
   `${journal?.codeJournal ?? "?"}-${String(ecriture.numeroEcriture).padStart(6, "0")}`;
+export const identificationEcriture = (ecriture, journal) =>
+  ecriture.validatedAt === null ? "Brouillon · ID " + ecriture.id :
+    numeroDefinitif(ecriture, journal);
 export const contrepassationDirecte = (ecriture, ecritures) =>
   ecritures.find((candidate) => candidate.contrepassationDeId === ecriture.id);
 export const statutEcriture = (ecriture, ecritures) => {
@@ -108,9 +111,9 @@ export const ecrituresValidees = (ecritures, bornes) =>
     (!bornes || (ecriture.dateEcriture >= bornes.debut && ecriture.dateEcriture <= bornes.fin)));
 export const historiqueValide = (ecritures, fin) =>
   ecrituresValidees(ecritures).filter((ecriture) => ecriture.dateEcriture <= fin);
-export const libelleRechercheEcriture = (ecriture) =>
-  [ecriture.numeroEcriture, ecriture.referencePiece, ecriture.libelleEcriture]
-    .filter(Boolean).join(" · ") || `Écriture ${ecriture.id}`;
+export const libelleRechercheEcriture = (ecriture, journal) =>
+  [identificationEcriture(ecriture, journal), ecriture.referencePiece, ecriture.libelleEcriture]
+    .filter(Boolean).join(" · ");
 export const filtrerEcritures = (ecritures, comptes, journaux, bornes, code, status, query) => {
   const text = query.toLocaleLowerCase("fr");
   return ecritures.filter((e) => {
@@ -119,6 +122,7 @@ export const filtrerEcritures = (ecritures, comptes, journaux, bornes, code, sta
     if (code && journal?.codeJournal !== code) return false;
     if (status !== "all" && (e.validatedAt === null ? "draft" : "validated") !== status) return false;
     const search = [e.libelleEcriture, e.referencePiece ?? "", e.numeroEcriture ?? "",
+      identificationEcriture(e, journal),
       ...e.lignes.flatMap((line) => {
         const account = comptes.find((c) => c.id === line.compteId);
         return [account?.numeroCompte ?? "", account?.libelleCompte ?? ""];
@@ -126,10 +130,5 @@ export const filtrerEcritures = (ecritures, comptes, journaux, bornes, code, sta
     return search.includes(text);
   }).sort((a, b) => comparerEcritures(b, a));
 };
-export const activiteJournauxValidee = (journaux, ecritures, bornes) => {
-  const validees = ecrituresValidees(ecritures, bornes);
-  return journaux.map((journal) => {
-    const entries = validees.filter((ecriture) => ecriture.journalId === journal.id);
-    return { journal, nombre: entries.length, montantCentimes: totaux(entries).debitCentimes };
-  });
-};
+export const activiteJournauxValidee = (journaux, ecritures, bornes) =>
+  activiteJournaux(journaux, ecrituresValidees(ecritures, bornes));

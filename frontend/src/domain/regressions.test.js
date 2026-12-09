@@ -1,4 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { NumberTicker } from "@/components/motion/NumberTicker";
+vi.mock("react", async (original) => ({
+  ...await original(), useEffect: vi.fn(), useState: vi.fn(),
+}));
+vi.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => false }));
 import {
   comptesDemo,
   ecrituresDemo,
@@ -21,6 +28,34 @@ const p = { debut: "2026-11-01", fin: "2026-11-30" },
   entry = () => structuredClone(ecrituresDemo[0]),
   validate = (e) =>
     validerEcriture(e, comptesDemo, journauxDemo);
+it.each([Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER, 123456, -123456, 0])(
+  "anime %s en centimes sûrs et termine sur le montant exact", (value) => {
+    let effect, frame, shown = 0;
+    const values = [];
+    const cancel = vi.fn();
+    vi.mocked(React.useEffect).mockImplementation((callback) => { effect = callback; });
+    vi.mocked(React.useState).mockImplementation(() => [shown, (amount) => {
+      values.push(amount); shown = amount;
+    }]);
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    vi.stubGlobal("requestAnimationFrame", (callback) => { frame = callback; return 1; });
+    vi.stubGlobal("cancelAnimationFrame", cancel);
+    try {
+      renderToStaticMarkup(<NumberTicker value={value} format={formatMoney} />);
+      const cleanup = effect();
+      for (let time = 0; time <= 1400; time += 20) frame(time);
+      expect(values.every(Number.isSafeInteger)).toBe(true);
+      expect(values.at(-1)).toBe(value);
+      if (value === 123456) expect(Math.max(...values)).toBeGreaterThan(value);
+      expect(renderToStaticMarkup(<NumberTicker value={value} format={formatMoney} />)).toBe(formatMoney(value));
+      cleanup();
+      expect(cancel).toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  },
+);
 describe("saisie et précision", () => {
   it.each(["abc", "1,234", "-5", "Infinity", "90071992547410"])(
     "refuse le montant %s sans casser la saisie",
@@ -98,10 +133,10 @@ describe("saisie et précision", () => {
 });
 describe("rapports sans perte de lignes", () => {
   it("recherche une écriture même sans numéro définitif ni pièce", () => {
-    expect(libelleRechercheEcriture({ id: "9", numeroEcriture: null,
-      referencePiece: null, libelleEcriture: "Brouillon" })).toBe("Brouillon");
-    expect(libelleRechercheEcriture({ id: "10", numeroEcriture: null,
-      referencePiece: null, libelleEcriture: "" })).toBe("Écriture 10");
+    expect(libelleRechercheEcriture({ id: "9", numeroEcriture: null, validatedAt: null,
+      referencePiece: null, libelleEcriture: "Brouillon" })).toBe("Brouillon · ID 9 · Brouillon");
+    expect(libelleRechercheEcriture({ id: "10", numeroEcriture: null, validatedAt: null,
+      referencePiece: null, libelleEcriture: "" })).toBe("Brouillon · ID 10");
   });
   it("ordonne deux écritures de même date par ID canonique sans référence", () => {
     const first = { ...entry(), id: "9", referencePiece: null };

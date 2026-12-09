@@ -36,6 +36,8 @@ function jsxInJavaScript() {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [jsxInJavaScript(), react()],
+  // Windows edits across Docker bind mounts can miss native file-change events.
+  server: { watch: { usePolling: true } },
   optimizeDeps: {
     rolldownOptions: { moduleTypes: { ".js": "jsx" } },
   },

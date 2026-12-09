@@ -1,5 +1,5 @@
 import { useSearchParams } from "react-router-dom";
-import { Printer } from "lucide-react";
+import { Printer, TriangleAlert } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ReportState } from "@/components/ui/StateView";
@@ -7,29 +7,29 @@ import { useRapports } from "@/hooks/useRapports";
 import { calculerGrandLivre } from "@/domain/ledger";
 import { LedgerLifeline } from "@/components/charts/LedgerLifeline";
 import { formatDate, periodLabel } from "@/utils/dates";
-import { formatMoney, formatAmount, additionnerCentimes } from "@/utils/money";
+import { formatMoney, formatAmount } from "@/utils/money";
+import { numeroDefinitif } from "@/domain/selectors";
 export default function GrandLivre() {
   const d = useRapports();
   const [params, setParams] = useSearchParams();
   if (d.etatRapport !== "valid")
-    return <div className="page"><ReportState rapport={d} /></div>;
+    return <div className="page ledger-page"><ReportState rapport={d} /></div>;
   const requestedId = params.get("compte");
-  const compte = requestedId
+  const compte = params.has("compte")
     ? d.comptes.find((c) => c.id === requestedId)
     : d.comptes[0];
-  const gl = compte ? calculerGrandLivre(compte, d.ecritures, d.bornes, d.journaux) : null;
+  const gl = compte ? calculerGrandLivre(compte, d.historique, d.bornes, d.journaux) : null;
   return (
-    <div className="page">
+    <div className="page ledger-page">
       <PageHeader
         titre="Grand livre"
         description={
           (compte
             ? compte.numeroCompte + " — " + compte.libelleCompte + " · "
-            : "") + periodLabel(d.periode)
+            : "") + periodLabel(d.periode) + " · montants en DH · D : débiteur · C : créditeur"
         }
         actions={
           <>
-            {" "}
             <label className="ledger-selector">
               <span className="sr-only">Compte</span>
               <select
@@ -37,6 +37,9 @@ export default function GrandLivre() {
                 value={compte?.id ?? ""}
                 onChange={(e) => setParams({ compte: e.target.value })}
               >
+                {!compte && <option value="" disabled>
+                  {d.comptes.length ? "Choisir un compte" : "Aucun compte disponible"}
+                </option>}
                 {[...d.comptes]
                   .sort((a, b) => a.numeroCompte.localeCompare(b.numeroCompte))
                   .map((c) => (
@@ -46,7 +49,7 @@ export default function GrandLivre() {
                   ))}
               </select>
             </label>
-            <Button onClick={() => print()}>
+            <Button disabled={!gl} onClick={() => print()}>
               <Printer size={16} />
               Imprimer
             </Button>
@@ -54,10 +57,19 @@ export default function GrandLivre() {
         }
       />
 
-      {requestedId && !compte && (
+      {!compte && (
         <div className="error" role="alert">
-          Compte introuvable.
+          {d.comptes.length
+            ? "Compte introuvable. Sélectionnez un compte disponible."
+            : "Aucun compte disponible dans le registre."}
         </div>
+      )}
+      {gl && /^5161[0-9]{0,6}$/.test(compte.numeroCompte) && gl.soldeClotureCentimes < 0 && (
+        <p className="tax-notice" role="status">
+          <TriangleAlert size={18} />
+          <span>Solde comptable de caisse négatif : {formatMoney(gl.soldeClotureCentimes)}.
+            Vérifiez les mouvements enregistrés. La caisse physique n’a pas été vérifiée.</span>
+        </p>
       )}
       {gl && (
         <div className="ledger-grid">
@@ -66,17 +78,17 @@ export default function GrandLivre() {
               <thead>
                 <tr>
                   <th>Date</th>
-                  <th>Réf.</th>
+                  <th>Numéro définitif / Pièce</th>
                   <th>Libellé</th>
                   <th>Débit</th>
                   <th>Crédit</th>
-                  <th>Solde</th>
+                  <th>Solde courant</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <td colSpan={5} className="muted">
-                    Report à nouveau (solde d’ouverture)
+                    Solde avant période (solde d’ouverture)
                   </td>
                   <td className="mono">
                     {formatAmount(Math.abs(gl.soldeOuvertureCentimes))}{" "}
@@ -92,7 +104,11 @@ export default function GrandLivre() {
                     <td className="mono">
                       {formatDate(l.ecriture.dateEcriture)}
                     </td>
-                    <td className="mono">{l.ecriture.numeroEcriture ?? l.ecriture.referencePiece ?? `#${l.ecriture.id}`}</td>
+                    <td>
+                      <span className="mono">{numeroDefinitif(l.ecriture,
+                        d.journaux.find((j) => j.id === l.ecriture.journalId))}</span>
+                      <small className="muted block">Pièce : {l.ecriture.referencePiece}</small>
+                    </td>
                     <td>{l.ecriture.libelleEcriture}</td>
                     <td className="mono">
                       {l.debitCentimes ? formatAmount(l.debitCentimes) : ""}
@@ -113,29 +129,19 @@ export default function GrandLivre() {
               </tbody>
               <tfoot>
                 <tr>
-                  <th colSpan={3}>
-                    Totaux · solde de clôture{" "}
+                  <th colSpan={3}>Mouvements débiteurs / créditeurs</th>
+                  <th className="mono">{formatMoney(gl.totalDebitCentimes)}</th>
+                  <th className="mono">{formatMoney(gl.totalCreditCentimes)}</th>
+                  <td />
+                </tr>
+                <tr>
+                  <th colSpan={5}>
+                    Solde de clôture ·{" "}
                     {gl.soldeClotureCentimes > 0
                       ? "Débiteur"
                       : gl.soldeClotureCentimes < 0
                         ? "Créditeur"
                         : "Soldé"}
-                  </th>
-                  <th className="mono">
-                    {formatMoney(
-                      gl.lignes.reduce(
-                        (s, l) => additionnerCentimes(s, l.debitCentimes),
-                        0,
-                      ),
-                    )}
-                  </th>
-                  <th className="mono">
-                    {formatMoney(
-                      gl.lignes.reduce(
-                        (s, l) => additionnerCentimes(s, l.creditCentimes),
-                        0,
-                      ),
-                    )}
                   </th>
                   <th className="mono">
                     {formatMoney(Math.abs(gl.soldeClotureCentimes))}
@@ -150,10 +156,10 @@ export default function GrandLivre() {
             )}
           </div>
           <LedgerLifeline
-            values={[
+            values={gl.lignes.length ? [
               gl.soldeOuvertureCentimes,
               ...gl.lignes.map((l) => l.soldeCentimes),
-            ]}
+            ] : [gl.soldeOuvertureCentimes, gl.soldeClotureCentimes]}
           />
         </div>
       )}

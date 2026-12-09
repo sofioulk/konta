@@ -8,6 +8,8 @@ import { lireErreurFormulaire } from "@/services/errors";
 import { ParticleFlight } from "@/components/motion/ParticleFlight";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Logo } from "@/components/brand/Logo";
+const incorrectCredentials = "Adresse e-mail ou mot de passe incorrect.";
+const incorrectConfirmation = "Les mots de passe ne correspondent pas.";
 export function AuthPage({ inscription = false }) {
   const form = useRef(null);
   const focusValidation = useRef(false);
@@ -24,8 +26,8 @@ export function AuthPage({ inscription = false }) {
     [busy, setBusy] = useState(false),
     auth = useAuth(),
     nav = useNavigate(),
-    loc = useLocation(),
-    strength = [15, 20, 30, 40].filter((length) => pwd.length >= length).length;
+    loc = useLocation();
+  const blocked = busy || auth.chargement || auth.deconnexionEnCours || auth.logoutUnconfirmed || auth.sessionChanged;
   const requested = loc.state?.from;
   const returnTo = requested?.pathname?.startsWith("/") &&
     !requested.pathname.startsWith("//") &&
@@ -51,17 +53,24 @@ export function AuthPage({ inscription = false }) {
   }, [fieldErrors, error]);
   const submit = async (e) => {
     e.preventDefault();
-    if (busy || auth.chargement) return;
+    if (blocked) return;
     setBusy(true);
     setError("");
     setFieldErrors({});
     focusValidation.current = false;
     try {
       if (inscription) {
-        if (pwd !== confirmation) {
-          setFieldErrors({ confirmation: "Les mots de passe ne correspondent pas." });
+        const validation = {};
+        // Laravel's string min/max rules count Unicode code points, not UTF-16 units.
+        const length = [...pwd].length;
+        if (length < 15)
+          validation.pwd = "Le mot de passe doit contenir au moins 15 caractères.";
+        else if (length > 128)
+          validation.pwd = "Le mot de passe ne doit pas dépasser 128 caractères.";
+        if (pwd !== confirmation) validation.confirmation = incorrectConfirmation;
+        if (Object.keys(validation).length) {
+          setFieldErrors(validation);
           focusValidation.current = true;
-          setBusy(false);
           return;
         }
         await auth.inscription(nom, email, pwd, confirmation);
@@ -76,14 +85,26 @@ export function AuthPage({ inscription = false }) {
         password: "pwd",
         passwordConfirmation: "confirmation",
       });
-      if (inscription && result.champs.pwd?.toLowerCase().includes("confirmation")) {
+      if (inscription && result.champs.pwd === incorrectConfirmation) {
         result.champs.confirmation = result.champs.pwd;
         delete result.champs.pwd;
       }
-      setError(!inscription && e.statut === 422 && !e.champs
-        ? "Adresse e-mail ou mot de passe incorrect." : result.message);
+      let message = result.message;
+      if (Object.keys(result.champs).length) {
+        message = Object.entries(result.champs)
+          .filter(([field]) => !["nom", "email", "pwd", "confirmation"].includes(field))
+          .map(([, text]) => text).join(" ");
+      } else if (!inscription && e.statut === 422) {
+        message = incorrectCredentials;
+      } else if (e.statut === 429) {
+        message = "Trop de tentatives. Réessayez dans un instant.";
+      } else if (e.statut == null || e.statut >= 500) {
+        message = "Impossible de joindre le serveur. Réessayez.";
+      }
+      setError(message);
       focusValidation.current = true;
       setFieldErrors(result.champs);
+    } finally {
       setBusy(false);
     }
   };
@@ -106,13 +127,14 @@ export function AuthPage({ inscription = false }) {
         <form
           ref={form}
           className={
-            "auth-card glass" + (destination !== null ? " dissolving" : "")
+            "auth-card glass" + (inscription ? " auth-card--registration" : "") +
+            (destination !== null ? " dissolving" : "")
           }
           onSubmit={submit}
         >
-          <h2>Bienvenue sur Konta</h2>
+          <h2>{inscription ? "Créez votre espace KONTA" : "Bienvenue sur Konta"}</h2>
           <p className="muted">
-            Connectez-vous à votre espace KONTA.
+            {inscription ? "Votre comptabilité commence ici." : "Connectez-vous à votre espace KONTA."}
           </p>
           <div className="segmented auth-tabs">
             <Link className={!inscription ? "selected" : ""} to="/connexion">
@@ -162,6 +184,7 @@ export function AuthPage({ inscription = false }) {
                 onChange={(e) => {
                   setEmail(e.target.value);
                   setFieldErrors((errors) => ({ ...errors, email: undefined }));
+                  if (error === incorrectCredentials) setError("");
                 }}
                 aria-invalid={Boolean(fieldErrors.email)}
                 aria-describedby={
@@ -189,15 +212,14 @@ export function AuthPage({ inscription = false }) {
                   value={pwd}
                   onChange={(e) => {
                     setPwd(e.target.value);
-                    setFieldErrors((errors) => ({ ...errors, pwd: undefined }));
+                    setFieldErrors((errors) => ({ ...errors, pwd: undefined, confirmation: undefined }));
+                    if (error === incorrectCredentials) setError("");
                   }}
                   aria-invalid={Boolean(fieldErrors.pwd)}
                   aria-describedby={
                     fieldErrors.pwd ? "auth-pwd-error" : undefined
                   }
                   required
-                  minLength={inscription ? 15 : undefined}
-                  maxLength={inscription ? 128 : undefined}
                 />
                 <button
                   type="button"
@@ -234,7 +256,6 @@ export function AuthPage({ inscription = false }) {
                   aria-invalid={Boolean(fieldErrors.confirmation)}
                   aria-describedby={fieldErrors.confirmation ? "auth-confirmation-error" : undefined}
                   required
-                  maxLength={128}
                 />
                 {fieldErrors.confirmation && (
                   <small id="auth-confirmation-error" className="field-error">
@@ -244,32 +265,28 @@ export function AuthPage({ inscription = false }) {
               </label>
             )}
             {inscription && (
-              <div>
-                <div className="strength">
-                  {[0, 1, 2, 3].map((i) => (
-                    <span key={i} className={i < strength ? "filled" : ""} />
-                  ))}
-                </div>
-                <small className="muted">
-                  {pwd.length < 15 ? "15 caractères minimum" : "Longueur suffisante"}
-                </small>
-              </div>
+              <small className="muted">
+                De 15 à 128 caractères. Privilégiez une phrase de passe et évitez les motifs répétés.
+              </small>
             )}
-            {(error || auth.erreur) && (
+            {(error || auth.erreur) && !auth.deconnexionEnCours && !auth.logoutUnconfirmed && (
               <div className="error" role="alert" tabIndex={-1}>
-                {error || auth.erreur}
+                {auth.erreur || error}
               </div>
             )}
-            {auth.erreur && (
+            {(auth.erreur || auth.deconnexionEnCours) && (
               <button type="button" className="text-btn" onClick={auth.logoutUnconfirmed ? auth.reessayerDeconnexion : auth.reessayerSession}
-                disabled={auth.chargement}>
-                {auth.logoutUnconfirmed ? "Réessayer la déconnexion" : "Réessayer la connexion au serveur"}
+                disabled={busy || auth.chargement || auth.deconnexionEnCours}>
+                {auth.deconnexionEnCours ? "Déconnexion en cours…"
+                  : auth.logoutUnconfirmed ? "Réessayer la déconnexion"
+                    : auth.sessionChanged ? "Continuer avec le compte connecté"
+                      : "Réessayer la connexion au serveur"}
               </button>
             )}
             <MagneticButton
               type="submit"
               variant="primary"
-              disabled={busy || auth.chargement || auth.logoutUnconfirmed}
+              disabled={blocked}
             >
               {busy
                 ? inscription ? "Création…" : "Connexion…"

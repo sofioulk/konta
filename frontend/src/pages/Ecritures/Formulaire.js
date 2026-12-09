@@ -10,12 +10,7 @@ export default function Formulaire({ reverse = false }) {
   if (d.fraicheur === "fresh" && (!opened.current.ready || opened.current.id !== id || opened.current.reverse !== reverse))
     opened.current = { id, reverse, ready: true, entry: existing,
       reversalId: reverse ? d.ecritures.find((entry) => entry.contrepassationDeId === id)?.id : null };
-  if (!opened.current.ready || opened.current.id !== id)
-    return <div className={d.fraicheur === "loading" ? "empty" : "error"} role="status">
-      {d.fraicheur === "loading" ? "Chargement du registre…" :
-        d.fraicheur === "error" ? `Registre indisponible : ${d.erreur ?? "erreur de chargement"}` :
-          `Registre non vérifié : ${d.erreurActualisation ?? "actualisation requise"}`}
-    </div>;
+  if (!opened.current.ready || opened.current.id !== id) return null;
   if (id && !opened.current.entry)
     return (
       <div className="error" role="alert">

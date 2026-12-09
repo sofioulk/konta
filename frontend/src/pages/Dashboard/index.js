@@ -1,4 +1,3 @@
-import { configuration } from "@/services";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -22,7 +21,7 @@ import { MovementsChart, Sparkline } from "@/components/charts/MovementsChart";
 import { JournalDonut } from "@/components/charts/JournalDonut";
 import { useRapports } from "@/hooks/useRapports";
 import { useAuth } from "@/context/AuthContext";
-import { etatEquilibre, journalColor, totaux } from "@/domain/selectors";
+import { etatEquilibre, journalColor, numeroDefinitif, totaux } from "@/domain/selectors";
 import { formatAmount, formatMoney } from "@/utils/money";
 import { formatDate, periodLabel } from "@/utils/dates";
 export default function Dashboard() {
@@ -39,7 +38,7 @@ export default function Dashboard() {
         <div>
           <h1>Bonjour, {auth.utilisateur?.nom.split(" ")[0]}</h1>
           <p>
-            Situation de {configuration.entreprise} · {periodLabel(d.periode)}
+            Situation de {auth.utilisateur?.nomEntreprise || "Mon entreprise"} · {periodLabel(d.periode)}
           </p>
         </div>
         <button
@@ -109,18 +108,19 @@ export default function Dashboard() {
           </SpotlightCard>
           <SpotlightCard className="dashboard-tva">
             <div className="row-between">
-              <h2>TVA de la période</h2>
+              <h2>Estimation TVA de la période</h2>
               <button className="text-btn" onClick={() => nav("/tva")}>
                 Détail
                 <ArrowUpRight size={14} />
               </button>
             </div>
+            {!d.tva && <p className="error" role="alert">TVA indisponible : {d.erreurTva}</p>}
             {d.tva && (
               <div>
                 <p className="muted">
                   {d.tva.montantNetCentimes >= 0
-                    ? "Net à payer"
-                    : "Crédit de TVA"}
+                    ? "Net à payer estimé"
+                    : "Crédit de TVA estimé"}
                 </p>
                 <div className="kpi">
                   <NumberTicker
@@ -170,7 +170,7 @@ export default function Dashboard() {
           </SpotlightCard>
           <SpotlightCard className="dashboard-recent">
             <div className="row-between">
-              <h2>Écritures récentes</h2>
+              <h2>Dernières écritures validées de la période</h2>
               <button className="text-btn" onClick={() => nav("/ecritures")}>
                 Tout voir
                 <ArrowRight size={14} />
@@ -197,7 +197,7 @@ export default function Dashboard() {
                     <span className="recent-label">
                       <span>{e.libelleEcriture}</span>
                       <small className="mono muted">
-                        {e.numeroEcriture ?? e.referencePiece ?? `#${e.id}`} · {formatDate(e.dateEcriture)}
+                        {numeroDefinitif(e, j)} · {formatDate(e.dateEcriture)}
                       </small>
                     </span>
                     <span className="mono">

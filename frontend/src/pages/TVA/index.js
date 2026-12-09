@@ -73,15 +73,10 @@ export default function TVA() {
             <History size={17} /> Historique des instantanés
           </span>
         </h2>
-        {historyLoading && (
-          <p className="muted" role="status">
-            Chargement de l’historique…
-          </p>
-        )}
         {historyError && (
-          <p className="error" role="alert">
+          <p className="muted" role="alert">
             {historyError}{" "}
-            <button className="btn" onClick={() => void loadHistory()}>
+            <button className="text-btn" onClick={() => void loadHistory()}>
               Réessayer
             </button>
           </p>

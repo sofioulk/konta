@@ -50,15 +50,24 @@ it("refuse un profil revenu après un changement de session", async () => {
   await expect(update).rejects.toMatchObject({ statut: 409 });
 });
 
-it("ne présente pas une déconnexion serveur échouée comme confirmée", async () => {
-  service.deconnexion.mockRejectedValueOnce(new Error("Network unavailable"));
-  const auth = context();
-  await expect(auth.deconnexion()).resolves.toBe(false);
-  expect(service.deconnexion).toHaveBeenCalledOnce();
-  await auth.reessayerSession();
-  expect(service.utilisateur).not.toHaveBeenCalled();
-  await expect(auth.connexion("a@example.ma", "secret")).rejects.toMatchObject({ statut: 409 });
-  service.deconnexion.mockResolvedValueOnce();
-  await expect(auth.reessayerDeconnexion()).resolves.toBe(true);
-  expect(service.deconnexion).toHaveBeenCalledTimes(2);
+it("reprend une déconnexion non confirmée après rechargement sans restaurer l'accès", async () => {
+  const storage = { getItem: vi.fn(() => "7"), setItem: vi.fn(), removeItem: vi.fn() };
+  vi.stubGlobal("window", { sessionStorage: storage });
+  try {
+    service.deconnexion.mockRejectedValueOnce(new Error("Network unavailable"));
+    const auth = context();
+    expect(auth.logoutUnconfirmed).toBe(true);
+    expect(auth.utilisateur).toBeNull();
+    await expect(auth.connexion("a@example.ma", "secret")).rejects.toMatchObject({ statut: 409 });
+    await expect(auth.reessayerDeconnexion()).resolves.toBe(false);
+    expect(service.deconnexion).toHaveBeenCalledWith("7", { verifierSession: true });
+    expect(service.utilisateur).not.toHaveBeenCalled();
+    expect(storage.removeItem).not.toHaveBeenCalled();
+    service.deconnexion.mockResolvedValueOnce();
+    await expect(auth.reessayerDeconnexion()).resolves.toBe(true);
+    expect(service.deconnexion).toHaveBeenCalledTimes(2);
+    expect(storage.removeItem).toHaveBeenCalledWith("konta-pending-logout");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

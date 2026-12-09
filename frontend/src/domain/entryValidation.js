@@ -96,13 +96,32 @@ export function verifierIntegrite(ecritures, comptes, journaux, fin, utilisateur
     .filter((compte) => typePourNumero(compte.numeroCompte) !== compte.typeCompte)
     .map((compte) => compte.id));
   anomalies.push(...[...comptesInvalides].map((id) => `compte ${id}`));
+  const parId = new Map(ecritures.map((ecriture) => [ecriture.id, ecriture]));
+  const historique = ecritures.filter((ecriture) => ecriture.validatedAt !== null &&
+    (!dateValide(ecriture.dateEcriture) || ecriture.dateEcriture <= fin));
+  const eligibles = new Set(historique.map((ecriture) => ecriture.id));
+  const inspectees = new Set(eligibles);
+  const contrepassations = new Map();
   for (const ecriture of ecritures) {
-    if (ecriture.validatedAt === null) continue;
+    if (ecriture.contrepassationDeId !== null)
+      contrepassations.set(ecriture.contrepassationDeId,
+        (contrepassations.get(ecriture.contrepassationDeId) ?? 0) + 1);
+  }
+  // Extend verification to ancestors, without extending movement eligibility.
+  for (const ecriture of historique) {
+    const original = parId.get(ecriture.contrepassationDeId);
+    if (original && !inspectees.has(original.id)) {
+      inspectees.add(original.id);
+      historique.push(original);
+    }
+    if (ecriture.validatedAt === null) {
+      anomalies.push(ecriture.numeroEcriture || ecriture.id);
+      continue;
+    }
     if (!dateValide(ecriture.dateEcriture)) {
       anomalies.push(ecriture.numeroEcriture || ecriture.id);
       continue;
     }
-    if (ecriture.dateEcriture > fin) continue;
     const numero = `${ecriture.journalId}:${ecriture.numeroEcriture}`;
     const ordres = ecriture.lignes.map((ligne) => ligne.ordre);
     const invalide = validerEcriture(ecriture, comptes, journaux).length > 0 ||
@@ -120,6 +139,26 @@ export function verifierIntegrite(ecritures, comptes, journaux, fin, utilisateur
       continue;
     }
     numeros.add(numero);
+    if (ecriture.contrepassationDeId !== null) {
+      const source = original?.lignes.slice().sort((a, b) => a.ordre - b.ordre);
+      const inverse = ecriture.lignes.slice().sort((a, b) => a.ordre - b.ordre);
+      const chaine = new Set([ecriture.id]);
+      let curseur = original;
+      while (curseur && !chaine.has(curseur.id)) {
+        chaine.add(curseur.id);
+        curseur = parId.get(curseur.contrepassationDeId);
+      }
+      if (!original || original.validatedAt === null ||
+          original.utilisateurId !== ecriture.utilisateurId || curseur ||
+          contrepassations.get(ecriture.contrepassationDeId) !== 1 ||
+          inverse.length !== source.length || inverse.some((ligne, index) =>
+            ligne.id === source[index].id || ligne.compteId !== source[index].compteId ||
+            ligne.ordre !== source[index].ordre ||
+            ligne.debitCentimes !== source[index].creditCentimes ||
+            ligne.creditCentimes !== source[index].debitCentimes))
+        anomalies.push(ecriture.numeroEcriture || ecriture.id);
+    }
+    if (!eligibles.has(ecriture.id)) continue;
     for (const ligne of ecriture.lignes) {
       debitHistorique = additionnerCentimes(debitHistorique, ligne.debitCentimes);
       creditHistorique = additionnerCentimes(creditHistorique, ligne.creditCentimes);

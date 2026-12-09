@@ -52,7 +52,7 @@ export const router = createBrowserRouter([
     errorElement: <RouteError />,
     element: (
       <S>
-        <AuthPage />
+        <AuthPage key="connexion" />
       </S>
     ),
   },
@@ -61,7 +61,7 @@ export const router = createBrowserRouter([
     errorElement: <RouteError />,
     element: (
       <S>
-        <AuthPage inscription />
+        <AuthPage key="inscription" inscription />
       </S>
     ),
   },

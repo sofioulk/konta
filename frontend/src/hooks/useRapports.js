@@ -6,6 +6,7 @@ import { calculerTva } from "@/domain/tva";
 import { verifierIntegrite } from "@/domain/entryValidation";
 import {
   ecrituresValidees,
+  historiqueValide,
   comparerEcrituresComptables,
   activiteJournaux,
   mouvementsQuotidiens,
@@ -18,13 +19,22 @@ export function calculerRapports(data, bornes, periode, utilisateurId) {
     bornes.fin, utilisateurId);
   if (anomalies.length)
     throw new Error(`Écritures comptables invalides : ${anomalies.join(", ")}.`);
-  const entries = ecrituresValidees(data.ecritures, bornes)
+  const historique = historiqueValide(data.ecritures, bornes.fin);
+  const entries = ecrituresValidees(historique, bornes)
     .sort(comparerEcrituresComptables(data.journaux));
+  let tva = null, erreurTva = null;
+  try {
+    tva = calculerTva(data.comptes, entries, bornes);
+  } catch (error) {
+    erreurTva = error.message;
+  }
   return {
+    historique,
     entries,
     totaux: totaux(entries),
-    balance: calculerBalance(data.comptes, data.ecritures, bornes, data.journaux, []),
-    tva: calculerTva(data.comptes, data.ecritures, bornes),
+    balance: calculerBalance(data.comptes, historique, bornes, data.journaux, anomalies),
+    tva,
+    erreurTva,
     activite: activiteJournaux(data.journaux, entries),
     mouvements: mouvementsQuotidiens(entries, periode),
   };
@@ -34,9 +44,9 @@ export function useRapports() {
     { utilisateur } = useAuth(),
     { periode } = usePeriod(),
     bornes = periodeVersBornes(periode);
-  if (data.fraicheur !== "fresh" || data.reviewRequired)
+  if (data.fraicheur !== "fresh" || data.reviewRequired || data.actualisation || data.mutationEnCours)
     return { ...data, periode, bornes,
-      etatRapport: data.fraicheur === "loading" ? "loading" :
+      etatRapport: data.fraicheur === "loading" || data.actualisation || data.mutationEnCours ? "loading" :
         data.fraicheur === "error" ? "error" : "stale" };
   try {
     return { ...data, periode, bornes, etatRapport: "valid",

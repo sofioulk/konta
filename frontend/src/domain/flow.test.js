@@ -3,7 +3,7 @@ import { preparerFlux, totaliserSaisie } from "./flow";
 import { comptesDemo, ecrituresDemo } from "@/test/fixtures/accounting";
 import { dhToCentimes, formatMoney, parseMoneyInput } from "@/utils/money";
 import { dateValide, joursDansMois, formatDate } from "@/utils/dates";
-import { typePourNumero, typesCompte, utilisationCompte, activiteJournauxValidee, filtrerEcritures, numeroDefinitif, statutEcriture, contrepassationDirecte } from "./selectors";
+import { typePourNumero, typesCompte, utilisationCompte, activiteJournauxValidee, filtrerEcritures, identificationEcriture, numeroDefinitif, statutEcriture, contrepassationDirecte } from "./selectors";
 import { changerMontant, validerEcriture } from "./entryValidation";
 describe("synthèse de saisie", () => {
   it("garde les totaux exacts et les véritables comptes du flux", () => {
@@ -157,4 +157,15 @@ it("dérive le statut de contrepassation de la relation et de sa validation", ()
   const validated = { ...draft, validatedAt: "2026-12-02T12:00:00Z" };
   expect(statutEcriture(original, [original, validated])).toBe("Contrepassée");
   expect(statutEcriture(validated, [original, validated])).toBe("Contrepassation validée");
+});
+it("distinguishes identical drafts by their stable ID without assigning a definitive number", () => {
+  const first = { ...draft(), id: "4", validatedAt: null, numeroEcriture: null };
+  const second = { ...first, id: "10" };
+  const bounds = { debut: "2026-12-01", fin: "2026-12-31" };
+  expect(identificationEcriture(first, draftJournals[0])).toBe("Brouillon · ID 4");
+  expect(identificationEcriture(second, draftJournals[0])).toBe("Brouillon · ID 10");
+  expect(filtrerEcritures([first, second], draftAccounts, draftJournals,
+    bounds, null, "draft", "ID 10").map((e) => e.id)).toEqual(["10"]);
+  expect(filtrerEcritures([first, second], draftAccounts, draftJournals,
+    bounds, null, "draft", "ID 4").map((e) => e.id)).toEqual(["4"]);
 });
