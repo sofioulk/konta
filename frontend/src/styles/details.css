@@ -433,9 +433,12 @@ body {
   flex: 1;
   min-width: 150px;
 }
-.ledger-grid {
+.ledger-page {
+  container-type: inline-size;
+}
+.ledger-page .ledger-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
@@ -499,9 +502,9 @@ body {
   align-items: center;
   justify-content: center;
 }
-@media (max-width: 1099px) {
-  .ledger-grid {
-    grid-template-columns: 1fr;
+@container (min-width: 1120px) {
+  .ledger-page .ledger-grid {
+    grid-template-columns: minmax(0, 1fr) 300px;
   }
 }
 @media print {
@@ -661,6 +664,21 @@ body {
   max-width: 230px;
   white-space: normal;
 }
+.ledger-page .table-wrap {
+  min-width: 0;
+}
+.ledger-page table {
+  min-width: 760px;
+}
+.ledger-page th,
+.ledger-page td {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+.ledger-page td:nth-child(2),
+.ledger-page td:nth-child(3) {
+  overflow-wrap: anywhere;
+}
 .journal-book table {
   min-width: 620px;
 }
@@ -740,11 +758,29 @@ body {
   vertical-align: middle;
   margin-left: 6px;
 }
+@media screen {
+  html:has(.balance-page) {
+    scrollbar-gutter: stable;
+  }
+}
 .balance-page {
   gap: 16px;
 }
 .balance-page .filters {
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.balance-page .zero-toggle {
+  min-height: 30px;
+}
+.balance-page .zero-toggle input {
+  flex-shrink: 0;
+}
+@media (max-width: 767px) {
+  .balance-page .filters {
+    grid-template-columns: 1fr;
+  }
 }
 .zero-toggle {
   display: flex;
@@ -784,7 +820,7 @@ body {
 }
 .balance-page td,
 .balance-page th {
-  padding: 12px 14px;
+  padding: 12px 10px;
   font-size: 13px;
 }
 .balance-page thead th {
@@ -796,10 +832,21 @@ body {
 .balance-page th:nth-child(n + 3) {
   text-align: right;
 }
-.balance-page td:nth-child(6) {
-  color: var(--violet-t);
+.balance-page thead tr:first-child th[colspan] {
+  text-align: center;
+}
+.balance-page thead tr:last-child th,
+.balance-page tfoot th:not([colspan]) {
+  text-align: right;
+}
+.balance-page tbody td:nth-child(n + 3),
+.balance-page tfoot th:not([colspan]) {
+  white-space: nowrap;
 }
 .balance-page td:nth-child(7) {
+  color: var(--violet-t);
+}
+.balance-page td:nth-child(8) {
   color: var(--cyan);
 }
 .balance-page .zero-row {
@@ -1060,6 +1107,25 @@ html[data-theme-transition]::view-transition-new(root) {
   }
 }
 @media print {
+  .balance-page thead {
+    break-inside: avoid;
+  }
+  .balance-page table th,
+  .balance-page table td {
+    padding: 6px 4px;
+    font-size: 9pt;
+  }
+  .ledger-page {
+    container-type: normal;
+  }
+  .ledger-page table {
+    min-width: 0;
+  }
+  .ledger-page th,
+  .ledger-page td {
+    padding: 7px;
+    font-size: 10pt;
+  }
   .journal-book table,
   .balance-page table {
     min-width: 0;

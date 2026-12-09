@@ -1,5 +1,6 @@
 import { dateValide } from "@/utils/dates";
 import { ServiceError } from "@/services/errors";
+import { typesCompte } from "@/domain/selectors";
 
 const invalid = (path) =>
   new ServiceError(`Réponse API invalide : ${path}.`, 502);
@@ -38,11 +39,6 @@ const positive = (value, path) => {
   return value;
 };
 
-const typesCompte = new Set([
-  "Financement permanent", "Actif", "Passif", "Trésorerie",
-  "Charges", "Produits", "Résultats",
-]);
-
 const signedCents = (value, path) => {
   if (!Number.isSafeInteger(value)) throw invalid(path);
   return value;
@@ -71,7 +67,7 @@ export function normaliserCompte(value) {
     libelleCompte: text(account.libelleCompte, "compte.libelleCompte"),
     typeCompte: text(account.typeCompte, "compte.typeCompte"),
   };
-  if (!typesCompte.has(result.typeCompte)) throw invalid("compte.typeCompte");
+  if (!typesCompte.includes(result.typeCompte)) throw invalid("compte.typeCompte");
   return result;
 }
 

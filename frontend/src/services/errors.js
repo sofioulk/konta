@@ -14,6 +14,7 @@ export const traduireErreur = (error) => {
   if (error instanceof ServiceError) return error;
   if (axios.isAxiosError(error)) {
     const s = error.response?.status;
+    const sessionChanged = s === 409 && error.response?.data?.code === "SESSION_CHANGED";
     const messages = {
       401: "Votre session a expiré.",
       403: "Vous n’êtes pas autorisé à effectuer cette action.",
@@ -26,7 +27,9 @@ export const traduireErreur = (error) => {
       429: "Trop de tentatives. Réessayez plus tard.",
     };
     return new ServiceError(
-      s === undefined
+      sessionChanged
+        ? "La session a changé. Vérifiez le compte connecté avant de continuer."
+        : s === undefined
         ? "Connexion au serveur impossible."
         : messages[s] ?? "Le serveur est momentanément indisponible.",
       s,

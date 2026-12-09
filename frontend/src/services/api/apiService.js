@@ -141,7 +141,20 @@ export const apiAuthService = {
       password_confirmation: confirmation,
     })));
   },
-  async deconnexion() {
-    await http.post("/api/logout");
+  async deconnexion(utilisateurId, { verifierSession = false } = {}) {
+    const ownerId = id(utilisateurId, "utilisateur.id");
+    if (verifierSession) {
+      await csrf();
+      const user = await apiAuthService.utilisateur();
+      if (!user) return;
+      if (user.id !== ownerId)
+        throw new ServiceError(
+          "La session appartient désormais à un autre compte. Confirmez pour continuer avec ce compte.",
+          409, undefined, { code: "SESSION_CHANGED" },
+        );
+    }
+    await http.post("/api/logout", undefined, {
+      headers: { "X-Konta-Expected-User": ownerId },
+    });
   },
 };

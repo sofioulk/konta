@@ -16,7 +16,7 @@ const Balance = lazy(() => import("@/pages/Balance"));
 const TVA = lazy(() => import("@/pages/TVA"));
 const Parametres = lazy(() => import("@/pages/Parametres"));
 const S = ({ children }) => (
-  <Suspense fallback={<div className="empty">Chargement de l’écran…</div>}>
+  <Suspense fallback={null}>
     {children}
   </Suspense>
 );

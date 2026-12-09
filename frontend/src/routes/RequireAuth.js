@@ -4,7 +4,7 @@ import { DataProvider } from "@/context/DataContext";
 export function RequireAuth() {
   const { utilisateur, chargement } = useAuth(),
     loc = useLocation();
-  if (chargement) return <div className="empty">Chargement…</div>;
+  if (chargement) return null;
   return utilisateur ? (
     <DataProvider>
       <Outlet />
