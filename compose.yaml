@@ -4,8 +4,8 @@ services:
     environment:
       MYSQL_DATABASE: konta_db
       MYSQL_USER: konta
-      MYSQL_PASSWORD: konta_dev
-      MYSQL_ROOT_PASSWORD: root_dev
+      MYSQL_PASSWORD: ${KONTA_MYSQL_PASSWORD:?Set KONTA_MYSQL_PASSWORD in the private root .env}
+      MYSQL_ROOT_PASSWORD: ${KONTA_MYSQL_ROOT_PASSWORD:?Set KONTA_MYSQL_ROOT_PASSWORD in the private root .env}
     volumes:
       - mysql_data:/var/lib/mysql
 
@@ -22,7 +22,7 @@ services:
       DB_PORT: 3306
       DB_DATABASE: konta_db
       DB_USERNAME: konta
-      DB_PASSWORD: konta_dev
+      DB_PASSWORD: ${KONTA_MYSQL_PASSWORD:?Set KONTA_MYSQL_PASSWORD in the private root .env}
       APP_LOCALE: fr
       APP_FALLBACK_LOCALE: fr
       APP_URL: http://localhost:8000

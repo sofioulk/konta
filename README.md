@@ -16,6 +16,8 @@ Ne pas lancer le Compose normal depuis ce checkout : son démarrage prévoit des
 
 Prérequis : Docker Desktop avec Compose. Le graphe verrouillé complet exige **PHP >= 8.4.1 et < 8.7**, avec les extensions requises ; l'image utilise PHP 8.4. Le PHP Windows observé en 4.2c-a est 8.2.12 et ne convient pas au backend. Utiliser PHP/Composer dans le conteneur isolé, avec `backend/composer.lock`.
 
+Le Compose normal exige désormais `KONTA_MYSQL_PASSWORD` et `KONTA_MYSQL_ROOT_PASSWORD` dans un `.env` racine privé (modèle vide : [.env.example](.env.example)). Modifier ces variables ne change pas les comptes MySQL existants. Voir la [procédure de rotation, soumise à autorisation](V2_ISOLATION.md#rotation-des-identifiants-mysql--autorisation-requise) avant toute remise en service normale. La pile isolée conserve `.env.v2` et ses variables distinctes.
+
 ## Données initiales et repères
 
 Une inscription crée **10 comptes** : 1111, 1117, 3421, 3455, 4411, 4455, 5141, 5161, 6111, 7111 ; **5 journaux** : AC, BQ, CA, OD, VE ; **aucune écriture fictive ni aucun solde initial**. Aucun rétablissement automatique des comptes supprimés. La fixture historique synthétique garde volontairement ses huit comptes.

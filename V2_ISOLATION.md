@@ -138,6 +138,30 @@ Set-Location ..
 
 Cet exemple sélectionne un scénario actuel ; il ne certifie pas la couverture complète. Si le binaire local manque, ne pas improviser une installation dans un lot qui l'interdit. Les anciens scénarios du répertoire live ne sont pas tous attestés adaptés. `npm run test:e2e` désigne la configuration mock, actuellement bloquée par son globalSetup.
 
+## Rotation des identifiants MySQL — autorisation requise
+
+**Procédure préparée, non exécutée.** Aucun changement de mot de passe, redémarrage ou accès SQL n'est autorisé implicitement par cette documentation. Les anciennes valeurs restent dans l'historique Git ; les retirer des fichiers actuels ne les révoque pas.
+
+| Installation | Fichier privé | Mot de passe applicatif, partagé entre MySQL et Laravel | Mot de passe root |
+|---|---|---|---|
+| Normale, après intégration du correctif Compose | `.env` à la racine | `KONTA_MYSQL_PASSWORD` | `KONTA_MYSQL_ROOT_PASSWORD` |
+| V2 isolée | `.env.v2` | `KONTA_TEST_DB_PASSWORD` | `KONTA_TEST_ROOT_PASSWORD` |
+
+Le `.env.example` racine est un modèle vide pour le Compose normal. Ne pas copier les secrets normaux vers V2. Le `backend/.env.example` ne fournit plus de mot de passe. Les deux Compose injectent leur variable applicative dans `MYSQL_PASSWORD` **et** `DB_PASSWORD`, sans valeur par défaut. Les fichiers privés restent ignorés ; ne pas publier la sortie complète de `docker inspect` ou `docker compose config`.
+
+Après approbation, traiter une installation à la fois pendant une courte interruption :
+
+1. Vérifier le conteneur existant, son volume initialisé, l'UUID et les comptes MySQL exacts (`User` **et** `Host`). Prévoir une sauvegarde privée restaurable. Pour la normale actuellement arrêtée, seul le démarrage du MySQL existant avec `konta_mysql_data` est nécessaire à l'opération SQL ; ne pas lancer le backend. Les métadonnées Docker ne prouvent pas, à elles seules, le mot de passe accepté par MySQL.
+2. Appliquer d'abord le même correctif de variables au Compose du checkout normal lors de l'intégration autorisée : ce checkout n'a pas été modifié ici. Préparer en privé des secrets aléatoires distincts pour application/root et pour chaque serveur. Garder strictement les mêmes bases, volumes, noms de comptes, privilèges, UUID et `APP_KEY`.
+3. Arrêter seulement le backend concerné pour éviter les requêtes pendant la rotation. Se connecter à MySQL en administrateur avec saisie interactive du mot de passe (`mysql -u root -p`, jamais une valeur dans la ligne de commande), historique client désactivé (`MYSQL_HISTFILE=/dev/null`). Changer uniquement le mot de passe des comptes existants avec `ALTER USER`, sur leurs hôtes vérifiés. Ne pas créer/remplacer les comptes ni modifier les données ou schémas. Traiter tous les comptes réutilisant un secret exposé, y compris un éventuel compte legacy ; vérifier cette réutilisation avant d'agir. Changer root en dernier et confirmer une nouvelle connexion administrateur avant de fermer la session courante. Aucun SQL contenant un secret ne doit être enregistré dans Git ou dans les rapports.
+4. Reporter chaque nouvelle valeur dans le fichier privé du tableau, puis dans `DB_PASSWORD` du `backend/.env` correspondant pour éviter un repli incohérent. Les variables Docker priment sur ce fichier. Mettre aussi à jour les configurations privées legacy qui utiliseraient le même compte, sans toucher à leur base. Conserver toutes les autres valeurs privées, notamment `APP_KEY`.
+5. Recharger l'environnement du backend via une recréation ciblée, **pas** un simple `restart` (qui conserve l'ancien environnement). Conserver image, montages, ports, réseau et gardes, sans rebuild. Utiliser un override Compose privé temporaire qui remplace la commande par le serveur seul : `php artisan serve --host=0.0.0.0 --port=8000 --no-reload` pour la normale ; pour V2, `sh -c 'php scripts/v2-preflight.php && exec php artisan serve --host=0.0.0.0 --port=8000 --no-reload'`. Cette étape ne doit exécuter ni Composer, ni génération de clé, ni migrations : les commandes de démarrage habituelles les exécuteraient. Ne pas utiliser le Compose normal dans le worktree V2. Si une configuration Laravel cachée existe, arrêter et prévoir son rafraîchissement contrôlé avant de poursuivre.
+6. Vérifier les nouvelles connexions application/root et le refus des anciens secrets, puis l'identité effective Laravel et des lectures ciblées. Comparer schémas et données de référence avant/après sans les exposer. Si une vérification échoue, garder le backend arrêté et corriger les configurations privées via la session administrateur conservée ; aucun reset ni réimport automatique.
+
+Les variables d'initialisation MySQL ne modifient **pas** les comptes d'un volume déjà initialisé : l'étape `ALTER USER` reste indispensable. MySQL n'a pas besoin d'un redémarrage pour appliquer ce changement. Ses métadonnées de conteneur peuvent encore contenir les anciennes variables jusqu'à une future recréation ciblée, séparément autorisée, avec **le même volume initialisé** ; elles ne représentent plus alors le mot de passe actif. Ne jamais supprimer les volumes, utiliser `down -v`, réinitialiser la fixture ou remplacer l'instance pour cette rotation.
+
+Références : [image MySQL et volumes existants](https://hub.docker.com/_/mysql), [ALTER USER MySQL 8.4](https://dev.mysql.com/doc/refman/8.4/en/alter-user.html), [limites de compose restart](https://docs.docker.com/reference/cli/docker/compose/restart/).
+
 ## Archives et limites à conserver
 
 - Les anciennes notes Phase 3 plaçaient ce worktree sur `phase3-implementation` à partir de `1c6126d49beb77e5ec3b125ea72b66978897b288`. Ce sont des observations historiques, pas la branche actuelle.
