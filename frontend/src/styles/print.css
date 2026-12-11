@@ -1,4 +1,10 @@
+.tva-print-document { display: none; }
+.tva-amounts > div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.tva-amounts dd { margin: 0; }
 @media print {
+  body:has(.tva-print-document) #root,
+  body:has(.tva-print-document) dialog { display: none !important; }
+  .tva-print-document { display: block !important; color: #000; background: #fff; }
   .balance-print-scope {
     display: block !important;
   }

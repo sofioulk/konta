@@ -125,9 +125,10 @@ test("navigateur réel : CRUD, contrôles, rapports, instantané et profil", asy
   await expect(page.getByRole("row").filter({ hasText: reference })).toContainText("1 200,00");
 
   await page.getByRole("link", { name: "TVA", exact: true }).first().click();
-  await page.getByRole("button", { name: "Générer un récapitulatif TVA" }).click();
-  await page.getByRole("button", { name: "Enregistrer l’instantané" }).click();
-  await expect(page.getByText("Instantané figé enregistré")).toBeVisible();
+  await page.getByRole("button", { name: "Générer un instantané TVA" }).click();
+  await page.getByRole("button", { name: "Confirmer et enregistrer" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Fermer" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Instantané TVA enregistré." })).toBeVisible();
   await page.reload();
   await expect(page.locator(".snapshot-row")).toHaveCount(1);
 

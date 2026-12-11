@@ -106,10 +106,18 @@ export const apiAccountingService = {
       throw new ServiceError("Réponse API invalide : propriétaire de l’historique TVA.", 502);
     return history;
   },
-  async creerDeclarationTva(d) {
-    return normaliserDeclarationTva(
-      data(await http.post("/api/declarations-tva", declarationTvaMutation(d))),
+  async creerDeclarationTva(d, utilisateurId) {
+    const owner = id(utilisateurId, "utilisateur.id");
+    const request = declarationTvaMutation(d);
+    const snapshot = normaliserDeclarationTva(
+      data(await http.post("/api/declarations-tva", request)),
     );
+    if (snapshot.utilisateurId !== owner ||
+        snapshot.periodeDebut !== request.periodeDebut || snapshot.periodeFin !== request.periodeFin ||
+        snapshot.tvaCollecteeCentimes !== request.tvaFactureeAttendueCentimes ||
+        snapshot.tvaDeductibleCentimes !== request.tvaRecuperableAttendueCentimes)
+      throw new ServiceError("Réponse API invalide : instantané différent de la confirmation TVA.", 502);
+    return snapshot;
   },
 };
 export const apiAuthService = {

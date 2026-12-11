@@ -10,6 +10,7 @@ const mock = vi.hoisted(() => ({
     chargerRegistre: vi.fn(), enregistrerCompte: vi.fn(), supprimerCompte: vi.fn(),
     creerEcriture: vi.fn(), modifierEcriture: vi.fn(), supprimerEcriture: vi.fn(),
     validerEcriture: vi.fn(), contrepasserEcriture: vi.fn(),
+    creerDeclarationTva: vi.fn(),
   },
 }));
 vi.mock("@/services", () => ({ accountingService: mock.service }));
@@ -17,6 +18,29 @@ vi.mock("./AuthContext", () => ({ useAuth: () => ({ utilisateur: mock.user }) })
 
 const register = (id = "a") => ({
   comptes: [{ id }], journaux: [{ id: `j${id}` }], ecritures: [],
+});
+
+it("shares the accounting write lock with TVA generation and validates its owner", async () => {
+  const storage = new Map();
+  vi.stubGlobal("sessionStorage", {
+    getItem: (key) => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+    removeItem: (key) => storage.delete(key),
+  });
+  try {
+  const data = await loaded();
+  const pending = deferred();
+  mock.service.creerDeclarationTva.mockReturnValueOnce(pending.promise);
+  const request = { periodeDebut: "2026-12-01" };
+  const creating = data.creerDeclarationTva(request);
+  await expect(data.creerDeclarationTva(request)).rejects.toMatchObject({ statut: 409 });
+  await expect(data.creerEcriture({})).rejects.toMatchObject({ statut: 409 });
+  expect(mock.service.creerDeclarationTva).toHaveBeenCalledExactlyOnceWith(request, "7");
+  expect(storage.get("konta-tva-pending:7")).toBe("pending");
+  pending.resolve({ id: "saved" });
+  await expect(creating).resolves.toEqual({ id: "saved" });
+  expect(storage.has("konta-tva-pending:7")).toBe(false);
+  } finally { vi.unstubAllGlobals(); }
 });
 const deferred = () => {
   let resolve, reject;

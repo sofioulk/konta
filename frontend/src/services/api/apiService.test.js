@@ -157,7 +157,7 @@ describe("services Laravel", () => {
     expect(await accounting.creerDeclarationTva({
       periodeDebut: snapshot.periodeDebut, periodeFin: snapshot.periodeFin,
       tvaFactureeAttendueCentimes: -500, tvaRecuperableAttendueCentimes: -200,
-    })).toEqual(snapshot);
+    }, owner)).toEqual(snapshot);
     expect(post.mock.calls[0][1]).toEqual({
       periodeDebut: "2026-12-01", periodeFin: "2026-12-31",
       tvaFactureeAttendueCentimes: -500, tvaRecuperableAttendueCentimes: -200,
@@ -168,5 +168,20 @@ describe("services Laravel", () => {
     expect(traduireErreur(error).donnees).toMatchObject({
       code: "TVA_PREVIEW_CHANGED", montantNetCentimes: -250,
     });
+  });
+
+  it.each([
+    { utilisateurId: "99" }, { periodeDebut: "2026-11-01" },
+    { periodeFin: "2027-01-31" },
+    { tvaCollecteeCentimes: -400, montantNetCentimes: -200 },
+    { tvaDeductibleCentimes: -100, montantNetCentimes: -400 },
+    { montantNetCentimes: 300 },
+  ])("refuse un instantané qui ne correspond pas à la confirmation : %j", async (changes) => {
+    const post = vi.spyOn(http, "post").mockResolvedValue({ data: { ...snapshot, ...changes } });
+    await expect(accounting.creerDeclarationTva({
+      periodeDebut: snapshot.periodeDebut, periodeFin: snapshot.periodeFin,
+      tvaFactureeAttendueCentimes: -500, tvaRecuperableAttendueCentimes: -200,
+    }, owner)).rejects.toMatchObject({ statut: 502 });
+    expect(post).toHaveBeenCalledTimes(1);
   });
 });

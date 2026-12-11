@@ -1,6 +1,6 @@
 # KONTA — API Laravel
 
-Backend Laravel/MySQL de KONTA V2. Suivre uniquement [la procédure isolée](../V2_ISOLATION.md) pour configurer, démarrer ou vérifier les environnements normal et test depuis le dossier actif commun. Le [README principal](../README.md) distingue le normal de l'isolé et décrit les données initiales.
+Backend Laravel/MySQL de KONTA V2. Le [README principal](../README.md#première-installation-sur-un-nouvel-ordinateur) fournit les commandes d’installation et de démarrage. La [procédure isolée](../V2_ISOLATION.md) décrit les tests et les protections de l’installation de développement.
 
 ## Organisation
 
@@ -26,11 +26,17 @@ Le Compose normal sert l’application sans preflight de test ni migration autom
 
 L'installation des dépendances utilise `composer install` depuis le lockfile, dans le conteneur PHP prévu et après autorisation. `composer setup` reste un raccourci vers cette seule installation ; il ne copie pas `.env`, ne génère pas de clé et n'applique aucune migration. Les hooks habituels d'autoload et de découverte des packages restent actifs.
 
-L'initialisation d'une nouvelle installation est une opération distincte : préparer ses fichiers d'environnement privés, générer une clé uniquement si elle n'en possède pas, puis préparer son schéma après vérification de la cible et autorisation des migrations. Le hook `post-root-package-install` de `composer create-project` copie seulement le modèle backend si `.env` est absent ; aucune clé ni migration n'est exécutée automatiquement à la création du projet. L'installation existante conserve sa clé, ses credentials et son schéma ; ne pas contourner les gardes pour initialiser une nouvelle cible.
+L’initialisation explicite utilise `php artisan app:install konta_db` dans le service backend, après installation des dépendances et disponibilité de MySQL. Le nom fourni doit correspondre exactement à la configuration et à la connexion réelle ; le principal doit être l’utilisateur applicatif et la base doit être entièrement vide. La commande conserve toute clé configurée, génère seulement une clé absente dans un nouveau fichier d’environnement prévu à cet effet, puis appelle le migrateur Laravel standard. Elle refuse une base existante ou partiellement préparée ; elle ne sert ni à mettre à jour ni à réparer une installation. Voir les [commandes complètes](../README.md#première-installation-sur-un-nouvel-ordinateur).
+
+Le hook `post-root-package-install` de `composer create-project` copie seulement le modèle backend si `.env` est absent ; aucun hook Composer ni démarrage de conteneur ne génère de clé ou n’applique de migration. Les commandes Artisan d’information, d’aide et `migrate:status` restent utilisables. Les écritures ordinaires, y compris les commandes imbriquées, gardent la vérification du serveur de test et les refus d’overrides. L’installateur utilise directement le service de migration Laravel après sa vérification de base neuve, sans désactiver la garde des commandes.
 
 `InitialLedger::seed()` crée **10 comptes, 5 journaux et zéro écriture fictive** à l'inscription ; voir la liste exacte dans le [README principal](../README.md). Les espaces existants ne sont pas réinitialisés. La fixture synthétique historique conserve ses huit comptes et son ancien schéma.
 
 Les contrats actuels sont définis par [les routes](routes/api.php), les contrôleurs, [apiService.js](../frontend/src/services/api/apiService.js) et [mutationDtos.js](../frontend/src/services/mutationDtos.js). Identités, ordre des lignes et état définitif sont gérés côté serveur. Conserver les révisions, transactions et protections d'appartenance. La TVA reste un suivi indicatif, pas un dépôt fiscal officiel.
+
+Les mutations de comptes et d’écritures refusent les champs inconnus. Une mise à jour de compte sans changement vérifie aussi la classification enregistrée, sans réparation silencieuse. Les identifiants des réponses JSON sont des chaînes décimales canoniques jusqu’à `9223372036854775807` ; les montants restent des entiers exacts en centimes jusqu’à `9007199254740991`. Les conflits comptables gardent leur message précis ; les réponses d’exception API n’exposent pas de diagnostics, même en mode debug. Les validations françaises se vérifient avec `APP_LOCALE=fr` et `APP_FALLBACK_LOCALE=fr`, comme dans le Compose normal (l’environnement hérité peut prévaloir dans l’isolé).
+
+L’historique TVA reste immuable et limité au propriétaire connecté, avec vérification côté client de l’identité reçue. L’écran affiche les deux dates réellement stockées, y compris les périodes historiques de plusieurs mois, et conserve les montants signés. La génération React reste désactivée jusqu’à la phase dédiée.
 
 ## Authentification et profil
 

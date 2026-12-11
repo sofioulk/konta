@@ -108,23 +108,22 @@ export default function Dashboard() {
           </SpotlightCard>
           <SpotlightCard className="dashboard-tva">
             <div className="row-between">
-              <h2>Estimation TVA de la période</h2>
+              <h2>TVA indicative de la période</h2>
               <button className="text-btn" onClick={() => nav("/tva")}>
                 Détail
                 <ArrowUpRight size={14} />
               </button>
             </div>
             {!d.tva && <p className="error" role="alert">TVA indisponible : {d.erreurTva}</p>}
+            <p className="muted">Informations comptables indicatives, sans valeur de déclaration fiscale officielle.</p>
             {d.tva && (
               <div>
                 <p className="muted">
-                  {d.tva.montantNetCentimes >= 0
-                    ? "Net à payer estimé"
-                    : "Crédit de TVA estimé"}
+                  Écart net indicatif
                 </p>
                 <div className="kpi">
                   <NumberTicker
-                    value={Math.abs(d.tva.montantNetCentimes)}
+                    value={d.tva.montantNetCentimes}
                     format={formatAmount}
                   />
                   <small className="muted"> DH</small>
@@ -143,8 +142,8 @@ export default function Dashboard() {
             {d.tva && (
               <div className="tax-pair">
                 {[
-                  ["Collectée", d.tva.tvaCollecteeCentimes],
-                  ["Déductible", d.tva.tvaDeductibleCentimes],
+                  ["TVA facturée nette", d.tva.tvaCollecteeCentimes],
+                  ["TVA récupérable nette", d.tva.tvaDeductibleCentimes],
                 ].map(([label, v]) => (
                   <div key={label}>
                     <span className="muted">{label}</span>

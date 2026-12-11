@@ -13,28 +13,50 @@ require __DIR__.'/vendor/autoload.php';
 /** @var Application $app */
 $app = require_once __DIR__.'/bootstrap/app.php';
 
-// Resolve the exact command before Laravel can execute a database operation.
-$arguments = array_slice($_SERVER['argv'], 1);
+// Symfony resolves options, help and abbreviations before this event fires.
+$input = new ArgvInput;
 try {
     require_once __DIR__.'/scripts/IsolatedDatabaseGuard.php';
-    $command = \Konta\V2\IsolatedDatabaseGuard::commandFromArguments($arguments);
     $kernel = $app->make(\Illuminate\Contracts\Console\Kernel::class);
     $kernel->bootstrap();
-    $installed = [];
-    foreach ($kernel->all() as $name => $installedCommand) {
-        $installed[$name] = $installedCommand->getName();
-    }
-    \Konta\V2\IsolatedDatabaseGuard::assertExactArtisanCommand($command, $installed);
-
-    if (preg_match('/^(?:migrate(?::|$)|db:(?:seed|wipe)$|schema:dump$)/', $command)) {
+    $kernel->rerouteSymfonyCommandEvents();
+    $protected = '/^(?:migrate(?::|$)|db:(?:seed|wipe)$|schema:dump$|app:install$)/';
+    $guard = function (string $command, array $options) use ($app, $protected) {
+        if (! preg_match($protected, $command)) {
+            return;
+        }
+        $arguments = [$command];
+        foreach ($options as $option => $value) {
+            if ($value !== null && $value !== false && $value !== []) {
+                $arguments[] = '--'.$option;
+            }
+        }
+        \Konta\V2\IsolatedDatabaseGuard::assertNoTargetOverrides($arguments);
+        if (in_array($command, ['migrate:status', 'app:install'], true)) {
+            return;
+        }
         $target = \Konta\V2\IsolatedDatabaseGuard::assertSafe($app, false, true);
         \Konta\V2\IsolatedDatabaseGuard::assertArtisanCommandAllowed($command, $arguments, $target);
+    };
+    // Symfony's event precedes command execution (and migration isolation locks).
+    $app->make('events')->listen(\Illuminate\Console\Events\CommandStarting::class, function ($event) use ($guard) {
+        $guard($event->command, $event->input->getOptions());
+    });
+    // Laravel Command::call() skips Symfony events. Guard its handler too, using
+    // the same policy and Laravel's normal dependency injection, without a bypass.
+    foreach ($kernel->all() as $command) {
+        if (preg_match($protected, $command->getName())) {
+            $app->bindMethod([$command::class, 'handle'], function ($instance, $app) use ($guard) {
+                $guard($instance->getName(), $instance->options());
+                return $app->call(\Closure::fromCallable([$instance, 'handle']));
+            });
+        }
     }
 } catch (\Throwable $exception) {
     fwrite(STDERR, $exception->getMessage().PHP_EOL);
     exit(1);
 }
 
-$status = $app->handleCommand(new ArgvInput);
+$status = $app->handleCommand($input);
 
 exit($status);

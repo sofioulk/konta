@@ -8,21 +8,12 @@ use RuntimeException;
 
 final class IsolatedDatabaseGuard
 {
-    public static function commandFromArguments(array $arguments): string
+    public static function assertNoTargetOverrides(array $arguments): void
     {
-        $command = $arguments[0] ?? null;
-        if (! is_string($command) || $command === '' || str_starts_with($command, '-')) {
-            throw new RuntimeException('KONTA V2 Artisan command refused: put the exact command first.');
-        }
-
-        return $command;
-    }
-
-    public static function assertExactArtisanCommand(string $command, array $installedCommands): void
-    {
-        // Symfony accepts abbreviations. Only the installed canonical name may reach a guarded command.
-        if (! isset($installedCommands[$command]) || $installedCommands[$command] !== $command) {
-            throw new RuntimeException('KONTA V2 Artisan command refused: use an exact installed command name.');
+        foreach ($arguments as $argument) {
+            if (preg_match('/^--(?:database|env|prune)(?:=|$)/', $argument)) {
+                throw new RuntimeException('KONTA V2 Artisan command refused: connection, environment or prune override.');
+            }
         }
     }
 
@@ -32,11 +23,7 @@ final class IsolatedDatabaseGuard
             throw new RuntimeException('KONTA V2 Artisan command refused: target is unverified.');
         }
 
-        foreach ($arguments as $argument) {
-            if (preg_match('/^--(?:database|env|prune)(?:=|$)/', $argument)) {
-                throw new RuntimeException('KONTA V2 Artisan command refused: connection, environment or prune override.');
-            }
-        }
+        self::assertNoTargetOverrides($arguments);
 
         if ($target === 'isolated-mysql') {
             return;
@@ -57,6 +44,37 @@ final class IsolatedDatabaseGuard
             if (! in_array($argument, [...$allowed, '--help', '-h', '--no-interaction', '-n', '--ansi', '--no-ansi', '--quiet', '-q', '--verbose', '-v', '-vv', '-vvv'], true)) {
                 throw new RuntimeException('KONTA V2 Artisan command refused: protected legacy option or argument.');
             }
+        }
+    }
+
+    /** First installation only: even an empty migration ledger makes a database non-new. */
+    public static function assertFreshMysql(Application $app, string $expectedDatabase): void
+    {
+        $config = $app->make('config');
+        $connection = $config->get('database.connections.mysql');
+        if ($app->configurationIsCached() || $config->get('database.default') !== 'mysql'
+            || ! is_array($connection) || ($connection['driver'] ?? null) !== 'mysql'
+            || ($connection['host'] ?? null) !== 'mysql' || (string) ($connection['port'] ?? '') !== '3306'
+            || ! preg_match('/^[a-zA-Z0-9_]+$/D', $expectedDatabase)
+            || in_array(strtolower($expectedDatabase), ['mysql', 'sys', 'performance_schema', 'information_schema'], true)
+            || ($connection['database'] ?? null) !== $expectedDatabase
+            || empty($connection['username']) || strtolower($connection['username']) === 'root'
+            || ! empty($connection['url']) || getenv('DB_URL') || ! empty($connection['unix_socket'])) {
+            throw new RuntimeException('KONTA installation refused: use an uncached, explicit MySQL application connection and its exact new database name.');
+        }
+        $pdo = $app->make('db')->connection('mysql')->getPdo();
+        $identity = $pdo->query('SELECT DATABASE() AS db, CURRENT_USER() AS principal, @@server_uuid AS uuid')->fetch(PDO::FETCH_ASSOC);
+        if (($identity['db'] ?? null) !== $expectedDatabase
+            || ! str_starts_with((string) ($identity['principal'] ?? ''), $connection['username'].'@')
+            || ! preg_match('/^[0-9a-f-]{36}$/iD', (string) ($identity['uuid'] ?? ''))) {
+            throw new RuntimeException('KONTA installation refused: connected database or principal differs from the configured target.');
+        }
+        $objects = $pdo->prepare('SELECT (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ?)
+            + (SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema = ?)
+            + (SELECT COUNT(*) FROM information_schema.events WHERE event_schema = ?)');
+        $objects->execute([$expectedDatabase, $expectedDatabase, $expectedDatabase]);
+        if ((string) $objects->fetchColumn() !== '0') {
+            throw new RuntimeException('KONTA installation refused: the database is not empty. Existing or partial installations require separate maintenance.');
         }
     }
 

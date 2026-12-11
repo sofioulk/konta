@@ -72,7 +72,8 @@ export function AppShell() {
   const navTo = useNavigate();
   const loc = useLocation();
   const settingsPage = /^\/parametres\/?$/.test(loc.pathname);
-  const contentBlocked = blocked && !settingsPage;
+  // Stored TVA snapshots remain consultable without an available accounting register.
+  const contentBlocked = blocked && !settingsPage && !/^\/tva\/?$/.test(loc.pathname);
   const current = nav.find(({ to }) =>
     to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(to),
   );
@@ -193,7 +194,7 @@ export function AppShell() {
                   : loc.pathname.endsWith("modifier")
                     ? "Modifier l’écriture"
                     : loc.pathname === "/tva"
-                      ? "TVA et déclarations"
+                      ? "Instantanés TVA"
                       : loc.pathname === "/balance-generale"
                         ? "Balance générale"
                         : (current?.label ?? "Paramètres")}

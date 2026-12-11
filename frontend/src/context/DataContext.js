@@ -34,6 +34,25 @@ function DataSession({ children, ownerId, generation }) {
   const [erreur, setErreur] = useState(null);
   const [erreurActualisation, setErreurActualisation] = useState(null);
   const [reviewRequired, setReviewRequired] = useState(false);
+  const pendingTvaKey = `konta-tva-pending:${ownerId}`;
+  const [tvaOutcomeUncertain, setTvaOutcomeUncertain] = useState(() => {
+    try { return typeof sessionStorage !== "undefined" && sessionStorage.getItem(pendingTvaKey) !== null; }
+    catch { return true; }
+  });
+  // Store only an owner-scoped pending marker, never amounts or session secrets.
+  const rememberTvaOutcome = (pending) => {
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        if (pending) sessionStorage.setItem(pendingTvaKey, "pending");
+        else sessionStorage.removeItem(pendingTvaKey);
+      }
+      setTvaOutcomeUncertain(pending);
+      return true;
+    } catch {
+      setTvaOutcomeUncertain(true);
+      return false;
+    }
+  };
   const reviewPending = useRef(false);
   const freshness = useRef("loading");
   const version = useRef(0);
@@ -124,7 +143,7 @@ function DataSession({ children, ownerId, generation }) {
       return result;
     } catch (error) {
       const status = traduireErreur(error).statut;
-      if (active() && (status == null || status >= 500 || status === 412)) {
+      if (active() && (status == null || status >= 500 || status === 408 || status === 412)) {
         changeFreshness(status === 412 ? "stale" : "uncertain");
         reviewPending.current = true;
         setReviewRequired(true);
@@ -152,6 +171,8 @@ function DataSession({ children, ownerId, generation }) {
     erreur,
     erreurActualisation,
     reviewRequired,
+    tvaOutcomeUncertain,
+    confirmerResultatTva: () => rememberTvaOutcome(false),
     confirmerRevue: () => {
       if (freshness.current === "fresh") {
         reviewPending.current = false;
@@ -167,6 +188,28 @@ function DataSession({ children, ownerId, generation }) {
     supprimerEcriture: (id, revision) => mutate(() => accountingService.supprimerEcriture(id, revision)),
     validerEcriture: (id, revision) => mutate(() => accountingService.validerEcriture(id, revision)),
     contrepasserEcriture: (id, metadata) => mutate(() => accountingService.contrepasserEcriture(id, metadata)),
+    creerDeclarationTva: async (request) => {
+      if (tvaOutcomeUncertain)
+        throw new ServiceError("Vérifiez l’historique TVA avant une nouvelle génération.", 409);
+      let started = false;
+      try {
+        return await mutate(async () => {
+          started = true;
+          if (!rememberTvaOutcome(true))
+            throw new ServiceError("Le suivi de génération est indisponible dans ce navigateur.", 409);
+          const saved = await accountingService.creerDeclarationTva(request, ownerId);
+          rememberTvaOutcome(false);
+          return saved;
+        });
+      } catch (error) {
+        const status = traduireErreur(error).statut;
+        if (started && active()) {
+          if (status == null || status >= 500 || status === 408) rememberTvaOutcome(true);
+          else rememberTvaOutcome(false);
+        }
+        throw error;
+      }
+    },
   };
   return <C.Provider value={value}>{children}</C.Provider>;
 }
