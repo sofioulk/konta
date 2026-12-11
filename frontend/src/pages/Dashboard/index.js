@@ -53,6 +53,7 @@ export default function Dashboard() {
         </div>
         <button
           className="btn hide-mobile"
+          data-noprint
           onClick={() => dispatchEvent(new Event("konta-command"))}
         >
           <Command size={15} />
@@ -122,7 +123,7 @@ export default function Dashboard() {
           <SpotlightCard className="dashboard-tva">
             <div className="row-between">
               <h2>TVA indicative de la période</h2>
-              <button className="text-btn" onClick={() => nav("/tva")}>
+              <button className="text-btn" data-noprint onClick={() => nav("/tva")}>
                 Détail
                 <ArrowUpRight size={14} />
               </button>
@@ -183,7 +184,7 @@ export default function Dashboard() {
           <SpotlightCard className="dashboard-recent">
             <div className="row-between">
               <h2>Dernières écritures validées de la période</h2>
-              <button className="text-btn" onClick={() => nav("/ecritures")}>
+              <button className="text-btn" data-noprint onClick={() => nav("/ecritures")}>
                 Tout voir
                 <ArrowRight size={14} />
               </button>
@@ -222,7 +223,7 @@ export default function Dashboard() {
               <p className="muted">Aucune écriture sur la période.</p>
             )}
           </SpotlightCard>
-          <SpotlightCard className="dashboard-actions">
+          <SpotlightCard className="dashboard-actions" data-noprint>
             <h2>Actions rapides</h2>
             <div className="quick-actions">
               <MagneticButton

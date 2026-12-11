@@ -19,5 +19,8 @@ export function NumberTicker({ value, format = (v) => String(v) }) {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [value, reduced]);
-  return <>{format(reduced ? value : shown)}</>;
+  return <>
+    <span className="number-ticker-screen">{format(reduced ? value : shown)}</span>
+    <span className="number-ticker-print" aria-hidden="true">{format(value)}</span>
+  </>;
 }

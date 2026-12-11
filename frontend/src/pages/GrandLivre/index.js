@@ -8,7 +8,7 @@ import { calculerGrandLivre } from "@/domain/ledger";
 import { LedgerLifeline } from "@/components/charts/LedgerLifeline";
 import { formatDate, periodLabel } from "@/utils/dates";
 import { formatMoney, formatAmount } from "@/utils/money";
-import { numeroDefinitif } from "@/domain/selectors";
+import { contrepassationDirecte, numeroDefinitif } from "@/domain/selectors";
 export default function GrandLivre() {
   const d = useRapports();
   const [params, setParams] = useSearchParams();
@@ -19,6 +19,7 @@ export default function GrandLivre() {
     ? d.comptes.find((c) => c.id === requestedId)
     : d.comptes[0];
   const gl = compte ? calculerGrandLivre(compte, d.historique, d.bornes, d.journaux) : null;
+  const validees = d.ecritures.filter((entry) => entry.validatedAt !== null);
   return (
     <div className="page ledger-page">
       <PageHeader
@@ -108,6 +109,18 @@ export default function GrandLivre() {
                       <span className="mono">{numeroDefinitif(l.ecriture,
                         d.journaux.find((j) => j.id === l.ecriture.journalId))}</span>
                       <small className="muted block">Pièce : {l.ecriture.referencePiece}</small>
+                      <small className="muted block">Date de pièce : {formatDate(l.ecriture.datePiece)}</small>
+                      {[
+                        { label: "Contrepassation de",
+                          entry: validees.find((entry) => entry.id === l.ecriture.contrepassationDeId) },
+                        { label: "Contrepassation validée", entry: contrepassationDirecte(l.ecriture, validees) },
+                      ].filter(({ entry }) => entry).map(({ label, entry }) => (
+                        <small className="muted block" key={label}>
+                          {label} : {numeroDefinitif(entry, d.journaux.find((item) => item.id === entry.journalId))}
+                          {" · "}{formatDate(entry.dateEcriture)}
+                          {(entry.dateEcriture < d.bornes.debut || entry.dateEcriture > d.bornes.fin) && " · hors période"}
+                        </small>
+                      ))}
                     </td>
                     <td>{l.ecriture.libelleEcriture}</td>
                     <td className="mono">

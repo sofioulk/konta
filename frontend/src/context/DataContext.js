@@ -149,8 +149,10 @@ function DataSession({ children, ownerId, generation }) {
     try {
       const result = await request();
       if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
+      const refreshReviewSource = reviewSource === "tva" && tvaOutcome.current.kind === "none"
+        ? "accounting" : reviewSource;
       try {
-        await loadRegister(true, reviewSource);
+        await loadRegister(true, refreshReviewSource);
       } catch {
         // The write was confirmed. Keep its result and the last coherent register.
       }

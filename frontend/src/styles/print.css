@@ -1,7 +1,12 @@
 .tva-print-document { display: none; }
+.number-ticker-print { display: none; }
+.print-only { display: none; }
 .tva-amounts > div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
 .tva-amounts dd { margin: 0; }
 @media print {
+  .number-ticker-screen { display: none !important; }
+  .number-ticker-print { display: inline !important; }
+  .print-only { display: block !important; }
   body:has(.tva-print-document) #root,
   body:has(.tva-print-document) dialog { display: none !important; }
   .tva-print-document { display: block !important; color: #000; background: #fff; }
@@ -12,9 +17,16 @@
   .sidebar,
   .topbar,
   .mobile-nav,
+  .chart-tip,
   .aurora,
   .actions {
     display: none !important;
+  }
+  .recent-label > span {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   :root,
   :root[data-theme] {

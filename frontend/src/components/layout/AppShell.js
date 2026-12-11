@@ -108,6 +108,20 @@ export function AppShell() {
   useEffect(() => {
     if (contentBlocked) setMore(false);
   }, [contentBlocked]);
+  useEffect(() => {
+    const preparePrint = () => {
+      const now = new Date();
+      const formatted = new Intl.DateTimeFormat("fr-FR", {
+        dateStyle: "short", timeStyle: "medium", timeZone: "Africa/Casablanca",
+      }).format(now);
+      document.querySelectorAll("time[data-print-time]").forEach((element) => {
+        element.dateTime = now.toISOString();
+        element.textContent = `${formatted} · Africa/Casablanca`;
+      });
+    };
+    addEventListener("beforeprint", preparePrint);
+    return () => removeEventListener("beforeprint", preparePrint);
+  }, []);
   const initials = auth.utilisateur?.nom
     .split(" ")
     .map((n) => n[0])
@@ -298,9 +312,10 @@ export function AppShell() {
             <div className="print-heading">
               KONTA — {current?.label}
               <p>
-                {companyName} · {periodLabel(periode)} · Document
+                {auth.utilisateur?.nomEntreprise || "Entreprise non renseignée"} · {periodLabel(periode)} · MAD (DH) · Document
                 interne indicatif
               </p>
+              <p>Imprimé le <time data-print-time /></p>
             </div>
             <Outlet />
             </div>

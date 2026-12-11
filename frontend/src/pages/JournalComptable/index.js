@@ -6,7 +6,7 @@ import { ReportState } from "@/components/ui/StateView";
 import { useRapports } from "@/hooks/useRapports";
 import { formatDate, periodLabel } from "@/utils/dates";
 import { formatAmount, formatMoney } from "@/utils/money";
-import { journalColor, numeroDefinitif, totaux } from "@/domain/selectors";
+import { contrepassationDirecte, journalColor, numeroDefinitif, totaux } from "@/domain/selectors";
 export default function JournalComptable() {
   const d = useRapports();
   const [closed, setClosed] = useState([]);
@@ -17,6 +17,7 @@ export default function JournalComptable() {
   const entries = journal ? d.entries.filter((e) => e.journalId === journal.id) : d.entries;
   const total = totaux(entries);
   const scope = journal ? `${journal.codeJournal} · ${journal.libelleJournal}` : "Tous les journaux";
+  const validees = d.ecritures.filter((entry) => entry.validatedAt !== null);
   return (
     <div className="page journal-book">
       <PageHeader
@@ -56,7 +57,9 @@ export default function JournalComptable() {
             {entries.map((e) => {
               const j = d.journaux.find((j) => j.id === e.journalId),
                 t = totaux([e]),
-                isClosed = closed.includes(e.id);
+                isClosed = closed.includes(e.id),
+                original = validees.find((entry) => entry.id === e.contrepassationDeId),
+                reversal = contrepassationDirecte(e, validees);
               return (
                 <Fragment key={e.id}>
                   <tr className="journal-group">
@@ -91,6 +94,19 @@ export default function JournalComptable() {
                         <span>Pièce : {e.referencePiece}</span>
                         <span>{e.libelleEcriture}</span>
                       </button>
+                      <div className="muted" style={{ padding: "0 18px 12px" }}>
+                        <small className="block">Date de pièce : {formatDate(e.datePiece)}</small>
+                        {[
+                          { label: "Contrepassation de", entry: original },
+                          { label: "Contrepassation validée", entry: reversal },
+                        ].filter(({ entry }) => entry).map(({ label, entry }) => (
+                          <small className="block" key={label}>
+                            {label} : {numeroDefinitif(entry, d.journaux.find((item) => item.id === entry.journalId))}
+                            {" · "}{formatDate(entry.dateEcriture)}
+                            {(entry.dateEcriture < d.bornes.debut || entry.dateEcriture > d.bornes.fin) && " · hors période"}
+                          </small>
+                        ))}
+                      </div>
                     </td>
                   </tr>
                   {[...e.lignes].sort((a, b) => a.ordre - b.ordre).map((l) => {

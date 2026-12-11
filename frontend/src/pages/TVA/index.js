@@ -37,7 +37,7 @@ function StoredSnapshot({ snapshot, company }) {
   return (
     <article>
       <h2>Instantané TVA</h2>
-      {company && <p>{company}</p>}
+      <p className={company ? undefined : "print-only"}>{company || "Entreprise non renseignée"}</p>
       <p>
         Du {formatDate(snapshot.periodeDebut)} au{" "}
         {formatDate(snapshot.periodeFin)}
@@ -52,6 +52,7 @@ function StoredSnapshot({ snapshot, company }) {
         · Africa/Casablanca
       </p>
       <p>Devise : MAD (DH)</p>
+      <p className="print-only">Imprimé le <time data-print-time /></p>
       <Amounts snapshot={snapshot} />
       <p>{notice}</p>
     </article>
@@ -317,12 +318,14 @@ function TvaSession({ utilisateur, generation }) {
         <div className="tax-notice">
           <p>{recoveryMessage}</p>
           <Button
+            data-noprint
             disabled={busy || recovering || d.actualisation || d.mutationEnCours}
             onClick={() => void refreshRecovery()}
           >
             {recovering ? "Vérification en cours…" : "Actualiser pour vérifier"}
           </Button>
           <Button
+            data-noprint
             disabled={
               busy ||
               recovering ||
