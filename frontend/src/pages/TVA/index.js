@@ -8,7 +8,6 @@ import { ReportState } from "@/components/ui/StateView";
 import { usePeriod } from "@/context/PeriodContext";
 import { useAuth } from "@/context/AuthContext";
 import { useRapports } from "@/hooks/useRapports";
-import { accountingService } from "@/services";
 import { currentSessionGeneration } from "@/services/api/httpClient";
 import { traduireErreur } from "@/services/errors";
 import { formatMoney } from "@/utils/money";
@@ -82,12 +81,16 @@ function TvaSession({ utilisateur, generation }) {
   const [confirmation, setConfirmation] = useState(null);
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
-  const uncertain = d.tvaOutcomeUncertain;
+  const [recovering, setRecovering] = useState(false);
+  const recovery = d.tvaRecovery;
+  const recoveryRequired = recovery.kind !== "none";
   const [message, setMessage] = useState("");
   const historyVersion = useRef(0);
   const historyLoaded = useRef(false);
+  const historyFresh = useRef(false);
   const mounted = useRef(false);
   const submitting = useRef(false);
+  const recoveryInFlight = useRef(false);
   const active = () =>
     mounted.current && generation === currentSessionGeneration();
   const valid = !erreurPeriode && d.etatRapport === "valid" && !!d.tva;
@@ -99,16 +102,17 @@ function TvaSession({ utilisateur, generation }) {
     ecritures: d.ecritures,
   };
   const latest = useRef();
-  latest.current = { ...reviewed, valid, mutationEnCours: d.mutationEnCours };
+  latest.current = { ...reviewed, valid, mutationEnCours: d.mutationEnCours, actualisation: d.actualisation };
   const matches = (review) =>
     review &&
     latest.current.valid &&
     ["periode", "comptes", "journaux", "ecritures"].every(
       (key) => review[key] === latest.current[key],
     );
-  const canGenerate = valid && !busy && !uncertain && !d.mutationEnCours;
+  const canGenerate = valid && !busy && !recovering && !recoveryRequired && !d.mutationEnCours;
 
   const loadHistory = useCallback(async () => {
+    historyFresh.current = false;
     const version = ++historyVersion.current;
     const current = () =>
       mounted.current &&
@@ -116,11 +120,10 @@ function TvaSession({ utilisateur, generation }) {
       version === historyVersion.current;
     setHistory((old) => ({ ...old, state: "loading", error: "" }));
     try {
-      const items = await accountingService.listerDeclarationsTva(
-        utilisateur.id,
-      );
+      const items = await d.chargerHistoriqueTva();
       if (!current()) return false;
       historyLoaded.current = true;
+      historyFresh.current = true;
       setHistory({ items, state: "fresh", error: "" });
       return true;
     } catch (error) {
@@ -132,13 +135,14 @@ function TvaSession({ utilisateur, generation }) {
         }));
       return false;
     }
-  }, [utilisateur.id, generation]);
+  }, [d.chargerHistoriqueTva, generation]);
 
   useEffect(() => {
     mounted.current = true;
     void loadHistory();
     return () => {
       mounted.current = false;
+      historyFresh.current = false;
       historyVersion.current++;
     };
   }, [loadHistory]);
@@ -153,8 +157,9 @@ function TvaSession({ utilisateur, generation }) {
   const generate = async () => {
     if (
       submitting.current ||
+      recoveryInFlight.current ||
       !active() ||
-      uncertain ||
+      recoveryRequired ||
       !matches(confirmation) ||
       latest.current.mutationEnCours
     )
@@ -207,6 +212,51 @@ function TvaSession({ utilisateur, generation }) {
     }
   };
 
+  const refreshRecovery = async () => {
+    if (!active() || recoveryInFlight.current || submitting.current ||
+        latest.current.actualisation || latest.current.mutationEnCours) return;
+    recoveryInFlight.current = true;
+    setRecovering(true);
+    try {
+      const refreshed = await loadHistory();
+      if (!active()) return;
+      if (!refreshed) {
+        setMessage("L’historique TVA n’a pas pu être actualisé. La confirmation de reprise reste bloquée.");
+        return;
+      }
+      await d.rafraichir();
+      if (active()) setMessage("Historique TVA et registre actualisés. Examinez-les avant de confirmer la reprise.");
+    } catch (error) {
+      if (active()) setMessage(`Reprise non confirmée. ${traduireErreur(error).message}`);
+    } finally {
+      recoveryInFlight.current = false;
+      if (active()) setRecovering(false);
+    }
+  };
+
+  const confirmRecovery = () => {
+    if (!active() || recoveryInFlight.current || submitting.current || !historyFresh.current) {
+      if (active()) setMessage("Attendez l’actualisation de l’historique TVA et du registre avant de confirmer.");
+      return;
+    }
+    try {
+      // The context checks the session, marker, fresh history and idle register,
+      // then clears only the TVA review after successful local cleanup.
+      d.confirmerResultatTva();
+      setMessage("Historique examiné. Toute nouvelle génération demande une nouvelle confirmation et crée un instantané distinct.");
+    } catch (error) {
+      if (active()) setMessage(traduireErreur(error).message);
+    }
+  };
+
+  const recoveryMessage = {
+    pending: "Génération en cours. Attendez sa réponse avant toute autre action TVA.",
+    uncertain: "Résultat de génération incertain. Vérifiez l’historique avant toute nouvelle confirmation.",
+    cleanup: "Instantané TVA enregistré et consultable. Le nettoyage du suivi local a échoué ; la génération reste bloquée jusqu’à résolution de ce problème local.",
+    storage: "Le suivi local de génération est indisponible. Rétablissez le stockage du navigateur, puis actualisez et vérifiez l’historique avant de confirmer la reprise.",
+    restored: "Un suivi de génération précédent doit être vérifié. Actualisez l’historique et le registre avant de confirmer la reprise.",
+  }[recovery.kind];
+
   return (
     <div className="page tva-page">
       <PageHeader
@@ -217,7 +267,7 @@ function TvaSession({ utilisateur, generation }) {
             variant="primary"
             disabled={!canGenerate}
             onClick={() => {
-              if (!canGenerate || submitting.current) return;
+              if (!canGenerate || submitting.current || recoveryInFlight.current) return;
               setConfirmation({
                 ...reviewed,
                 request: {
@@ -263,43 +313,25 @@ function TvaSession({ utilisateur, generation }) {
         )}
       </section>
       {message && <p role="status">{message}</p>}
-      {uncertain && (
+      {recoveryRequired && (
         <div className="tax-notice">
-          <p>
-            Résultat de génération incertain. Vérifiez l’historique avant toute
-            nouvelle confirmation.
-          </p>
+          <p>{recoveryMessage}</p>
           <Button
-            disabled={busy || d.actualisation || d.mutationEnCours}
-            onClick={async () => {
-              await loadHistory();
-              try {
-                await d.rafraichir();
-              } catch {
-                /* Keep reconciliation blocked. */
-              }
-            }}
+            disabled={busy || recovering || d.actualisation || d.mutationEnCours}
+            onClick={() => void refreshRecovery()}
           >
-            Actualiser pour vérifier
+            {recovering ? "Vérification en cours…" : "Actualiser pour vérifier"}
           </Button>
           <Button
             disabled={
               busy ||
+              recovering ||
               history.state !== "fresh" ||
               d.fraicheur !== "fresh" ||
               d.actualisation ||
               d.mutationEnCours
             }
-            onClick={() => {
-              d.confirmerRevue();
-            if (!d.confirmerResultatTva()) {
-              setMessage("Le stockage de suivi est indisponible. La génération reste bloquée.");
-              return;
-            }
-              setMessage(
-                "Historique examiné. Toute nouvelle génération demande une nouvelle confirmation et crée un instantané distinct.",
-              );
-            }}
+            onClick={confirmRecovery}
           >
             J’ai vérifié l’historique, autoriser une nouvelle confirmation
           </Button>
@@ -311,8 +343,11 @@ function TvaSession({ utilisateur, generation }) {
             <History size={17} /> Historique des instantanés
           </span>
           <Button
-            disabled={history.state === "loading" || busy}
-            onClick={() => void loadHistory()}
+            disabled={history.state === "loading" || busy || recovering}
+            onClick={() => {
+              if (active() && !submitting.current && !recoveryInFlight.current)
+                void loadHistory();
+            }}
           >
             Actualiser l’historique
           </Button>

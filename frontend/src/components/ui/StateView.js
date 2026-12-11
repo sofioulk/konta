@@ -1,5 +1,5 @@
 export function StateView({ chargement, erreur, vide, children, reessayer }) {
-  if (chargement) return null;
+  if (chargement) return <div className="muted" role="status">Chargement…</div>;
   if (erreur)
     return (
       <div className="muted" role="alert">

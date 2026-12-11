@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { createBrowserRouter, Link } from "react-router-dom";
 import { RequireAuth } from "./RequireAuth";
 import { AppShell } from "@/components/layout/AppShell";
+import { StateView } from "@/components/ui/StateView";
 const AuthPage = lazy(() =>
   import("@/pages/Auth/AuthPage").then((m) => ({ default: m.AuthPage })),
 );
@@ -16,7 +17,7 @@ const Balance = lazy(() => import("@/pages/Balance"));
 const TVA = lazy(() => import("@/pages/TVA"));
 const Parametres = lazy(() => import("@/pages/Parametres"));
 const S = ({ children }) => (
-  <Suspense fallback={null}>
+  <Suspense fallback={<StateView chargement />}>
     {children}
   </Suspense>
 );

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useBlocker, useNavigate } from "react-router-dom";
+import { Link, useBlocker, useLocation, useNavigate } from "react-router-dom";
 import { Plus, Trash2, Sparkles, Check } from "lucide-react";
 import { AccountCombobox } from "@/components/accounting/AccountCombobox";
 import { MagneticButton } from "@/components/motion/MagneticButton";
@@ -22,6 +22,7 @@ import {
 } from "@/utils/money";
 import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { currentSessionGeneration } from "@/services/api/httpClient";
 const empty = () => ({
   id: crypto.randomUUID(),
   compteId: "",
@@ -35,9 +36,22 @@ export function EntryForm({ existing, currentEntry, mode }) {
   const formRef = useRef(null);
   const focusValidation = useRef(false);
   const actionInFlight = useRef(false);
+  const mounted = useRef(true);
+  const generation = useRef(currentSessionGeneration()).current;
+  const location = useLocation();
+  const latestLocation = useRef(location.key);
+  latestLocation.current = location.key;
+  const active = () => mounted.current && generation === currentSessionGeneration();
+  const savedLocation = useRef(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const d = useData();
   const reviewedRevision = useRef(existing?.revision);
   const { periode, setPeriode } = usePeriod();
+  const latestPeriod = useRef(periode);
+  latestPeriod.current = periode;
   const nav = useNavigate();
   const reduced = useReducedMotion();
   const linked = mode === "edit" && existing?.contrepassationDeId !== null && existing?.contrepassationDeId !== undefined;
@@ -83,26 +97,29 @@ export function EntryForm({ existing, currentEntry, mode }) {
   const snapshot = JSON.stringify({ date, journal, reference, documentDate, label, lignesSaisie });
   if (baseline.current === null) baseline.current = snapshot;
   const dirty = !saved && snapshot !== baseline.current;
-  const blocker = useBlocker(dirty);
+  const blocker = useBlocker(() => actionInFlight.current || dirty);
   useEffect(() => {
     if (blocker.state === "blocked") {
+      if (actionInFlight.current) { blocker.reset(); return; }
       if (window.confirm("Abandonner les modifications non enregistrées ?")) blocker.proceed();
       else blocker.reset();
     }
   }, [blocker]);
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty && !busy) return;
     const warn = (event) => { event.preventDefault(); event.returnValue = ""; };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [dirty, busy]);
   useEffect(() => {
-    if (saved) {
+    if (saved && savedLocation.current === location.key && active()) {
       const target = reversing ? `/ecritures?detail=${confirmedEntry.id}` : "/ecritures";
-      const t = setTimeout(() => nav(target), reduced ? 100 : 1700);
+      const t = setTimeout(() => {
+        if (active() && latestLocation.current === savedLocation.current) nav(target);
+      }, reduced ? 100 : 1700);
       return () => clearTimeout(t);
     }
-  }, [saved, nav, reduced, reversing, confirmedEntry]);
+  }, [saved, nav, reduced, reversing, confirmedEntry, location.key]);
   useEffect(() => {
     if (focusValidation.current) {
       const target =
@@ -146,7 +163,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
   };
   const submit = async (e) => {
     e.preventDefault();
-    if (actionInFlight.current || locked || d.reviewRequired || d.fraicheur !== "fresh") return;
+    if (!active() || actionInFlight.current || locked || d.reviewRequired || d.fraicheur !== "fresh") return;
     const entry = {
         ...(mode === "edit" ? { id: existing.id, revision: reviewedRevision.current } : {}),
         ...(linked ? { contrepassationDeId: existing.contrepassationDeId } : {}),
@@ -164,17 +181,24 @@ export function EntryForm({ existing, currentEntry, mode }) {
     if (reversing && !window.confirm("Créer un brouillon distinct avec les mouvements inversés ? L’écriture d’origine reste inchangée et validée.")) return;
     actionInFlight.current = true;
     setBusy(true);
+    const submittedLocation = location.key;
+    const submittedPeriod = periode;
+    const currentRequest = () => active() && latestLocation.current === submittedLocation;
     try {
       const confirmed = reversing ? await d.contrepasserEcriture(existing.id, entry) :
         mode === "edit" ? await d.modifierEcriture(linked ? entry : { ...entry, lignes: lignesCalculees }) :
           await d.creerEcriture({ ...entry, lignes: lignesCalculees });
+      if (!currentRequest()) return;
       setConfirmedEntry(confirmed);
-      setPeriode(confirmed.dateEcriture.slice(0, 7));
+      if (latestPeriod.current === submittedPeriod) setPeriode(confirmed.dateEcriture.slice(0, 7));
+      savedLocation.current = submittedLocation;
       setSaved(true);
     } catch (e) {
+      if (!currentRequest()) return;
       if ([404, 409, 412].includes(traduireErreur(e).statut)) {
         try { await d.rafraichir(); } catch { /* The register banner offers a retry. */ }
       }
+      if (!currentRequest()) return;
       const result = lireErreurFormulaire(e, {
         debitCentimes: "debit",
         creditCentimes: "credit",
@@ -184,10 +208,11 @@ export function EntryForm({ existing, currentEntry, mode }) {
       setFieldErrors(result.champs);
     } finally {
       actionInFlight.current = false;
-      setBusy(false);
+      if (active()) setBusy(false);
     }
   };
   const example = () => {
+    if (!active() || actionInFlight.current || locked) return;
     const hasDraft = Boolean(
       existing || dirty,
     );
@@ -235,7 +260,8 @@ export function EntryForm({ existing, currentEntry, mode }) {
                     </li>
                   ))}</ul>
                 </details>
-                <Button type="button" onClick={() => {
+                <Button type="button" disabled={busy || d.mutationEnCours || d.fraicheur !== "fresh"} onClick={() => {
+                  if (!active() || actionInFlight.current || d.mutationEnCours || d.fraicheur !== "fresh") return;
                   reviewedRevision.current = currentEntry.revision;
                   setReviewVersion((version) => version + 1);
                   d.confirmerRevue();
@@ -499,7 +525,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
             <Button
               type="button"
               disabled={busy || d.mutationEnCours}
-              onClick={() => nav("/ecritures")}
+              onClick={() => { if (!actionInFlight.current) nav("/ecritures"); }}
             >
               Annuler
             </Button>

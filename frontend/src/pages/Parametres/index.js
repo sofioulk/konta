@@ -5,19 +5,40 @@ import { Button } from "@/components/ui/Button";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { lireErreurFormulaire } from "@/services/errors";
+import { currentSessionGeneration } from "@/services/api/httpClient";
 export default function Parametres() {
+  const auth = useAuth();
+  const generation = currentSessionGeneration();
+  return <ProfileSettings key={`${auth.utilisateur?.id}:${generation}`} auth={auth} generation={generation} />;
+}
+function ProfileSettings({ auth, generation }) {
   const formRef = useRef(null);
   const errorRef = useRef(null);
   const focusValidation = useRef(false);
   const saving = useRef(false);
+  const mounted = useRef(true);
+  const active = () => mounted.current && generation === currentSessionGeneration();
   const { theme, toggle } = useTheme(),
-    auth = useAuth(),
     [nom, setNom] = useState(auth.utilisateur?.nom ?? ""),
     [nomEntreprise, setNomEntreprise] = useState(auth.utilisateur?.nomEntreprise ?? ""),
     [msg, setMsg] = useState(""),
     [error, setError] = useState(""),
     [fieldErrors, setFieldErrors] = useState({}),
     [busy, setBusy] = useState(false);
+  const locked = busy || auth.profilEnCours;
+  const previousProfile = useRef(auth.utilisateur);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => {
+    const previous = previousProfile.current;
+    const current = auth.utilisateur;
+    // Synchronize untouched fields without replacing a locally edited value.
+    setNom((value) => value === (previous?.nom ?? "") ? current?.nom ?? "" : value);
+    setNomEntreprise((value) => value === (previous?.nomEntreprise ?? "") ? current?.nomEntreprise ?? "" : value);
+    previousProfile.current = current;
+  }, [auth.utilisateur]);
   useEffect(() => {
     if (focusValidation.current) {
       const target =
@@ -29,7 +50,7 @@ export default function Parametres() {
   }, [fieldErrors, error]);
   const save = async (e) => {
     e.preventDefault();
-    if (saving.current) return;
+    if (!active() || saving.current || locked) return;
     saving.current = true;
     setBusy(true);
     setError("");
@@ -38,10 +59,12 @@ export default function Parametres() {
     focusValidation.current = false;
     try {
       const updated = await auth.modifierProfil(nom, nomEntreprise.trim() || null);
-      setNom(updated.nom);
-      setNomEntreprise(updated.nomEntreprise ?? "");
+      if (!active()) return;
+      setNom((value) => value === nom ? updated.nom : value);
+      setNomEntreprise((value) => value === nomEntreprise ? updated.nomEntreprise ?? "" : value);
       setMsg("Profil enregistré.");
     } catch (e) {
+      if (!active()) return;
       const result = lireErreurFormulaire(e, { name: "nom" });
       setError(Object.keys(result.champs).length
         ? Object.entries(result.champs)
@@ -52,7 +75,7 @@ export default function Parametres() {
       setFieldErrors(result.champs);
     } finally {
       saving.current = false;
-      setBusy(false);
+      if (active()) setBusy(false);
     }
   };
   return (
@@ -80,7 +103,7 @@ export default function Parametres() {
               className="input"
               aria-label="Nom complet"
               value={nom}
-              disabled={busy}
+              disabled={locked}
               onChange={(e) => {
                 setNom(e.target.value);
                 setMsg("");
@@ -118,7 +141,7 @@ export default function Parametres() {
               className="input"
               aria-label="Nom de l’entreprise"
               value={nomEntreprise}
-              disabled={busy}
+              disabled={locked}
               onChange={(e) => {
                 setNomEntreprise(e.target.value);
                 setMsg("");
@@ -133,8 +156,8 @@ export default function Parametres() {
               </small>
             )}
           </label>
-          <Button type="submit" variant="primary" disabled={busy}>
-            {busy ? "Enregistrement…" : "Enregistrer"}
+          <Button type="submit" variant="primary" disabled={locked}>
+            {locked ? "Enregistrement…" : "Enregistrer"}
           </Button>
         </form>
         <section className="glass card">

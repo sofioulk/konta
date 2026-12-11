@@ -94,7 +94,7 @@ export default function Liste() {
         </div>}
       </div>
       {detailId && (detail || d.fraicheur === "fresh") &&
-        <EntryDetail key={detailId} entry={detail} fermer={closeDetail} />}
+        <EntryDetail key={detailId} entryId={detailId} fermer={closeDetail} />}
     </div>
   );
 }

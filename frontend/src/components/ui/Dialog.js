@@ -1,16 +1,17 @@
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
-export function Dialog({ titre, fermer, children, className = "" }) {
+export function Dialog({ titre, fermer, children, className = "", suspendu = false, fermetureBloquee = false }) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current,
       previous = document.activeElement;
-    el?.showModal();
+    if (!suspendu) el?.showModal();
+    else el?.close();
     return () => {
       el?.close();
-      previous?.focus();
+      if (previous?.isConnected && !previous.closest("[inert]")) previous.focus();
     };
-  }, []);
+  }, [suspendu]);
   return (
     <dialog
       ref={ref}
@@ -18,7 +19,7 @@ export function Dialog({ titre, fermer, children, className = "" }) {
       aria-label={titre}
       onCancel={(e) => {
         e.preventDefault();
-        fermer();
+        if (!fermetureBloquee) fermer();
       }}
     >
       <header className="row-between">
@@ -27,6 +28,7 @@ export function Dialog({ titre, fermer, children, className = "" }) {
           type="button"
           className="icon-btn"
           aria-label="Fermer"
+          disabled={fermetureBloquee}
           onClick={fermer}
         >
           <X size={18} />

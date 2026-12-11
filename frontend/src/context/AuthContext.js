@@ -42,6 +42,8 @@ function memoriserDeconnexion(ownerId) {
 
 export function AuthProvider({ children }) {
   const transition = useRef(false);
+  const profileRequest = useRef(null);
+  const [profilEnCours, setProfilEnCours] = useState(false);
   const [initialLogout] = useState(lireDeconnexionEnAttente);
   const [logoutState, setLogoutState] = useState(
     initialLogout === null ? "idle" : initialLogout ? "unconfirmed" : "changed",
@@ -152,6 +154,7 @@ export function AuthProvider({ children }) {
     return true;
   };
 
+  const renderGeneration = currentSessionGeneration();
   const value = useMemo(() => ({
     utilisateur,
     chargement,
@@ -159,6 +162,7 @@ export function AuthProvider({ children }) {
     logoutUnconfirmed: logoutState === "unconfirmed",
     deconnexionEnCours: logoutState === "pending",
     sessionChanged: logoutState === "changed",
+    profilEnCours: profilEnCours && profileRequest.current?.generation === renderGeneration,
     reessayerSession: () => restaurer(true),
     reessayerDeconnexion: () => {
       if (!logoutPending.current || transition.current) return Promise.resolve(false);
@@ -166,13 +170,26 @@ export function AuthProvider({ children }) {
     },
     modifierProfil: async (nom, nomEntreprise) => {
       const generation = currentSessionGeneration();
-      const user = await authService.modifierProfil(nom, nomEntreprise);
-      if (generation !== currentSessionGeneration())
+      const ownerId = utilisateur?.id;
+      if (!ownerId || generation !== renderGeneration || transition.current)
         throw new ServiceError("La session a changé. Réessayez.", 409);
-      if (user.id !== utilisateur?.id)
-        throw new ServiceError("La session a changé. Réessayez.", 409);
-      setUtilisateur(user);
-      return user;
+      if (profileRequest.current?.generation === generation)
+        throw new ServiceError("Une modification du profil est déjà en cours.", 409);
+      const request = { generation, ownerId };
+      profileRequest.current = request;
+      setProfilEnCours(true);
+      try {
+        const user = await authService.modifierProfil(nom, nomEntreprise);
+        if (generation !== currentSessionGeneration() || user.id !== ownerId)
+          throw new ServiceError("La session a changé. Réessayez.", 409);
+        setUtilisateur(user);
+        return user;
+      } finally {
+        if (profileRequest.current === request) {
+          profileRequest.current = null;
+          setProfilEnCours(false);
+        }
+      }
     },
     connexion: (email, password) =>
       authenticate(() => authService.connexion(email, password)),
@@ -180,7 +197,7 @@ export function AuthProvider({ children }) {
       authenticate(() => authService.inscription(nom, email, password, confirmation)),
     // Evaluate the intended owner before logout clears local authentication.
     deconnexion: () => logout(utilisateur?.id),
-  }), [utilisateur, chargement, erreur, logoutState, restaurer]);
+  }), [utilisateur, chargement, erreur, logoutState, restaurer, profilEnCours, renderGeneration]);
   return <C.Provider value={value}>{children}</C.Provider>;
 }
 export const useAuth = () => {

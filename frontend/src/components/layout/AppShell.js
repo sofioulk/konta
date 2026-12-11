@@ -63,6 +63,8 @@ export function AppShell() {
   const auth = useAuth();
   const data = useData();
   const blocked = data.fraicheur !== "fresh";
+  const paletteBlocked = blocked || data.chargement || data.actualisation || data.mutationEnCours ||
+    data.reviewRequired || auth.chargement || auth.deconnexionEnCours || auth.logoutUnconfirmed || auth.sessionChanged;
   const syncError = data.erreurActualisation || data.erreur;
   const companyName = auth.utilisateur?.nomEntreprise || "Mon entreprise";
   const [cmd, setCmd] = useState(false);
@@ -88,11 +90,12 @@ export function AppShell() {
     }
   };
   useEffect(() => {
-    const open = () => { if (!blocked) setCmd(true); };
+    if (paletteBlocked) setCmd(false);
+    const open = () => { if (!paletteBlocked) setCmd(true); };
     const key = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        if (!blocked) setCmd((v) => !v);
+        if (!paletteBlocked) setCmd((v) => !v);
       }
     };
     addEventListener("keydown", key);
@@ -101,7 +104,10 @@ export function AppShell() {
       removeEventListener("keydown", key);
       removeEventListener("konta-command", open);
     };
-  }, [blocked]);
+  }, [paletteBlocked]);
+  useEffect(() => {
+    if (contentBlocked) setMore(false);
+  }, [contentBlocked]);
   const initials = auth.utilisateur?.nom
     .split(" ")
     .map((n) => n[0])
@@ -241,8 +247,8 @@ export function AppShell() {
               <button
                 className="btn search-trigger"
                 aria-label="Rechercher (Ctrl K)"
-                disabled={blocked}
-                onClick={() => setCmd(true)}
+                disabled={paletteBlocked}
+                onClick={() => { if (!paletteBlocked) setCmd(true); }}
               >
                 <Search size={15} />
                 <span className="hide-mobile">
@@ -351,7 +357,7 @@ export function AppShell() {
           </nav>
         </Dialog>
       )}
-      {cmd && !blocked && <CommandPalette fermer={() => setCmd(false)} />}
+      {cmd && !paletteBlocked && <CommandPalette fermer={() => setCmd(false)} />}
     </>
   );
 }

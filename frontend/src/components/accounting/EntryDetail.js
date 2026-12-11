@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
@@ -6,8 +6,12 @@ import { useData } from "@/context/DataContext";
 import { formatMoney } from "@/utils/money";
 import { formatDate } from "@/utils/dates";
 import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
+import { currentSessionGeneration } from "@/services/api/httpClient";
 import { contrepassationDirecte, identificationEcriture, numeroDefinitif, statutEcriture, totaux } from "@/domain/selectors";
-export function EntryDetail({ entry, fermer }) {
+export function EntryDetail({ entry, entryId = entry?.id, fermer }) {
+  return <EntryDetailSession key={entryId ?? "missing"} entryId={entryId} fermer={fermer} />;
+}
+function EntryDetailSession({ entryId, fermer }) {
   const data = useData(),
     nav = useNavigate(),
     [, setParams] = useSearchParams(),
@@ -17,42 +21,59 @@ export function EntryDetail({ entry, fermer }) {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  const current = confirmedEntry && entry?.validatedAt === null ? confirmedEntry : entry;
+  const mounted = useRef(true);
+  const generation = useRef(currentSessionGeneration()).current;
+  const active = () => mounted.current && generation === currentSessionGeneration();
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const registered = data.ecritures.find((candidate) => candidate.id === entryId);
+  const current = data.fraicheur === "fresh" ? registered : confirmedEntry ?? registered;
+  const close = () => { if (!inFlight.current) fermer(); };
+  const dialogProps = { fermer: close, fermetureBloquee: busy, suspendu: data.fraicheur !== "fresh" };
   const draft = current?.validatedAt === null;
   const missingDocument = !current?.referencePiece?.trim() || !current?.datePiece;
   const journal = data.journaux.find((j) => j.id === current?.journalId);
   const original = data.ecritures.find((candidate) => candidate.id === current?.contrepassationDeId);
   const reversal = current ? contrepassationDirecte(current, data.ecritures) : null;
   const title = !current ? "Écriture indisponible" : identificationEcriture(current, journal);
-  const canAct = !busy && !data.mutationEnCours && !data.reviewRequired && data.fraicheur === "fresh";
-  if (!current) return <Dialog titre={title} fermer={fermer}><p role="alert">Cette écriture a été supprimée du registre.</p></Dialog>;
+  const canAct = !busy && !data.actualisation && !data.mutationEnCours && !data.reviewRequired && data.fraicheur === "fresh";
+  if (!current) return <Dialog titre={title} {...dialogProps}><p role="alert">Cette écriture est absente du registre actuel.</p></Dialog>;
   let total, erreurTotaux;
   try { total = totaux([current]); }
   catch (error) { erreurTotaux = error.message; }
   const startConfirmation = (action) => {
+    if (!active() || inFlight.current || !canAct) return;
     setReviewedRevision(current.revision);
     setConfirm(action);
     setError("");
   };
-  const openRelated = (id) => setParams((previous) => {
-    const next = new URLSearchParams(previous);
-    next.set("detail", id);
-    return next;
-  });
+  const openRelated = (id) => {
+    if (!active() || inFlight.current || data.mutationEnCours) return;
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set("detail", id);
+      return next;
+    });
+  };
   const submit = async () => {
-    if (inFlight.current || !canAct || reviewedRevision !== current.revision) return;
+    if (!active() || inFlight.current || !canAct || reviewedRevision !== current.revision ||
+        !["delete", "validate"].includes(confirm)) return;
     inFlight.current = true;
     setBusy(true);
     try {
       if (confirm === "delete") {
         await data.supprimerEcriture(current.id, reviewedRevision);
-        fermer();
+        if (active()) fermer();
       } else if (confirm === "validate") {
         const validated = await data.validerEcriture(current.id, reviewedRevision);
+        if (!active()) return;
         setConfirmedEntry(validated);
         setConfirm(null);
       }
     } catch (e) {
+      if (!active()) return;
       const failure = traduireErreur(e);
       setError(lireErreurFormulaire(e).message);
       setConfirm(null);
@@ -61,11 +82,11 @@ export function EntryDetail({ entry, fermer }) {
       }
     } finally {
       inFlight.current = false;
-      setBusy(false);
+      if (active()) setBusy(false);
     }
   };
   return (
-    <Dialog titre={title} fermer={fermer}>
+    <Dialog titre={title} {...dialogProps}>
       <p className="muted">
         Date comptable : {formatDate(current.dateEcriture)} · {journal?.libelleJournal}
       </p>
@@ -73,11 +94,11 @@ export function EntryDetail({ entry, fermer }) {
         {current.datePiece ? ` · Date de pièce : ${formatDate(current.datePiece)}` : " · Date de pièce non renseignée"}</p>
       <p className="muted">{statutEcriture(current, data.ecritures)} · {draft ? "aucun mouvement comptabilisé" : "lecture seule"}</p>
       {current.validatedAt !== null && <p className="muted">Numéro définitif : {numeroDefinitif(current, journal)} · Validée le {formatDate(current.validatedAt)}</p>}
-      {original && <p className="muted">Écriture d’origine : <Button type="button" onClick={() => openRelated(original.id)}>
+      {original && <p className="muted">Écriture d’origine : <Button type="button" disabled={busy || data.mutationEnCours} onClick={() => openRelated(original.id)}>
         {numeroDefinitif(original, data.journaux.find((item) => item.id === original.journalId))}
       </Button></p>}
       {reversal && <p className="muted">Contrepassation {reversal.validatedAt === null ? "en cours" : "validée"} :
-        <Button type="button" onClick={() => openRelated(reversal.id)}>
+        <Button type="button" disabled={busy || data.mutationEnCours} onClick={() => openRelated(reversal.id)}>
           {reversal.validatedAt === null ? "Voir le brouillon" :
             numeroDefinitif(reversal, data.journaux.find((item) => item.id === reversal.journalId))}
         </Button></p>}
@@ -136,7 +157,7 @@ export function EntryDetail({ entry, fermer }) {
             >
               {confirm === "validate" ? "Confirmer la validation" : "Confirmer"}
             </Button>
-            <Button disabled={busy} onClick={() => setConfirm(null)}>Annuler</Button>
+            <Button disabled={busy} onClick={() => { if (!inFlight.current) setConfirm(null); }}>Annuler</Button>
           </>
         ) : draft ? (
           <>
@@ -145,6 +166,7 @@ export function EntryDetail({ entry, fermer }) {
               variant="primary"
               disabled={!canAct}
               onClick={() => {
+                if (!active() || inFlight.current || !canAct) return;
                 fermer();
                 nav("/ecritures/" + current.id + "/modifier");
               }}
@@ -154,6 +176,7 @@ export function EntryDetail({ entry, fermer }) {
             {!missingDocument && <Button disabled={!canAct} onClick={() => startConfirmation("validate")}>Valider l’écriture</Button>}
           </>
         ) : !reversal && <Button disabled={!canAct} onClick={() => {
+          if (!active() || inFlight.current || !canAct) return;
           nav(`/ecritures/${current.id}/contrepasser`);
         }}>Contrepasser</Button>}
       </footer>

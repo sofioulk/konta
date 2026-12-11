@@ -4,12 +4,14 @@ import { useThemeReveal } from "@/components/motion/ThemeReveal";
 const C = createContext({ theme: "dark", toggle: () => {} });
 export function ThemeProvider({ children }) {
   const { reveal, mask } = useThemeReveal();
-  const [theme, setTheme] = useState(() =>
-    localStorage.getItem("konta-theme") === "light" ? "light" : "dark",
-  );
+  const [theme, setTheme] = useState(() => {
+    try { return localStorage.getItem("konta-theme") === "light" ? "light" : "dark"; }
+    catch { return "dark"; }
+  });
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem("konta-theme", theme);
+    try { localStorage.setItem("konta-theme", theme); }
+    catch { /* The selected in-memory theme remains usable without persistence. */ }
   }, [theme]);
   return (
     <C.Provider

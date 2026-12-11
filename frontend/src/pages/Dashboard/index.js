@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -16,7 +15,6 @@ import { NumberTicker } from "@/components/motion/NumberTicker";
 import { BalanceRing } from "@/components/motion/BalanceRing";
 import { MagneticButton } from "@/components/motion/MagneticButton";
 import { ReportState } from "@/components/ui/StateView";
-import { EntryDetail } from "@/components/accounting/EntryDetail";
 import { MovementsChart, Sparkline } from "@/components/charts/MovementsChart";
 import { JournalDonut } from "@/components/charts/JournalDonut";
 import { useRapports } from "@/hooks/useRapports";
@@ -27,11 +25,23 @@ import { formatDate, periodLabel } from "@/utils/dates";
 export default function Dashboard() {
   const d = useRapports(),
     auth = useAuth(),
-    nav = useNavigate(),
-    [detail, setDetail] = useState(null);
+    nav = useNavigate();
   if (d.etatRapport !== "valid")
     return <div className="page"><ReportState rapport={d} /></div>;
   const etat = etatEquilibre(d.totaux.debitCentimes, d.totaux.creditCentimes);
+  const draftCount = d.ecritures.filter((entry) => entry.validatedAt === null &&
+    entry.dateEcriture >= d.bornes.debut && entry.dateEcriture <= d.bornes.fin).length;
+  const billed = d.tva?.tvaCollecteeCentimes ?? 0;
+  const recoverable = d.tva?.tvaDeductibleCentimes ?? 0;
+  const comparableTva = billed >= 0 && recoverable >= 0 && (billed > 0 || recoverable > 0);
+  // Normalize before adding: the sum of two safe monetary amounts can exceed MAX_SAFE_INTEGER.
+  const largestTva = Math.max(billed, recoverable);
+  const recoverableShare = comparableTva
+    ? (recoverable / largestTva) / (billed / largestTva + recoverable / largestTva)
+    : 0.5;
+  const tvaBarLabel = comparableTva
+    ? "Proportions comptables indicatives : TVA facturée nette et TVA récupérable nette, sans valeur fiscale."
+    : "Barre neutre : proportions non représentées pour des montants nuls ou signés négatifs.";
   return (
     <div className="page">
       <header className="page-head">
@@ -80,7 +90,7 @@ export default function Dashboard() {
                   color: "var(--fx-cyan)",
                 },
                 {
-                  label: "Écritures",
+                  label: "Écritures validées",
                   v: d.entries.length,
                   values: d.mouvements.map((m) => m.nombre),
                   color: "var(--green)",
@@ -100,6 +110,9 @@ export default function Dashboard() {
                       : d.entries.reduce((s, e) => s + e.lignes.length, 0) +
                         " lignes"}
                   </small>
+                  {i === 2 && <small className="muted block">
+                    {draftCount} brouillon{draftCount === 1 ? "" : "s"} sur la période
+                  </small>}
                   <Sparkline values={m.values} color={m.color} />
                 </div>
               ))}
@@ -131,10 +144,10 @@ export default function Dashboard() {
               </div>
             )}
             {d.tva && (
-              <div className="tax-gauge">
+              <div className="tax-gauge" role="img" aria-label={tvaBarLabel} title={tvaBarLabel}>
                 <span
                   style={{
-                    transform: `scaleX(${d.tva.tvaCollecteeCentimes > 0 ? Math.min(1, Math.max(0, d.tva.tvaDeductibleCentimes / d.tva.tvaCollecteeCentimes)) : 0})`,
+                    transform: `scaleX(${recoverableShare})`,
                   }}
                 />
               </div>
@@ -185,7 +198,7 @@ export default function Dashboard() {
                   <button
                     key={e.id}
                     className="recent-entry"
-                    onClick={() => setDetail(e)}
+                    onClick={() => nav(`/ecritures?detail=${encodeURIComponent(e.id)}`)}
                   >
                     <span
                       className="journal-tile"
@@ -241,7 +254,6 @@ export default function Dashboard() {
             </div>
           </SpotlightCard>
         </div>
-      {detail && <EntryDetail entry={detail} fermer={() => setDetail(null)} />}
     </div>
   );
 }

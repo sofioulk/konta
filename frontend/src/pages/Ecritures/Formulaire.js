@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useData } from "@/context/DataContext";
 import { EntryForm } from "@/components/accounting/EntryForm";
+import { StateView } from "@/components/ui/StateView";
 export default function Formulaire({ reverse = false }) {
   const { id } = useParams(),
     d = useData(),
@@ -10,7 +11,9 @@ export default function Formulaire({ reverse = false }) {
   if (d.fraicheur === "fresh" && (!opened.current.ready || opened.current.id !== id || opened.current.reverse !== reverse))
     opened.current = { id, reverse, ready: true, entry: existing,
       reversalId: reverse ? d.ecritures.find((entry) => entry.contrepassationDeId === id)?.id : null };
-  if (!opened.current.ready || opened.current.id !== id) return null;
+  if (!opened.current.ready || opened.current.id !== id)
+    return <StateView chargement={d.chargement || d.actualisation || d.fraicheur === "loading"}
+      erreur={d.erreurActualisation || d.erreur || "Actualisez le registre avant d’ouvrir cette écriture."} />;
   if (id && !opened.current.entry)
     return (
       <div className="error" role="alert">

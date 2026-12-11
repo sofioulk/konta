@@ -35,39 +35,51 @@ function DataSession({ children, ownerId, generation }) {
   const [erreurActualisation, setErreurActualisation] = useState(null);
   const [reviewRequired, setReviewRequired] = useState(false);
   const pendingTvaKey = `konta-tva-pending:${ownerId}`;
-  const [tvaOutcomeUncertain, setTvaOutcomeUncertain] = useState(() => {
-    try { return typeof sessionStorage !== "undefined" && sessionStorage.getItem(pendingTvaKey) !== null; }
-    catch { return true; }
-  });
-  // Store only an owner-scoped pending marker, never amounts or session secrets.
-  const rememberTvaOutcome = (pending) => {
+  const [tvaRecovery, setTvaRecovery] = useState(() => {
     try {
-      if (typeof sessionStorage !== "undefined") {
-        if (pending) sessionStorage.setItem(pendingTvaKey, "pending");
-        else sessionStorage.removeItem(pendingTvaKey);
-      }
-      setTvaOutcomeUncertain(pending);
-      return true;
-    } catch {
-      setTvaOutcomeUncertain(true);
-      return false;
-    }
-  };
-  const reviewPending = useRef(false);
+      const marker = sessionStorage.getItem(pendingTvaKey);
+      return { kind: marker === null ? "none" : "restored", marker };
+    } catch { return { kind: "storage", marker: null }; }
+  });
+  const tvaOutcome = useRef(tvaRecovery);
+  const tvaHistoryProof = useRef(null);
+  const tvaHistoryVersion = useRef(0);
+  const reviewPending = useRef(new Set());
   const freshness = useRef("loading");
   const version = useRef(0);
   const mounted = useRef(true);
   const hasLoaded = useRef(false);
   const mutationInFlight = useRef(false);
+  const registerLoading = useRef(false);
   const active = () => mounted.current && generation === currentSessionGeneration();
+  const changeTvaRecovery = (next) => {
+    if (!active()) return;
+    tvaHistoryProof.current = null;
+    tvaOutcome.current = next;
+    setTvaRecovery(next);
+  };
+  const requireReview = (source) => {
+    reviewPending.current.add(source);
+    setReviewRequired(true);
+  };
+  // An obsolete session must never touch storage. Match the exact operation marker as well.
+  const clearTvaMarker = (marker) => {
+    if (!active()) return false;
+    try {
+      if (sessionStorage.getItem(pendingTvaKey) !== marker) return false;
+      if (marker !== null) sessionStorage.removeItem(pendingTvaKey);
+      return sessionStorage.getItem(pendingTvaKey) === null;
+    } catch { return false; }
+  };
   const changeFreshness = (value) => {
     freshness.current = value;
     setFraicheur(value);
   };
 
-  const loadRegister = useCallback(async (afterMutation = false) => {
+  const loadRegister = useCallback(async (afterMutation = false, reviewSource = "accounting") => {
     if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
     const requestVersion = ++version.current;
+    registerLoading.current = true;
     const initial = !hasLoaded.current;
     if (initial) setChargement(true);
     else setActualisation(true);
@@ -86,8 +98,7 @@ function DataSession({ children, ownerId, generation }) {
       if (current()) {
         const message = lireErreurFormulaire(error).message;
         if (afterMutation) {
-          reviewPending.current = true;
-          setReviewRequired(true);
+          requireReview(reviewSource);
         }
         changeFreshness(initial ? "error" : freshness.current === "uncertain" ? "uncertain" : "stale");
         if (initial) setErreur(message);
@@ -100,6 +111,7 @@ function DataSession({ children, ownerId, generation }) {
       throw error;
     } finally {
       if (current()) {
+        registerLoading.current = false;
         setChargement(false);
         setActualisation(false);
       }
@@ -121,21 +133,24 @@ function DataSession({ children, ownerId, generation }) {
     };
   }, [ownerId, loadRegister]);
 
-  const mutate = async (request) => {
+  const mutate = async (request, reviewSource = "accounting") => {
     if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
     if (mutationInFlight.current)
       throw new ServiceError("Une opération comptable est déjà en cours.", 409);
-    if (freshness.current !== "fresh" || reviewPending.current)
+    if (freshness.current !== "fresh" || reviewPending.current.size)
       throw new ServiceError("Actualisez le registre avant de continuer.", 409);
     mutationInFlight.current = true;
+    tvaHistoryProof.current = null;
+    tvaHistoryVersion.current++;
     version.current++; // Invalidate reads started before this write.
+    registerLoading.current = false;
     setActualisation(false);
     setMutationEnCours(true);
     try {
       const result = await request();
       if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
       try {
-        await loadRegister(true);
+        await loadRegister(true, reviewSource);
       } catch {
         // The write was confirmed. Keep its result and the last coherent register.
       }
@@ -145,8 +160,7 @@ function DataSession({ children, ownerId, generation }) {
       const status = traduireErreur(error).statut;
       if (active() && (status == null || status >= 500 || status === 408 || status === 412)) {
         changeFreshness(status === 412 ? "stale" : "uncertain");
-        reviewPending.current = true;
-        setReviewRequired(true);
+        requireReview(reviewSource);
         setErreurActualisation(
           status === 412
             ? "L’écriture a changé. Rechargez le registre et examinez sa version actuelle avant une nouvelle action."
@@ -160,6 +174,47 @@ function DataSession({ children, ownerId, generation }) {
     }
   };
 
+  const chargerHistoriqueTva = useCallback(async () => {
+    if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
+    const requestVersion = ++tvaHistoryVersion.current;
+    const recovery = tvaOutcome.current;
+    tvaHistoryProof.current = null;
+    let matchingMarker = false;
+    let observedMarker;
+    try {
+      observedMarker = sessionStorage.getItem(pendingTvaKey);
+      // A failed cleanup may already have removed the marker before its read-back failed.
+      matchingMarker = observedMarker === null || observedMarker === recovery.marker;
+    }
+    catch { /* History remains consultable even when browser storage is unavailable. */ }
+    const items = await accountingService.listerDeclarationsTva(ownerId);
+    if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
+    if (requestVersion === tvaHistoryVersion.current && recovery === tvaOutcome.current &&
+        recovery.kind !== "none" && recovery.kind !== "pending" && !mutationInFlight.current && matchingMarker) {
+      try {
+        if (sessionStorage.getItem(pendingTvaKey) === observedMarker)
+          tvaHistoryProof.current = { recovery, marker: observedMarker };
+      } catch { /* Reconciliation remains blocked. */ }
+    }
+    return items;
+  }, [ownerId, generation]);
+
+  const confirmerResultatTva = () => {
+    const recovery = tvaOutcome.current;
+    const historyProof = tvaHistoryProof.current;
+    if (!active() || mutationInFlight.current || registerLoading.current || freshness.current !== "fresh" ||
+        recovery.kind === "none" || recovery.kind === "pending" || historyProof?.recovery !== recovery)
+      throw new ServiceError("Actualisez l’historique TVA et le registre, puis attendez leur chargement avant de confirmer.", 409);
+    if (!clearTvaMarker(historyProof.marker))
+      throw new ServiceError("Le suivi local est indisponible ou a changé. La génération reste bloquée ; rétablissez le stockage puis actualisez ou rechargez la page.", 409);
+    changeTvaRecovery({ kind: "none", marker: null });
+    // A TVA reconciliation cannot acknowledge an unrelated accounting operation.
+    reviewPending.current.delete("tva");
+    setReviewRequired(reviewPending.current.size > 0);
+    if (!reviewPending.current.size) setErreurActualisation(null);
+    return true;
+  };
+
   const value = {
     ...data,
     fraicheur,
@@ -171,12 +226,13 @@ function DataSession({ children, ownerId, generation }) {
     erreur,
     erreurActualisation,
     reviewRequired,
-    tvaOutcomeUncertain,
-    confirmerResultatTva: () => rememberTvaOutcome(false),
+    tvaRecovery,
+    chargerHistoriqueTva,
+    confirmerResultatTva,
     confirmerRevue: () => {
-      if (freshness.current === "fresh") {
-        reviewPending.current = false;
-        setReviewRequired(false);
+      if (active() && freshness.current === "fresh" && !registerLoading.current && !mutationInFlight.current) {
+        reviewPending.current.delete("accounting");
+        setReviewRequired(reviewPending.current.size > 0);
       }
     },
     rafraichir,
@@ -189,23 +245,44 @@ function DataSession({ children, ownerId, generation }) {
     validerEcriture: (id, revision) => mutate(() => accountingService.validerEcriture(id, revision)),
     contrepasserEcriture: (id, metadata) => mutate(() => accountingService.contrepasserEcriture(id, metadata)),
     creerDeclarationTva: async (request) => {
-      if (tvaOutcomeUncertain)
+      if (tvaOutcome.current.kind !== "none")
         throw new ServiceError("Vérifiez l’historique TVA avant une nouvelle génération.", 409);
-      let started = false;
+      let submitted = false;
+      let marker = null;
       try {
         return await mutate(async () => {
-          started = true;
-          if (!rememberTvaOutcome(true))
-            throw new ServiceError("Le suivi de génération est indisponible dans ce navigateur.", 409);
+          try {
+            const existing = sessionStorage.getItem(pendingTvaKey);
+            if (existing !== null) {
+              changeTvaRecovery({ kind: "restored", marker: existing });
+              throw new ServiceError("Un suivi TVA précédent doit être vérifié avant tout nouvel envoi.", 409);
+            }
+            // Only an opaque operation identifier is stored, never accounting data or session secrets.
+            marker = crypto.randomUUID();
+            sessionStorage.setItem(pendingTvaKey, marker);
+            if (sessionStorage.getItem(pendingTvaKey) !== marker) throw new Error("Marker not stored");
+          } catch (error) {
+            if (error instanceof ServiceError) throw error;
+            changeTvaRecovery({ kind: "storage", marker });
+            throw new ServiceError("Aucun envoi effectué : impossible d’établir le suivi local de génération. Vérifiez le stockage du navigateur.", 409);
+          }
+          changeTvaRecovery({ kind: "pending", marker });
+          submitted = true;
           const saved = await accountingService.creerDeclarationTva(request, ownerId);
-          rememberTvaOutcome(false);
+          if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
+          const cleared = clearTvaMarker(marker);
+          changeTvaRecovery({ kind: cleared ? "none" : "cleanup", marker: cleared ? null : marker });
           return saved;
-        });
+        }, "tva");
       } catch (error) {
         const status = traduireErreur(error).statut;
-        if (started && active()) {
-          if (status == null || status >= 500 || status === 408) rememberTvaOutcome(true);
-          else rememberTvaOutcome(false);
+        if (submitted && active()) {
+          if (status == null || status >= 500 || status === 408)
+            changeTvaRecovery({ kind: "uncertain", marker });
+          else {
+            const cleared = clearTvaMarker(marker);
+            changeTvaRecovery({ kind: cleared ? "none" : "storage", marker: cleared ? null : marker });
+          }
         }
         throw error;
       }
