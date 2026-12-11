@@ -19,9 +19,9 @@ export default function Journaux() {
       <PageHeader
         titre="Journaux"
         description={
-          "Activité sur " +
+          "Activité de " +
           periodLabel(d.periode) +
-          " · écritures validées uniquement · cliquez un journal pour voir ses écritures"
+          " · écritures validées"
         }
         actions={
           <div className="segmented" role="group" aria-label="Présentation">
@@ -75,7 +75,7 @@ export default function Journaux() {
                 <th>Journal</th>
                 <th>Type</th>
                 <th>Écritures</th>
-                <th>Volume</th>
+                <th>Débits (DH)</th>
               </tr>
             </thead>
             <tbody>

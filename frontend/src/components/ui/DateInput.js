@@ -1,6 +1,6 @@
 import { Calendar } from "lucide-react";
 import { dateFrVersIso, dateValide, formatDate } from "@/utils/dates";
-export function DateInput({ value, onChange, errorId, invalid = false, label = "Date", calendarLabel = "Choisir une date dans le calendrier" }) {
+export function DateInput({ value, onChange, errorId, descriptionId, invalid = false, label = "Date", calendarLabel = "Choisir une date dans le calendrier" }) {
   return (
     <div className="date-input">
       <input
@@ -8,7 +8,7 @@ export function DateInput({ value, onChange, errorId, invalid = false, label = "
         type="text"
         aria-label={label}
         aria-invalid={invalid}
-        aria-describedby={invalid ? errorId : undefined}
+        aria-describedby={[descriptionId, invalid ? errorId : null].filter(Boolean).join(" ") || undefined}
         inputMode="numeric"
         placeholder="JJ/MM/AAAA"
         value={/^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDate(value) : value}
@@ -21,6 +21,7 @@ export function DateInput({ value, onChange, errorId, invalid = false, label = "
         min="1900-01-01"
         max="2099-12-31"
         aria-label={calendarLabel}
+        aria-describedby={descriptionId}
         value={dateValide(value) ? value : ""}
         onChange={(e) => onChange(e.target.value)}
       />

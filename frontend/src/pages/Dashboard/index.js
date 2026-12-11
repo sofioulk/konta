@@ -40,7 +40,7 @@ export default function Dashboard() {
     ? (recoverable / largestTva) / (billed / largestTva + recoverable / largestTva)
     : 0.5;
   const tvaBarLabel = comparableTva
-    ? "Proportions comptables indicatives : TVA facturée nette et TVA récupérable nette, sans valeur fiscale."
+    ? "Répartition de la TVA facturée nette et de la TVA récupérable nette."
     : "Barre neutre : proportions non représentées pour des montants nuls ou signés négatifs.";
   return (
     <div className="page">
@@ -48,7 +48,7 @@ export default function Dashboard() {
         <div>
           <h1>Bonjour, {auth.utilisateur?.nom.split(" ")[0]}</h1>
           <p>
-            Situation de {auth.utilisateur?.nomEntreprise || "Mon entreprise"} · {periodLabel(d.periode)}
+            Situation de {auth.utilisateur?.nomEntreprise || "mon espace comptable"} · {periodLabel(d.periode)}
           </p>
         </div>
         <button
@@ -57,7 +57,7 @@ export default function Dashboard() {
           onClick={() => dispatchEvent(new Event("konta-command"))}
         >
           <Command size={15} />
-          Palette de commandes
+          Recherche rapide
         </button>
       </header>
         <div className="dashboard-grid">
@@ -122,18 +122,17 @@ export default function Dashboard() {
           </SpotlightCard>
           <SpotlightCard className="dashboard-tva">
             <div className="row-between">
-              <h2>TVA indicative de la période</h2>
+              <h2>TVA de la période</h2>
               <button className="text-btn" data-noprint onClick={() => nav("/tva")}>
-                Détail
+                Voir la TVA
                 <ArrowUpRight size={14} />
               </button>
             </div>
             {!d.tva && <p className="error" role="alert">TVA indisponible : {d.erreurTva}</p>}
-            <p className="muted">Informations comptables indicatives, sans valeur de déclaration fiscale officielle.</p>
             {d.tva && (
               <div>
                 <p className="muted">
-                  Écart net indicatif
+                  Solde net de TVA
                 </p>
                 <div className="kpi">
                   <NumberTicker
@@ -169,7 +168,7 @@ export default function Dashboard() {
           </SpotlightCard>
           <SpotlightCard className="dashboard-chart">
             <div className="row-between">
-              <h2>Mouvements de la période</h2>
+              <h2>Évolution des mouvements (débits)</h2>
               <small className="muted">Volume cumulé des débits · DH</small>
             </div>
             {d.entries.length ? (

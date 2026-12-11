@@ -3,7 +3,7 @@ import { ServiceError } from "@/services/errors";
 import { typesCompte } from "@/domain/selectors";
 
 const invalid = (path) =>
-  new ServiceError(`Réponse API invalide : ${path}.`, 502);
+  new ServiceError("Les données reçues n’ont pas pu être vérifiées.", 502, undefined, { path });
 
 const record = (value, path) => {
   if (!value || typeof value !== "object" || Array.isArray(value))

@@ -172,13 +172,7 @@ export default function Comptes() {
     <div className="page accounts-page">
       <PageHeader
         titre="Plan comptable"
-        description={
-          "Référentiel inspiré du CGNC · " +
-          rows.length +
-          " / " +
-          d.comptes.length +
-          " comptes"
-        }
+        description={`${rows.length} compte${rows.length === 1 ? "" : "s"} affiché${rows.length === 1 ? "" : "s"} sur ${d.comptes.length}`}
         actions={
           <Button
             variant="primary"
@@ -233,7 +227,7 @@ export default function Comptes() {
                   className="text-btn"
                   onClick={() => setSort("numeroCompte")}
                 >
-                  N° Compte ↕
+                  N° de compte ↕
                 </button>
               </th>
               <th>
@@ -244,7 +238,7 @@ export default function Comptes() {
                   Libellé du compte ↕
                 </button>
               </th>
-              <th>Type</th>
+              <th>Catégorie comptable</th>
               <th>Utilisation</th>
               <th>Actions</th>
             </tr>
@@ -263,10 +257,10 @@ export default function Comptes() {
                   {protections.get(c.id).lignes > 0 ? (
                     <span className="inline-flex items-center gap-2">
                       <Lock size={13} />
-                      {protections.get(c.id).lignes} ligne{protections.get(c.id).lignes > 1 ? "s" : ""}
+                      Utilisé dans {protections.get(c.id).lignes} ligne{protections.get(c.id).lignes > 1 ? "s" : ""}
                     </span>
                   ) : (
-                    protections.get(c.id).racineTva ? "TVA protégée" : "Libre"
+                    protections.get(c.id).racineTva ? "Compte TVA protégé" : "Non utilisé"
                   )}
                 </td>
                 <td>
@@ -379,14 +373,14 @@ export default function Comptes() {
               )}
             </label>
             <label className="label">
-              Type calculé
-              <span className="input" aria-label="Type calculé">
+              Catégorie comptable
+              <span className="input" aria-label="Catégorie comptable">
                 {typeDerive ?? "Saisissez un numéro valide"}
               </span>
             </label>
             {selected.id && (numeroVerrouille || libelleVerrouille || !original) && (
               <p className="muted">
-                {!original ? "Ce compte n’est plus présent dans le registre. Actualisez les données." :
+                {!original ? "Ce compte n’est plus disponible. Actualisez vos données." :
                   protection.valide ? "Compte lié à une écriture validée : numéro, libellé et suppression verrouillés." :
                     protection.racineTva ? "Compte TVA protégé : numéro et suppression verrouillés. Le libellé reste modifiable tant qu’aucune écriture validée ne l’utilise." :
                       "Compte utilisé dans un brouillon : numéro et suppression verrouillés. Le libellé reste modifiable."}
@@ -400,7 +394,7 @@ export default function Comptes() {
             {original && ((numeroVerrouille && selected.numeroCompte !== original.numeroCompte) ||
               (libelleVerrouille && selected.libelleCompte !== original.libelleCompte)) && (
               <p className="error" role="alert" tabIndex={-1}>
-                La protection a changé. Votre saisie est conservée. Valeurs enregistrées :
+                Les conditions de modification de ce compte ont changé. Votre saisie est conservée. Valeurs enregistrées :
                 {" "}{original.numeroCompte} — {original.libelleCompte}.{" "}
                 <button type="button" className="text-btn" disabled={actionsLocked} onClick={() => {
                   if (actionInFlight.current || pendingClosure.current || actionsLocked) return;
@@ -430,12 +424,12 @@ export default function Comptes() {
                 onClick={() => void d.rafraichir()
                   .then(() => { if (active()) { setConflict(false); setConfirm(false); } })
                   .catch((e) => { if (active()) setError(traduireErreur(e).message); })}>
-                Actualiser le registre sans effacer la saisie
+                Actualiser les données et conserver ma saisie
               </Button>
             )}
             {d.reviewRequired && d.fraicheur === "fresh" && (
               <Button type="button" onClick={d.confirmerRevue}>
-                J’ai examiné le registre et ma saisie
+                J’ai vérifié les données actualisées et ma saisie
               </Button>
             )}
             <div className="actions">

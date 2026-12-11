@@ -115,11 +115,10 @@ export function AuthPage({ inscription = false }) {
         <LoginNetwork />
         <Logo />
         <div className="auth-copy">
-          <span>Comptabilité PME · Maroc</span>
-          <h1>Chaque écriture fait circuler la lumière entre vos comptes.</h1>
+          <span>Comptabilité des PME · Maroc</span>
+          <h1>Une vision claire de votre comptabilité.</h1>
           <p>
-            Plan comptable inspiré du CGNC, montants en dirhams. Journaux, grand
-            livre, balance et TVA calculés en temps réel.
+            Gérez vos écritures, vos journaux et vos états comptables dans un espace dédié.
           </p>
         </div>
       </section>
@@ -132,9 +131,9 @@ export function AuthPage({ inscription = false }) {
           }
           onSubmit={submit}
         >
-          <h2>{inscription ? "Créez votre espace KONTA" : "Bienvenue sur Konta"}</h2>
+          <h2>{inscription ? "Créez votre espace KONTA" : "Bienvenue sur KONTA"}</h2>
           <p className="muted">
-            {inscription ? "Votre comptabilité commence ici." : "Connectez-vous à votre espace KONTA."}
+            {inscription ? "Créez votre espace comptable." : "Connectez-vous à votre espace KONTA."}
           </p>
           <div className="segmented auth-tabs">
             <Link className={!inscription ? "selected" : ""} to="/connexion">

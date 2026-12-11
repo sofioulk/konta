@@ -18,7 +18,7 @@ export function LedgerLifeline({ values }) {
   return (
     <section className="glass card ledger-lifeline">
       <header className="row-between">
-        <h2>Ligne de vie du solde</h2>
+        <h2>Évolution du solde</h2>
         <span className="muted">↑ débiteur · ↓ créditeur</span>
       </header>
       <p className="muted">Solde de clôture</p>

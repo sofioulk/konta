@@ -18,8 +18,8 @@ export default function Balance() {
   const hasOpening = d.balance.lignes.some((ligne) => ligne.soldeInitialCentimes !== 0);
   const hasMovements = d.balance.totalDebitCentimes !== 0 || d.balance.totalCreditCentimes !== 0;
   const hasActivity = hasOpening || hasMovements;
-  const globalStatus = !d.balance.equilibree ? "Anomalie comptable globale" :
-    hasActivity ? "Balance globale équilibrée" : "Aucune activité comptable ni solde initial";
+  const globalStatus = !d.balance.equilibree ? "anomalie comptable" :
+    hasActivity ? "équilibré" : "aucune activité comptable ni solde initial";
   const rows = d.balance.lignes
     .filter(
       (ligne) =>
@@ -46,16 +46,16 @@ export default function Balance() {
         }
       />
       <p className="balance-print-scope">
-        Portée :{" "}
+        Périmètre :{" "}
         {classe === "Toutes" ? "toutes les classes" : `classe ${classe}`}
         {hide
           ? " · comptes sans solde ni mouvement masqués"
           : " · tous les comptes"}
-        . Contrôle global : {globalStatus}.
-        Les sous-totaux filtrés ne sont pas un contrôle global d’équilibre.
+        . Équilibre global : {globalStatus}.
+        Les sous-totaux filtrés ne permettent pas de vérifier l’équilibre général.
       </p>
       {hasOpening && !hasMovements && <p className="muted" role="status">
-        Aucun mouvement sur la période. Les soldes initiaux sont conservés dans les soldes finaux.
+        Aucun mouvement sur la période. Les soldes d’ouverture sont reportés.
       </p>}
       <div className="filters">
         <div className="chips">
@@ -76,7 +76,7 @@ export default function Balance() {
             checked={hide}
             onChange={(e) => setHide(e.target.checked)}
           />{" "}
-          Masquer les comptes inactifs
+          Masquer les comptes sans solde ni mouvement
         </label>
       </div>
       <div className="glass table-wrap">

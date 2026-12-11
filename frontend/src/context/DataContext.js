@@ -106,7 +106,7 @@ function DataSession({ children, ownerId, generation }) {
         else setErreurActualisation(afterMutation
           ? `Opération enregistrée, mais les données doivent être actualisées. ${message}`
           : freshness.current === "uncertain"
-            ? `Résultat de l’opération toujours incertain. Rechargez le registre. ${message}`
+            ? `L’opération n’a pas pu être confirmée. Actualisez les données avant de poursuivre. ${message}`
             : `Données non vérifiées. Actualisez le registre. ${message}`);
       }
       throw error;

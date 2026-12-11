@@ -20,12 +20,12 @@ export const traduireErreur = (error) => {
     const messages = {
       401: "Votre session a expiré.",
       403: "Vous n’êtes pas autorisé à effectuer cette action.",
-      404: "La ressource demandée est introuvable.",
+      404: "L’élément demandé est introuvable.",
       409: "Cette opération entre en conflit avec les données existantes.",
       419: "Votre session a expiré. Reconnectez-vous.",
-      422: "Les données envoyées sont invalides.",
+      422: "Vérifiez les informations saisies.",
       412: "Cette écriture a été modifiée. Rechargez-la avant de continuer.",
-      428: "La révision de l’écriture est requise.",
+      428: "Actualisez l’écriture pour confirmer sa version.",
       429: "Trop de tentatives. Réessayez plus tard.",
     };
     return new ServiceError(

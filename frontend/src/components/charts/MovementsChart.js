@@ -158,10 +158,10 @@ export function MovementsChart({ data }) {
           >
             <span className="muted">{formatDate(h.date)}</span>
             <p>
-              Cumul <span className="mono">{formatMoney(h.cumulCentimes)}</span>
+              Cumul des débits <span className="mono">{formatMoney(h.cumulCentimes)}</span>
             </p>
             <p className="muted">
-              Jour <span className="mono">{formatMoney(h.jourCentimes)}</span>
+              Débits du jour <span className="mono">{formatMoney(h.jourCentimes)}</span>
             </p>
           </div>
         )}

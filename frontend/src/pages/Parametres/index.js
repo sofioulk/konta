@@ -82,7 +82,7 @@ function ProfileSettings({ auth, generation }) {
     <div className="page">
       <PageHeader
         titre="Paramètres"
-        description="Profil, apparence et référentiel"
+        description="Profil, apparence et informations comptables"
       />
       {msg && (
         <p role="status" className="green">
@@ -192,7 +192,7 @@ function ProfileSettings({ auth, generation }) {
           <h2>Comptabilité</h2>
           {[
             ["Devise", "MAD — Dirham marocain (DH)"],
-            ["Référentiel", "CGNC simplifié"],
+            ["Plan comptable", "Inspiré du CGNC"],
           ].map(([l, v]) => (
             <div className="row-between" key={l}>
               <span className="muted">{l}</span>

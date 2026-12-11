@@ -57,7 +57,7 @@ export function CommandPalette({ fermer }) {
   }, [i, items.length]);
   return (
     <Dialog
-      titre="Palette de commandes"
+      titre="Recherche rapide"
       fermer={fermer}
       className="command-dialog"
     >
@@ -116,7 +116,7 @@ export function CommandPalette({ fermer }) {
         {!items.length && <p className="empty">Aucun résultat.</p>}
       </div>
       <small className="muted">
-        ↑ ↓ Naviguer · Entrée Ouvrir · Échap Fermer
+        ↑/↓ : naviguer · Entrée : ouvrir · Échap : fermer
       </small>
     </Dialog>
   );

@@ -28,7 +28,7 @@ return [
         'lignes.*.compteId' => 'compte', 'lignes.*.ordre' => 'ordre de la ligne',
         'lignes.*.debitCentimes' => 'débit en centimes', 'lignes.*.creditCentimes' => 'crédit en centimes',
         'periodeDebut' => 'début de période', 'periodeFin' => 'fin de période',
-        'tvaFactureeAttendueCentimes' => 'TVA facturée attendue en centimes',
-        'tvaRecuperableAttendueCentimes' => 'TVA récupérable attendue en centimes',
+        'tvaFactureeAttendueCentimes' => 'TVA facturée attendue',
+        'tvaRecuperableAttendueCentimes' => 'TVA récupérable attendue',
     ],
 ];

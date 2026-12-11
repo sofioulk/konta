@@ -116,7 +116,7 @@ export function AppShell() {
       }).format(now);
       document.querySelectorAll("time[data-print-time]").forEach((element) => {
         element.dateTime = now.toISOString();
-        element.textContent = `${formatted} · Africa/Casablanca`;
+        element.textContent = `${formatted} (heure de Casablanca)`;
       });
     };
     addEventListener("beforeprint", preparePrint);
@@ -148,16 +148,13 @@ export function AppShell() {
               />
             </button>
           </div>
-          <div
-            className="company"
-            title="Une seule entreprise dans cette version"
-          >
+          <div className="company">
             <span className="company-icon">
               <Building2 size={16} />
             </span>
             <div className="side-label">
               <strong>{companyName}</strong>
-              <small className="muted">MAD · CGNC simplifié</small>
+              <small className="muted">MAD · Plan comptable</small>
             </div>
             <Lock size={13} className="side-label muted" />
           </div>
@@ -214,7 +211,7 @@ export function AppShell() {
                   : loc.pathname.endsWith("modifier")
                     ? "Modifier l’écriture"
                     : loc.pathname === "/tva"
-                      ? "Instantanés TVA"
+                      ? "Récapitulatifs TVA"
                       : loc.pathname === "/balance-generale"
                         ? "Balance générale"
                         : (current?.label ?? "Paramètres")}
@@ -303,7 +300,7 @@ export function AppShell() {
                     {data.reviewRequired ? "Recharger" : "Réessayer"}
                   </button>
                 ) : (
-                  <button className="text-btn" onClick={data.confirmerRevue}>J’ai vérifié le registre et ma saisie</button>
+                  <button className="text-btn" onClick={data.confirmerRevue}>J’ai vérifié les données actualisées et ma saisie</button>
                 )}
               </p>
             )}
@@ -312,8 +309,7 @@ export function AppShell() {
             <div className="print-heading">
               KONTA — {current?.label}
               <p>
-                {auth.utilisateur?.nomEntreprise || "Entreprise non renseignée"} · {periodLabel(periode)} · MAD (DH) · Document
-                interne indicatif
+                {auth.utilisateur?.nomEntreprise || "Entreprise non renseignée"} · {periodLabel(periode)} · MAD (DH) · Document comptable · KONTA
               </p>
               <p>Imprimé le <time data-print-time /></p>
             </div>

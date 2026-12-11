@@ -253,7 +253,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
         <div role="alert" className="error">
           {entryMissing ? "Ce brouillon a été supprimé. Votre saisie reste visible, mais ne peut plus être enregistrée." :
             entryReadOnly ? "Cette écriture est maintenant validée. Votre saisie reste visible en lecture seule." :
-              <>Ce brouillon a changé depuis votre dernière revue (révision {reviewedRevision.current} → {currentEntry.revision}).
+              <>Ce brouillon a été modifié depuis votre dernière vérification. Consultez la version actualisée.
                 <details>
                   <summary>Examiner la version enregistrée</summary>
                   <p>Date comptable : {currentEntry.dateEcriture} · Journal : {d.journaux.find((item) => item.id === currentEntry.journalId)?.codeJournal}</p>
@@ -271,25 +271,25 @@ export function EntryForm({ existing, currentEntry, mode }) {
                   reviewedRevision.current = currentEntry.revision;
                   setReviewVersion((version) => version + 1);
                   d.confirmerRevue();
-                }}>J’ai examiné la version actuelle ; conserver ma saisie</Button>
+                }}>J’ai vérifié la version actualisée et souhaite conserver ma saisie</Button>
               </>}
         </div>
       )}
       {reversing && directReversal && <div role="alert" className="error">
-        Une contrepassation directe existe déjà. Examinez-la avant toute nouvelle action.
+        Une contrepassation existe déjà pour cette écriture. Consultez-la avant de poursuivre.
         <Link to={`/ecritures?detail=${directReversal.id}`}>Voir la contrepassation</Link>
       </div>}
       <PageHeader
         titre={reversing ? "Créer une contrepassation" : linked ? "Modifier le brouillon de contrepassation" :
           mode === "edit" ? "Modifier le brouillon" : "Nouvelle écriture"}
         description={reversing
-          ? "Laravel créera une écriture distincte avec les mouvements inversés. L’original reste validé et inchangé."
+          ? "Une écriture de contrepassation distincte sera créée. L’écriture d’origine restera validée et inchangée."
           : linked ? "Brouillon de contrepassation : seuls le journal, les dates, le libellé et la pièce sont modifiables."
-            : "Brouillon : aucun mouvement comptabilisé. Chaque ligne porte un débit ou un crédit."}
+            : "Brouillon non comptabilisé. Saisissez un débit ou un crédit par ligne."}
         actions={
           !linked && !reversing && <Button type="button" disabled={locked} onClick={example}>
             <Sparkles size={16} />
-            Remplir un exemple
+            Préremplir avec un exemple
           </Button>
         }
       />
@@ -354,15 +354,14 @@ export function EntryForm({ existing, currentEntry, mode }) {
                 )}
               </label>
               <label className="label">
-                Référence de pièce (facultative)
+                Référence de pièce
                 <input
                   className="input"
                   aria-label="Référence de pièce"
                   value={reference}
                   aria-invalid={Boolean(fieldErrors.referencePiece)}
-                  aria-describedby={
-                    fieldErrors.referencePiece ? "entry-reference-error" : undefined
-                  }
+                  aria-describedby={fieldErrors.referencePiece
+                    ? "entry-reference-help entry-reference-error" : "entry-reference-help"}
                   onChange={(e) => {
                     setReference(e.target.value);
                     setFieldErrors((errors) => ({
@@ -371,6 +370,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
                     }));
                   }}
                 />
+                <small id="entry-reference-help" className="muted">Facultative pour le brouillon, requise pour la validation.</small>
                 {fieldErrors.referencePiece && (
                   <small id="entry-reference-error" className="field-error">
                     {fieldErrors.referencePiece}
@@ -378,10 +378,11 @@ export function EntryForm({ existing, currentEntry, mode }) {
                 )}
               </label>
               <label className="label">
-                Date de pièce (facultative)
+                Date de pièce
                 <DateInput
                   label="Date de pièce"
                   calendarLabel="Choisir la date de pièce dans le calendrier"
+                  descriptionId="entry-document-date-help"
                   value={documentDate}
                   invalid={Boolean(fieldErrors.datePiece)}
                   errorId="entry-document-date-error"
@@ -390,6 +391,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
                     setFieldErrors((errors) => ({ ...errors, datePiece: undefined }));
                   }}
                 />
+                <small id="entry-document-date-help" className="muted">Facultative pour le brouillon, requise pour la validation.</small>
                 {fieldErrors.datePiece && (
                   <small id="entry-document-date-error" className="field-error">{fieldErrors.datePiece}</small>
                 )}
@@ -424,7 +426,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
           {!reversing && <div className="glass card">
             <header className="row-between entry-lines-header">
               <h2>Lignes</h2>
-              <span className="muted">{linked ? "Lignes inversées par Laravel · lecture seule" : "Montants en DH · format 1 200,00"}</span>
+              <span className="muted">{linked ? "Lignes de contrepassation · non modifiables" : "Montants en DH · format 1 200,00"}</span>
             </header>
             <fieldset disabled={linked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div className="entry-lines">
@@ -563,10 +565,10 @@ export function EntryForm({ existing, currentEntry, mode }) {
               ? "Formulaire vide"
               : montantsInvalides ? "Montants invalides"
                 : lignesSaisie.some((line) => !line.compteId || (!line.debit && !line.credit))
-                  ? "Lignes incomplètes"
-                  : !etatBalance.equilibree ? "Totaux déséquilibrés"
+                  ? "Certaines lignes sont incomplètes"
+                  : !etatBalance.equilibree ? "Écriture déséquilibrée"
                     : validationErrors.length ? "Champs du brouillon incomplets ou invalides"
-                      : "Brouillon équilibré et prêt à enregistrer"}
+                      : "Écriture équilibrée · prête à être enregistrée comme brouillon"}
           </p>
           <div className="tax-pair">
             <div>
@@ -582,9 +584,9 @@ export function EntryForm({ existing, currentEntry, mode }) {
       </div>
       {saved && (
         <>
-          <span className="sr-only" role="status">{reversing ? "Brouillon de contrepassation créé" : "Brouillon enregistré"} — aucun mouvement comptabilisé</span>
+          <span className="sr-only" role="status">{reversing ? "Brouillon de contrepassation créé" : "Brouillon enregistré"} (non comptabilisé)</span>
           <FlowBeams
-            reference={reversing ? "Brouillon de contrepassation créé" : "Brouillon enregistré — aucun mouvement comptabilisé"}
+            reference={reversing ? "Brouillon de contrepassation créé" : "Brouillon enregistré (non comptabilisé)"}
             flux={preparerFlux(confirmedEntry.lignes, d.comptes)}
           />
           <ParticleBurst />

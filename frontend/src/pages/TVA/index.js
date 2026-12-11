@@ -14,7 +14,7 @@ import { formatMoney } from "@/utils/money";
 import { formatDate, periodLabel } from "@/utils/dates";
 
 const notice =
-  "Informations comptables indicatives, sans valeur de déclaration fiscale officielle.";
+  "Calcul fondé sur les écritures validées. Vérifiez les montants avant toute déclaration fiscale.";
 
 function Amounts({ snapshot }) {
   return (
@@ -22,7 +22,7 @@ function Amounts({ snapshot }) {
       {[
         ["TVA facturée nette", snapshot.tvaCollecteeCentimes],
         ["TVA récupérable nette", snapshot.tvaDeductibleCentimes],
-        ["Écart net indicatif", snapshot.montantNetCentimes],
+        ["Solde net de TVA", snapshot.montantNetCentimes],
       ].map(([label, amount]) => (
         <div key={label}>
           <dt>{label}</dt>
@@ -36,7 +36,7 @@ function Amounts({ snapshot }) {
 function StoredSnapshot({ snapshot, company }) {
   return (
     <article>
-      <h2>Instantané TVA</h2>
+      <h2>Récapitulatif TVA</h2>
       <p className={company ? undefined : "print-only"}>{company || "Entreprise non renseignée"}</p>
       <p>
         Du {formatDate(snapshot.periodeDebut)} au{" "}
@@ -49,12 +49,11 @@ function StoredSnapshot({ snapshot, company }) {
           timeStyle: "short",
           timeZone: "Africa/Casablanca",
         }).format(new Date(snapshot.dateGeneration))}{" "}
-        · Africa/Casablanca
+        (heure de Casablanca)
       </p>
-      <p>Devise : MAD (DH)</p>
+      <p>Devise : dirham marocain (MAD)</p>
       <p className="print-only">Imprimé le <time data-print-time /></p>
       <Amounts snapshot={snapshot} />
-      <p>{notice}</p>
     </article>
   );
 }
@@ -174,11 +173,11 @@ function TvaSession({ utilisateur, generation }) {
       const saved = await d.creerDeclarationTva(request);
       if (!active()) return;
       setSelected(saved);
-      setMessage("Instantané TVA enregistré.");
+      setMessage("Récapitulatif TVA enregistré.");
       const refreshed = await loadHistory();
       if (active() && !refreshed)
         setMessage(
-          "Instantané TVA enregistré. L’historique n’a pas pu être actualisé ; ne relancez pas la génération pour cette raison.",
+          "Récapitulatif enregistré. L’historique ne s’est pas actualisé. Ne relancez pas l’enregistrement pour cette raison.",
         );
     } catch (error) {
       if (!active()) return;
@@ -188,7 +187,7 @@ function TvaSession({ utilisateur, generation }) {
         translated.donnees?.code === "TVA_PREVIEW_CHANGED"
       ) {
         setMessage(
-          "La prévisualisation TVA a changé. Actualisation du registre ; examinez les nouveaux montants et confirmez à nouveau.",
+          "Le calcul de TVA a changé. Le registre est en cours d’actualisation ; vérifiez les nouveaux montants avant de confirmer à nouveau.",
         );
         try {
           await d.rafraichir();
@@ -201,7 +200,7 @@ function TvaSession({ utilisateur, generation }) {
         translated.statut === 408
       ) {
         setMessage(
-          "Résultat incertain : un instantané a peut-être été enregistré. Consultez l’historique actualisé avant de décider d’une nouvelle génération. Aucun renvoi automatique.",
+          "L’enregistrement n’a pas pu être confirmé. Un récapitulatif existe peut-être déjà. Vérifiez l’historique actualisé avant toute nouvelle tentative ; aucun nouvel enregistrement n’est lancé automatiquement.",
         );
         await loadHistory();
       } else {
@@ -244,25 +243,25 @@ function TvaSession({ utilisateur, generation }) {
       // The context checks the session, marker, fresh history and idle register,
       // then clears only the TVA review after successful local cleanup.
       d.confirmerResultatTva();
-      setMessage("Historique examiné. Toute nouvelle génération demande une nouvelle confirmation et crée un instantané distinct.");
+      setMessage("Historique vérifié. Tout nouvel enregistrement nécessitera une confirmation et créera un récapitulatif distinct.");
     } catch (error) {
       if (active()) setMessage(traduireErreur(error).message);
     }
   };
 
   const recoveryMessage = {
-    pending: "Génération en cours. Attendez sa réponse avant toute autre action TVA.",
-    uncertain: "Résultat de génération incertain. Vérifiez l’historique avant toute nouvelle confirmation.",
-    cleanup: "Instantané TVA enregistré et consultable. Le nettoyage du suivi local a échoué ; la génération reste bloquée jusqu’à résolution de ce problème local.",
-    storage: "Le suivi local de génération est indisponible. Rétablissez le stockage du navigateur, puis actualisez et vérifiez l’historique avant de confirmer la reprise.",
-    restored: "Un suivi de génération précédent doit être vérifié. Actualisez l’historique et le registre avant de confirmer la reprise.",
+    pending: "Enregistrement en cours. Attendez sa réponse avant toute autre action TVA.",
+    uncertain: "Enregistrement non confirmé. Vérifiez l’historique avant toute nouvelle tentative.",
+    cleanup: "Récapitulatif TVA enregistré et consultable. Le nettoyage du suivi local a échoué ; l’enregistrement reste bloqué jusqu’à résolution de ce problème local.",
+    storage: "Impossible de sécuriser cet enregistrement dans votre navigateur. L’enregistrement reste désactivé. Rétablissez le stockage, puis actualisez et vérifiez l’historique avant de confirmer la reprise.",
+    restored: "Un enregistrement précédent doit être vérifié. Actualisez l’historique et le registre avant de confirmer la reprise.",
   }[recovery.kind];
 
   return (
     <div className="page tva-page">
       <PageHeader
-        titre="Instantanés TVA"
-        description={`Situation de ${periodLabel(periode)} · comptes 4455 et 3455`}
+        titre="Récapitulatifs TVA"
+        description={`TVA de ${periodLabel(periode)}`}
         actions={
           <Button
             variant="primary"
@@ -282,7 +281,7 @@ function TvaSession({ utilisateur, generation }) {
             }}
           >
             <Sparkles size={16} />
-            {busy ? "Génération en cours…" : "Générer un instantané TVA"}
+            {busy ? "Enregistrement en cours…" : "Enregistrer un récapitulatif TVA"}
           </Button>
         }
       />
@@ -292,9 +291,9 @@ function TvaSession({ utilisateur, generation }) {
       </div>
       <section
         className="glass card"
-        aria-label="Prévisualisation mensuelle TVA"
+        aria-label="Aperçu du calcul TVA"
       >
-        <h2>Prévisualisation mensuelle · {periodLabel(periode)}</h2>
+        <h2>Aperçu du calcul TVA · {periodLabel(periode)}</h2>
         {erreurPeriode ? (
           <p id="tva-period-error" role="alert">{erreurPeriode}</p>
         ) : d.etatRapport !== "valid" ? (
@@ -306,8 +305,7 @@ function TvaSession({ utilisateur, generation }) {
             <Amounts snapshot={d.tva} />
             {!d.entries.length && (
               <p className="muted">
-                Aucune écriture validée sur ce mois. Montants nuls vérifiés sur
-                le registre disponible.
+                Aucune écriture validée pour cette période. TVA calculée : 0,00 DH.
               </p>
             )}
           </>
@@ -322,7 +320,7 @@ function TvaSession({ utilisateur, generation }) {
             disabled={busy || recovering || d.actualisation || d.mutationEnCours}
             onClick={() => void refreshRecovery()}
           >
-            {recovering ? "Vérification en cours…" : "Actualiser pour vérifier"}
+            {recovering ? "Vérification en cours…" : "Actualiser les données et l’historique"}
           </Button>
           <Button
             data-noprint
@@ -336,14 +334,14 @@ function TvaSession({ utilisateur, generation }) {
             }
             onClick={confirmRecovery}
           >
-            J’ai vérifié l’historique, autoriser une nouvelle confirmation
+            J’ai vérifié l’historique et souhaite poursuivre
           </Button>
         </div>
       )}
       <section className="glass card" data-noprint>
         <h2 className="row-between">
           <span className="history-title">
-            <History size={17} /> Historique des instantanés
+            <History size={17} /> Historique TVA
           </span>
           <Button
             disabled={history.state === "loading" || busy || recovering}
@@ -360,12 +358,12 @@ function TvaSession({ utilisateur, generation }) {
         )}
         {history.state === "stale" && (
           <p role="alert">
-            Historique non actualisé : les données affichées sont anciennes.{" "}
+            L’historique affiché n’est pas à jour.{" "}
             {history.error}
           </p>
         )}
         {history.state === "unavailable" && (
-          <p role="alert">Historique indisponible. {history.error}</p>
+          <p role="alert">Impossible de charger l’historique TVA. {history.error}</p>
         )}
         {history.items.map((h) => (
           <div className="snapshot-row" key={h.id}>
@@ -376,24 +374,24 @@ function TvaSession({ utilisateur, generation }) {
                 {formatDate(h.periodeFin)}
               </strong>
               <p className="muted mono">
-                Figé le {formatDate(h.dateGeneration)}
+                Enregistré le {formatDate(h.dateGeneration)}
               </p>
             </div>
             <span className="mono">
               TVA facturée nette {formatMoney(h.tvaCollecteeCentimes)} · TVA
-              récupérable nette {formatMoney(h.tvaDeductibleCentimes)} · Écart
-              net indicatif {formatMoney(h.montantNetCentimes)}
+              récupérable nette {formatMoney(h.tvaDeductibleCentimes)} · Solde
+              net de TVA {formatMoney(h.montantNetCentimes)}
             </span>
             <Button onClick={() => setSelected(h)}>Consulter</Button>
           </div>
         ))}
         {history.state === "fresh" && !history.items.length && (
-          <p className="muted">Aucun instantané enregistré.</p>
+          <p className="muted">Aucun récapitulatif enregistré.</p>
         )}
       </section>
       {confirmation && matches(confirmation) && !busy && (
         <Dialog
-          titre="Confirmer l’instantané TVA"
+          titre="Confirmer l’enregistrement du récapitulatif"
           fermer={() => setConfirmation(null)}
         >
           <p>
@@ -402,8 +400,8 @@ function TvaSession({ utilisateur, generation }) {
           </p>
           <Amounts snapshot={confirmation.snapshot} />
           <p>
-            {notice} Chaque confirmation crée un instantané distinct, même pour
-            le même mois.
+            Chaque confirmation enregistre un nouveau récapitulatif, y compris
+            pour une période déjà enregistrée.
           </p>
           <Button variant="primary" onClick={() => void generate()}>
             Confirmer et enregistrer
@@ -414,7 +412,7 @@ function TvaSession({ utilisateur, generation }) {
       {selected && (
         <>
           <Dialog
-            titre="Consulter l’instantané TVA"
+            titre="Consulter le récapitulatif TVA"
             fermer={() => setSelected(null)}
           >
             <StoredSnapshot
@@ -423,7 +421,7 @@ function TvaSession({ utilisateur, generation }) {
             />
             <Button onClick={() => window.print()}>
               <Printer size={16} />
-              Imprimer cet instantané
+              Imprimer le récapitulatif
             </Button>
           </Dialog>
           {createPortal(

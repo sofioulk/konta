@@ -22,7 +22,7 @@ export function JournalDonut({ data }) {
             Écritures
           </button>
           <button aria-pressed={amount} onClick={() => setAmount(true)}>
-            Montants
+            Débits (DH)
           </button>
         </div>
       </div>
@@ -65,7 +65,7 @@ export function JournalDonut({ data }) {
           <div className="donut-center">
             <strong>{amount ? formatAmount(total) : total}</strong>
             <span className="muted">
-              {amount ? "DH mouvementés" : "écritures"}
+              {amount ? "Débits (DH)" : "écritures"}
             </span>
           </div>
         </div>

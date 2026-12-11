@@ -54,7 +54,7 @@ final class AccountingRules
             $d = $line['debitCentimes'] ?? null;
             $c = $line['creditCentimes'] ?? null;
             if (! is_int($d) || ! is_int($c) || $d < 0 || $c < 0 || $d > self::MAX || $c > self::MAX) {
-                $errors["lignes.$index.debitCentimes"] = 'Les montants doivent être des entiers JSON positifs ou nuls dans la limite monétaire autorisée.';
+                $errors["lignes.$index.debitCentimes"] = 'Chaque montant doit être positif ou nul et respecter la limite autorisée.';
                 continue;
             }
             if (($d > 0) === ($c > 0)) {

@@ -92,7 +92,7 @@ function EntryDetailSession({ entryId, fermer }) {
       </p>
       <p className="muted">{current.referencePiece ? `Pièce : ${current.referencePiece}` : "Sans référence de pièce"}
         {current.datePiece ? ` · Date de pièce : ${formatDate(current.datePiece)}` : " · Date de pièce non renseignée"}</p>
-      <p className="muted">{statutEcriture(current, data.ecritures)} · {draft ? "aucun mouvement comptabilisé" : "lecture seule"}</p>
+      <p className="muted">{statutEcriture(current, data.ecritures)} · {draft ? "non comptabilisé" : "non modifiable"}</p>
       {current.validatedAt !== null && <p className="muted">Numéro définitif : {numeroDefinitif(current, journal)} · Validée le {formatDate(current.validatedAt)}</p>}
       {original && <p className="muted">Écriture d’origine : <Button type="button" disabled={busy || data.mutationEnCours} onClick={() => openRelated(original.id)}>
         {numeroDefinitif(original, data.journaux.find((item) => item.id === original.journalId))}
@@ -142,7 +142,7 @@ function EntryDetailSession({ entryId, fermer }) {
       )}
       {data.reviewRequired && data.fraicheur === "fresh" && (
         <Button type="button" onClick={data.confirmerRevue}>
-          J’ai examiné cette version du registre
+          J’ai vérifié les données actualisées
         </Button>
       )}
       <footer className="actions">
@@ -171,7 +171,7 @@ function EntryDetailSession({ entryId, fermer }) {
                 nav("/ecritures/" + current.id + "/modifier");
               }}
             >
-              {missingDocument ? "Compléter la pièce" : "Modifier l’écriture"}
+              {missingDocument ? "Renseigner les informations de la pièce" : "Modifier l’écriture"}
             </Button>
             {!missingDocument && <Button disabled={!canAct} onClick={() => startConfirmation("validate")}>Valider l’écriture</Button>}
           </>

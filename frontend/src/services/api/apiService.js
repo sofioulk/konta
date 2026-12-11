@@ -20,7 +20,7 @@ const entryPath = (value) => `/api/ecritures/${encodeURIComponent(id(value, "ecr
 const accountPath = (value) => `/api/comptes/${encodeURIComponent(id(value, "compte.id"))}`;
 const revisionHeader = (revision) => {
   if (typeof revision !== "string" || !revision)
-    throw new ServiceError("La révision de l’écriture est requise.", 428);
+    throw new ServiceError("Actualisez l’écriture pour confirmer sa version.", 428);
   return { headers: { "If-Match": `"${revision}"` } };
 };
 export const apiAccountingService = {
@@ -43,9 +43,9 @@ export const apiAccountingService = {
     const owner = id(utilisateurId, "utilisateur.id");
     const response = data(await http.get("/api/registre"));
     if (!response || typeof response !== "object" || Array.isArray(response))
-      throw new ServiceError("Réponse API invalide : registre.", 502);
+      throw new ServiceError("Impossible de vérifier les données comptables.", 502);
     if (id(response.utilisateurId, "registre.utilisateurId") !== owner)
-      throw new ServiceError("Réponse API invalide : propriétaire du registre.", 502);
+      throw new ServiceError("Impossible de vérifier les données de votre espace comptable.", 502);
     const comptes = verifierCollection(response.comptes, "registre.comptes").map(normaliserCompte);
     const journaux = verifierCollection(response.journaux, "registre.journaux").map(normaliserJournal);
     const ecritures = verifierCollection(response.ecritures, "registre.ecritures").map(normaliserEcriture);
@@ -55,10 +55,10 @@ export const apiAccountingService = {
     for (const entry of ecritures) {
       if (entry.utilisateurId !== owner || !journalIds.has(entry.journalId) ||
           entry.lignes.some((line) => !accountIds.has(line.compteId)))
-        throw new ServiceError("Réponse API invalide : références ou propriétaire du registre.", 502);
+        throw new ServiceError("Impossible de vérifier les références ou le propriétaire des données comptables.", 502);
       if (entry.contrepassationDeId !== null &&
           !entriesById.get(entry.contrepassationDeId)?.validatedAt)
-        throw new ServiceError("Réponse API invalide : contrepassation du registre.", 502);
+        throw new ServiceError("Impossible de vérifier les écritures de contrepassation.", 502);
     }
     return { comptes, journaux, ecritures };
   },
@@ -97,7 +97,7 @@ export const apiAccountingService = {
       normaliserDeclarationTva,
     );
     if (history.some((snapshot) => snapshot.utilisateurId !== owner))
-      throw new ServiceError("Réponse API invalide : propriétaire de l’historique TVA.", 502);
+      throw new ServiceError("Impossible de vérifier votre historique TVA.", 502);
     return history;
   },
   async creerDeclarationTva(d, utilisateurId) {
@@ -110,7 +110,7 @@ export const apiAccountingService = {
         snapshot.periodeDebut !== request.periodeDebut || snapshot.periodeFin !== request.periodeFin ||
         snapshot.tvaCollecteeCentimes !== request.tvaFactureeAttendueCentimes ||
         snapshot.tvaDeductibleCentimes !== request.tvaRecuperableAttendueCentimes)
-      throw new ServiceError("Réponse API invalide : instantané différent de la confirmation TVA.", 502);
+      throw new ServiceError("Le récapitulatif enregistré ne correspond pas aux montants confirmés. Vérifiez l’historique avant de réessayer.", 502);
     return snapshot;
   },
 };

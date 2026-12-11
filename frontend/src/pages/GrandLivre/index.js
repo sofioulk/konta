@@ -69,8 +69,8 @@ export default function GrandLivre() {
       {gl && /^5161[0-9]{0,6}$/.test(compte.numeroCompte) && gl.soldeClotureCentimes < 0 && (
         <p className="tax-notice" role="status">
           <TriangleAlert size={18} />
-          <span>Solde comptable de caisse négatif : {formatMoney(gl.soldeClotureCentimes)}.
-            Vérifiez les mouvements enregistrés. La caisse physique n’a pas été vérifiée.</span>
+          <span>Attention : le solde comptable de caisse est négatif ({formatMoney(gl.soldeClotureCentimes)}).
+            Vérifiez les écritures concernées ; ce calcul ne confirme pas le montant de caisse réel.</span>
         </p>
       )}
       {gl && (
@@ -80,7 +80,7 @@ export default function GrandLivre() {
               <thead>
                 <tr>
                   <th>Date</th>
-                  <th>Numéro définitif / Pièce</th>
+                  <th>N° d’écriture / Pièce</th>
                   <th>Libellé</th>
                   <th>Débit</th>
                   <th>Crédit</th>
@@ -90,7 +90,7 @@ export default function GrandLivre() {
               <tbody>
                 <tr>
                   <td colSpan={5} className="muted">
-                    Solde avant période (solde d’ouverture)
+                    Solde d’ouverture
                   </td>
                   <td className="mono">
                     {formatAmount(Math.abs(gl.soldeOuvertureCentimes))}{" "}

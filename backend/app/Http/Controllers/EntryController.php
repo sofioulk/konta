@@ -228,7 +228,7 @@ class EntryController extends Controller
                     ->orderByDesc('numero_ecriture')->lockForUpdate()->first(['numero_ecriture']);
                 $lastNumber = $lastValidatedEntry === null ? 0 : AccountingRules::storedAmount($lastValidatedEntry->numero_ecriture);
                 if ($lastNumber === null || ($lastValidatedEntry !== null && $lastNumber < 1) || $lastNumber >= self::MAX) {
-                    throw ValidationException::withMessages(['numeroEcriture' => 'La capacité de numérotation du journal est épuisée ou invalide.']);
+                    throw ValidationException::withMessages(['numeroEcriture' => 'Impossible d’attribuer un numéro définitif dans ce journal.']);
                 }
 
                 $candidate->numero_ecriture = $lastNumber + 1;
@@ -273,10 +273,10 @@ class EntryController extends Controller
             abort(428, 'La révision de l’écriture est requise dans l’en-tête If-Match.');
         }
         if (! is_string($header)) {
-            abort(412, 'La révision fournie dans l’en-tête If-Match est invalide.');
+            abort(412, 'Cette version de l’écriture ne peut pas être confirmée. Actualisez-la.');
         }
         if (preg_match('/^"([0-9a-f]{64})"$/D', $header, $matches) !== 1) {
-            abort(412, 'La révision fournie dans l’en-tête If-Match est invalide.');
+            abort(412, 'Cette version de l’écriture ne peut pas être confirmée. Actualisez-la.');
         }
         $current = AccountingDto::entry($entry->loadMissing('lines'))['revision'];
         if (! hash_equals($current, $matches[1])) {

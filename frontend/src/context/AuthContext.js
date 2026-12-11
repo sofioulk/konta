@@ -18,7 +18,7 @@ import {
 
 const C = createContext(null);
 const pendingLogoutKey = "konta-pending-logout";
-const logoutUnconfirmedMessage = "Impossible de confirmer la déconnexion. Votre accès local reste fermé. Réessayez.";
+const logoutUnconfirmedMessage = "Déconnexion non confirmée. L’accès à KONTA reste bloqué jusqu’à sa confirmation. Réessayez.";
 
 function lireDeconnexionEnAttente() {
   if (typeof window === "undefined") return null;
@@ -140,7 +140,7 @@ export function AuthProvider({ children }) {
         } else {
           setLogoutState("unconfirmed");
           setErreur(logoutUnconfirmedMessage + (persisted ? ""
-            : " Le navigateur ne peut pas mémoriser cette déconnexion. Évitez de recharger la page avant sa confirmation."));
+            : " Impossible de sécuriser la déconnexion dans ce navigateur. Évitez de recharger la page et réessayez."));
         }
         return false;
       }
