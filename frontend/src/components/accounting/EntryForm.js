@@ -142,10 +142,15 @@ export function EntryForm({ existing, currentEntry, mode }) {
     totauxSaisie.creditCentimes,
   );
   const montantsInvalides = totauxSaisie.invalide;
+  const entryFields = {
+    dateEcriture: date,
+    referencePiece: reference.trim() || null,
+    datePiece: documentDate || null,
+    libelleEcriture: label.trim(),
+    journalId: journal,
+  };
   const validationErrors = validerEcriture({
-    dateEcriture: date, datePiece: documentDate || null,
-    referencePiece: reference.trim() || null, libelleEcriture: label.trim(),
-    journalId: journal, lignes: lignesCalculees,
+    ...entryFields, lignes: lignesCalculees,
   }, d.comptes, d.journaux);
   const change = (i, k, v) => {
     setLignesSaisie((ls) =>
@@ -167,11 +172,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
     const entry = {
         ...(mode === "edit" ? { id: existing.id, revision: reviewedRevision.current } : {}),
         ...(linked ? { contrepassationDeId: existing.contrepassationDeId } : {}),
-        dateEcriture: date,
-        referencePiece: reference.trim() || null,
-        datePiece: documentDate || null,
-        libelleEcriture: label.trim(),
-        journalId: journal,
+        ...entryFields,
       },
       errs = validerEcriture({ ...entry, lignes: lignesCalculees }, d.comptes, d.journaux);
     setErrors(errs.map((e) => e.message));
@@ -185,9 +186,14 @@ export function EntryForm({ existing, currentEntry, mode }) {
     const submittedPeriod = periode;
     const currentRequest = () => active() && latestLocation.current === submittedLocation;
     try {
-      const confirmed = reversing ? await d.contrepasserEcriture(existing.id, entry) :
-        mode === "edit" ? await d.modifierEcriture(linked ? entry : { ...entry, lignes: lignesCalculees }) :
-          await d.creerEcriture({ ...entry, lignes: lignesCalculees });
+      let confirmed;
+      if (reversing) {
+        confirmed = await d.contrepasserEcriture(existing.id, entry);
+      } else if (mode === "edit") {
+        confirmed = await d.modifierEcriture(linked ? entry : { ...entry, lignes: lignesCalculees });
+      } else {
+        confirmed = await d.creerEcriture({ ...entry, lignes: lignesCalculees });
+      }
       if (!currentRequest()) return;
       setConfirmedEntry(confirmed);
       if (latestPeriod.current === submittedPeriod) setPeriode(confirmed.dateEcriture.slice(0, 7));

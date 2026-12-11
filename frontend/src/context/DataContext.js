@@ -41,6 +41,7 @@ function DataSession({ children, ownerId, generation }) {
       return { kind: marker === null ? "none" : "restored", marker };
     } catch { return { kind: "storage", marker: null }; }
   });
+  // Refs enforce immediate async guards; state exposes their result to the UI.
   const tvaOutcome = useRef(tvaRecovery);
   const tvaHistoryProof = useRef(null);
   const tvaHistoryVersion = useRef(0);
@@ -217,6 +218,57 @@ function DataSession({ children, ownerId, generation }) {
     return true;
   };
 
+  const confirmerRevue = () => {
+    if (active() && freshness.current === "fresh" && !registerLoading.current && !mutationInFlight.current) {
+      reviewPending.current.delete("accounting");
+      setReviewRequired(reviewPending.current.size > 0);
+    }
+  };
+
+  const creerDeclarationTva = async (request) => {
+    if (tvaOutcome.current.kind !== "none")
+      throw new ServiceError("Vérifiez l’historique TVA avant une nouvelle génération.", 409);
+    let submitted = false;
+    let marker = null;
+    try {
+      return await mutate(async () => {
+        try {
+          const existing = sessionStorage.getItem(pendingTvaKey);
+          if (existing !== null) {
+            changeTvaRecovery({ kind: "restored", marker: existing });
+            throw new ServiceError("Un suivi TVA précédent doit être vérifié avant tout nouvel envoi.", 409);
+          }
+          // Only an opaque operation identifier is stored, never accounting data or session secrets.
+          marker = crypto.randomUUID();
+          sessionStorage.setItem(pendingTvaKey, marker);
+          if (sessionStorage.getItem(pendingTvaKey) !== marker) throw new Error("Marker not stored");
+        } catch (error) {
+          if (error instanceof ServiceError) throw error;
+          changeTvaRecovery({ kind: "storage", marker });
+          throw new ServiceError("Aucun envoi effectué : impossible d’établir le suivi local de génération. Vérifiez le stockage du navigateur.", 409);
+        }
+        changeTvaRecovery({ kind: "pending", marker });
+        submitted = true;
+        const saved = await accountingService.creerDeclarationTva(request, ownerId);
+        if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
+        const cleared = clearTvaMarker(marker);
+        changeTvaRecovery({ kind: cleared ? "none" : "cleanup", marker: cleared ? null : marker });
+        return saved;
+      }, "tva");
+    } catch (error) {
+      const status = traduireErreur(error).statut;
+      if (submitted && active()) {
+        if (status == null || status >= 500 || status === 408)
+          changeTvaRecovery({ kind: "uncertain", marker });
+        else {
+          const cleared = clearTvaMarker(marker);
+          changeTvaRecovery({ kind: cleared ? "none" : "storage", marker: cleared ? null : marker });
+        }
+      }
+      throw error;
+    }
+  };
+
   const value = {
     ...data,
     fraicheur,
@@ -231,12 +283,7 @@ function DataSession({ children, ownerId, generation }) {
     tvaRecovery,
     chargerHistoriqueTva,
     confirmerResultatTva,
-    confirmerRevue: () => {
-      if (active() && freshness.current === "fresh" && !registerLoading.current && !mutationInFlight.current) {
-        reviewPending.current.delete("accounting");
-        setReviewRequired(reviewPending.current.size > 0);
-      }
-    },
+    confirmerRevue,
     rafraichir,
     creerCompte: (compte) => mutate(() => accountingService.enregistrerCompte(compte, false)),
     modifierCompte: (compte) => mutate(() => accountingService.enregistrerCompte(compte, true)),
@@ -246,49 +293,7 @@ function DataSession({ children, ownerId, generation }) {
     supprimerEcriture: (id, revision) => mutate(() => accountingService.supprimerEcriture(id, revision)),
     validerEcriture: (id, revision) => mutate(() => accountingService.validerEcriture(id, revision)),
     contrepasserEcriture: (id, metadata) => mutate(() => accountingService.contrepasserEcriture(id, metadata)),
-    creerDeclarationTva: async (request) => {
-      if (tvaOutcome.current.kind !== "none")
-        throw new ServiceError("Vérifiez l’historique TVA avant une nouvelle génération.", 409);
-      let submitted = false;
-      let marker = null;
-      try {
-        return await mutate(async () => {
-          try {
-            const existing = sessionStorage.getItem(pendingTvaKey);
-            if (existing !== null) {
-              changeTvaRecovery({ kind: "restored", marker: existing });
-              throw new ServiceError("Un suivi TVA précédent doit être vérifié avant tout nouvel envoi.", 409);
-            }
-            // Only an opaque operation identifier is stored, never accounting data or session secrets.
-            marker = crypto.randomUUID();
-            sessionStorage.setItem(pendingTvaKey, marker);
-            if (sessionStorage.getItem(pendingTvaKey) !== marker) throw new Error("Marker not stored");
-          } catch (error) {
-            if (error instanceof ServiceError) throw error;
-            changeTvaRecovery({ kind: "storage", marker });
-            throw new ServiceError("Aucun envoi effectué : impossible d’établir le suivi local de génération. Vérifiez le stockage du navigateur.", 409);
-          }
-          changeTvaRecovery({ kind: "pending", marker });
-          submitted = true;
-          const saved = await accountingService.creerDeclarationTva(request, ownerId);
-          if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
-          const cleared = clearTvaMarker(marker);
-          changeTvaRecovery({ kind: cleared ? "none" : "cleanup", marker: cleared ? null : marker });
-          return saved;
-        }, "tva");
-      } catch (error) {
-        const status = traduireErreur(error).statut;
-        if (submitted && active()) {
-          if (status == null || status >= 500 || status === 408)
-            changeTvaRecovery({ kind: "uncertain", marker });
-          else {
-            const cleared = clearTvaMarker(marker);
-            changeTvaRecovery({ kind: cleared ? "none" : "storage", marker: cleared ? null : marker });
-          }
-        }
-        throw error;
-      }
-    },
+    creerDeclarationTva,
   };
   return <C.Provider value={value}>{children}</C.Provider>;
 }

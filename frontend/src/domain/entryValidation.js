@@ -55,13 +55,13 @@ export function validerEcriture(ecriture, comptes, journaux) {
       ![ligne.debitCentimes, ligne.creditCentimes].every(Number.isSafeInteger) ||
       ligne.debitCentimes < 0 ||
       ligne.creditCentimes < 0
-    )
+    ) {
       erreurs.push({
         champ: `lignes.${index}`,
         message: `Les montants de la ligne ${index + 1} doivent être des centimes entiers positifs.`,
       });
-    if (!Number.isSafeInteger(ligne.debitCentimes) || !Number.isSafeInteger(ligne.creditCentimes) ||
-        ligne.debitCentimes < 0 || ligne.creditCentimes < 0) return;
+      return;
+    }
     const aUnDebit = ligne.debitCentimes > 0;
     const aUnCredit = ligne.creditCentimes > 0;
     if (aUnDebit === aUnCredit)

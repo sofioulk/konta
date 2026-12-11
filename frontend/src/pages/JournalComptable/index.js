@@ -3,10 +3,11 @@ import { Printer, ChevronDown, CircleCheck } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ReportState } from "@/components/ui/StateView";
+import { EntryTraceability } from "@/components/accounting/EntryTraceability";
 import { useRapports } from "@/hooks/useRapports";
 import { formatDate, periodLabel } from "@/utils/dates";
 import { formatAmount, formatMoney } from "@/utils/money";
-import { contrepassationDirecte, journalColor, numeroDefinitif, totaux } from "@/domain/selectors";
+import { journalColor, numeroDefinitif, totaux } from "@/domain/selectors";
 export default function JournalComptable() {
   const d = useRapports();
   const [closed, setClosed] = useState([]);
@@ -57,9 +58,7 @@ export default function JournalComptable() {
             {entries.map((e) => {
               const j = d.journaux.find((j) => j.id === e.journalId),
                 t = totaux([e]),
-                isClosed = closed.includes(e.id),
-                original = validees.find((entry) => entry.id === e.contrepassationDeId),
-                reversal = contrepassationDirecte(e, validees);
+                isClosed = closed.includes(e.id);
               return (
                 <Fragment key={e.id}>
                   <tr className="journal-group">
@@ -95,17 +94,8 @@ export default function JournalComptable() {
                         <span>{e.libelleEcriture}</span>
                       </button>
                       <div className="muted" style={{ padding: "0 18px 12px" }}>
-                        <small className="block">Date de pièce : {formatDate(e.datePiece)}</small>
-                        {[
-                          { label: "Contrepassation de", entry: original },
-                          { label: "Contrepassation validée", entry: reversal },
-                        ].filter(({ entry }) => entry).map(({ label, entry }) => (
-                          <small className="block" key={label}>
-                            {label} : {numeroDefinitif(entry, d.journaux.find((item) => item.id === entry.journalId))}
-                            {" · "}{formatDate(entry.dateEcriture)}
-                            {(entry.dateEcriture < d.bornes.debut || entry.dateEcriture > d.bornes.fin) && " · hors période"}
-                          </small>
-                        ))}
+                        <EntryTraceability entry={e} validatedEntries={validees}
+                          journals={d.journaux} bounds={d.bornes} className="block" />
                       </div>
                     </td>
                   </tr>

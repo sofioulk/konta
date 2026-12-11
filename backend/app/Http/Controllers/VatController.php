@@ -93,33 +93,34 @@ class VatController extends Controller
     /** @return array{tvaCollecteeCentimes: int, tvaDeductibleCentimes: int, montantNetCentimes: int} */
     private function calculate(int $ownerId, string $start, string $end, $accounts): array
     {
-        $throughEnd = Entry::where('user_id', $ownerId)
+        // Load history through the cutoff; ancestors added below are verification-only.
+        $entriesThroughEnd = Entry::where('user_id', $ownerId)
             ->where('date_ecriture', '<=', $end)->orderBy('id')->get();
-        foreach ($throughEnd as $entry) {
+        foreach ($entriesThroughEnd as $entry) {
             if ($entry->validated_at === null && $entry->numero_ecriture !== null) {
                 throw ValidationException::withMessages(['historique' => 'Les informations de validation du brouillon sont incohérentes.']);
             }
         }
-        $entries = $throughEnd->filter(fn (Entry $entry) => $entry->validated_at !== null)
+        $entriesToVerify = $entriesThroughEnd->filter(fn (Entry $entry) => $entry->validated_at !== null)
             ->keyBy(fn (Entry $entry) => (string) $entry->getRawOriginal('id'));
         // Freeze eligibility before adding ancestors needed only for integrity checks.
-        $eligibleIds = array_fill_keys($entries->keys()->all(), true);
-        $pending = $entries->pluck('contrepassation_de_id')->filter()->map(fn ($id) => (string) $id)->all();
+        $movementEligibleIds = array_fill_keys($entriesToVerify->keys()->all(), true);
+        $pending = $entriesToVerify->pluck('contrepassation_de_id')->filter()->map(fn ($id) => (string) $id)->all();
         while ($pending !== []) {
             $id = array_pop($pending);
-            if ($entries->has($id)) {
+            if ($entriesToVerify->has($id)) {
                 continue;
             }
             $original = Entry::where('user_id', $ownerId)->whereKey($id)->first();
             if ($original === null) {
                 throw ValidationException::withMessages(['historique' => 'L’écriture d’origine d’une contrepassation est indisponible.']);
             }
-            $entries->put($id, $original);
+            $entriesToVerify->put($id, $original);
             if ($original->contrepassation_de_id !== null) {
                 $pending[] = (string) $original->contrepassation_de_id;
             }
         }
-        foreach ($entries as $entry) {
+        foreach ($entriesToVerify as $entry) {
             $seen = [];
             $cursor = $entry;
             while ($cursor->contrepassation_de_id !== null) {
@@ -128,21 +129,21 @@ class VatController extends Controller
                     throw ValidationException::withMessages(['historique' => 'La chaîne de contrepassation contient un cycle.']);
                 }
                 $seen[$cursorId] = true;
-                $cursor = $entries->get((string) $cursor->contrepassation_de_id);
+                $cursor = $entriesToVerify->get((string) $cursor->contrepassation_de_id);
                 if ($cursor === null) {
                     throw ValidationException::withMessages(['historique' => 'L’écriture d’origine d’une contrepassation est indisponible.']);
                 }
             }
         }
-        $journals = Journal::where('user_id', $ownerId)->whereIn('id', $entries->pluck('journal_id')->unique())
+        $journals = Journal::where('user_id', $ownerId)->whereIn('id', $entriesToVerify->pluck('journal_id')->unique())
             ->orderBy('id')->get()->keyBy(fn (Journal $journal) => (string) $journal->getRawOriginal('id'));
-        $lines = EntryLine::whereIn('entry_id', $entries->keys()->all())
+        $lines = EntryLine::whereIn('entry_id', $entriesToVerify->keys()->all())
             ->orderBy('entry_id')->orderBy('ordre')->orderBy('id')->get()
             ->groupBy(fn (EntryLine $line) => (string) $line->getRawOriginal('entry_id'));
         $accountMap = $accounts->keyBy(fn (Account $account) => (string) $account->getRawOriginal('id'));
-        $capacity = 0;
+        $historicalDebitCentimes = 0;
         $billedDebit = $billedCredit = $recoverableDebit = $recoverableCredit = 0;
-        foreach ($entries as $id => $entry) {
+        foreach ($entriesToVerify as $id => $entry) {
             if ($entry->validated_at === null || AccountingRules::storedAmount($entry->numero_ecriture) === null
                 || (int) $entry->numero_ecriture < 1) {
                 throw ValidationException::withMessages(['historique' => 'Les informations de l’écriture validée sont invalides.']);
@@ -150,18 +151,19 @@ class VatController extends Controller
             $entryLines = $lines->get((string) $id, collect());
             $totals = PersistedEntryIntegrity::check($entry, $journals->get((string) $entry->journal_id), $entryLines, $accountMap);
             if ($entry->contrepassation_de_id !== null) {
-                $original = $entries->get((string) $entry->contrepassation_de_id);
+                $original = $entriesToVerify->get((string) $entry->contrepassation_de_id);
                 if ($original === null) {
                     throw ValidationException::withMessages(['historique' => 'L’écriture d’origine d’une contrepassation est indisponible.']);
                 }
                 PersistedEntryIntegrity::checkInverse($entry, $entryLines, $original,
                     $lines->get((string) $original->getRawOriginal('id'), collect()));
             }
-            if (! isset($eligibleIds[$id])) {
+            if (! isset($movementEligibleIds[$id])) {
                 continue;
             }
             // Checked entries balance, so one running total bounds both sides.
-            $capacity = $this->add($capacity, $totals['debit']);
+            $historicalDebitCentimes = $this->add($historicalDebitCentimes, $totals['debit']);
+            // Only movements inside the requested month contribute to TVA.
             if ($entry->date_ecriture < $start) {
                 continue;
             }
@@ -178,13 +180,14 @@ class VatController extends Controller
                 }
             }
         }
-        $a = $billedCredit - $billedDebit;
-        $b = $recoverableDebit - $recoverableCredit;
-        $net = $a - $b;
-        if ($net < -self::MAX || $net > self::MAX) {
+        // Keep signed amounts: reversals can produce negative TVA.
+        $billedNet = $billedCredit - $billedDebit;
+        $recoverableNet = $recoverableDebit - $recoverableCredit;
+        $netVat = $billedNet - $recoverableNet;
+        if ($netVat < -self::MAX || $netVat > self::MAX) {
             throw ValidationException::withMessages(['capacite' => 'La TVA calculée dépasse la limite monétaire autorisée.']);
         }
-        return ['tvaCollecteeCentimes' => $a, 'tvaDeductibleCentimes' => $b, 'montantNetCentimes' => $net];
+        return ['tvaCollecteeCentimes' => $billedNet, 'tvaDeductibleCentimes' => $recoverableNet, 'montantNetCentimes' => $netVat];
     }
 
     private function add(int $total, int $amount): int

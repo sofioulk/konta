@@ -51,14 +51,13 @@ export const apiAccountingService = {
     const ecritures = verifierCollection(response.ecritures, "registre.ecritures").map(normaliserEcriture);
     const accountIds = new Set(comptes.map((account) => account.id));
     const journalIds = new Set(journaux.map((journal) => journal.id));
-    const entryIds = new Set(ecritures.map((entry) => entry.id));
+    const entriesById = new Map(ecritures.map((entry) => [entry.id, entry]));
     for (const entry of ecritures) {
       if (entry.utilisateurId !== owner || !journalIds.has(entry.journalId) ||
           entry.lignes.some((line) => !accountIds.has(line.compteId)))
         throw new ServiceError("Réponse API invalide : références ou propriétaire du registre.", 502);
       if (entry.contrepassationDeId !== null &&
-          (!entryIds.has(entry.contrepassationDeId) ||
-            !ecritures.find((original) => original.id === entry.contrepassationDeId)?.validatedAt))
+          !entriesById.get(entry.contrepassationDeId)?.validatedAt)
         throw new ServiceError("Réponse API invalide : contrepassation du registre.", 502);
     }
     return { comptes, journaux, ecritures };

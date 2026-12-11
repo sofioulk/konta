@@ -170,8 +170,8 @@ class EntryController extends Controller
                 $lockedEntries = Entry::where('user_id', $request->user()->id)
                     ->whereIn('id', $chainIds)->orderBy('id')->lockForUpdate()->get()
                     ->keyBy(fn (Entry $locked) => (string) $locked->getRawOriginal('id'));
-                $model = $lockedEntries->get((string) $entry);
-                abort_if($model === null, 404);
+                $candidate = $lockedEntries->get((string) $entry);
+                abort_if($candidate === null, 404);
                 foreach ($chainIds as $index => $chainId) {
                     $node = $lockedEntries->get($chainId);
                     abort_if($node === null || (string) ($node->contrepassation_de_id ?? '') !== ($chainIds[$index + 1] ?? ''), 422,
@@ -183,56 +183,58 @@ class EntryController extends Controller
                             'L’écriture d’origine de la contrepassation doit être validée.');
                     }
                 }
-                $journal = $journals->get((string) $model->journal_id);
+                $candidateJournal = $journals->get((string) $candidate->journal_id);
                 // Detail checks concern the candidate and its direct original only.
                 // TVA separately verifies the full relevant validated history.
-                $localEntryIds = array_slice($chainIds, 0, 2);
-                $localLines = \App\Models\EntryLine::whereIn('entry_id', $localEntryIds)
+                $detailEntryIds = array_slice($chainIds, 0, 2);
+                $localLines = \App\Models\EntryLine::whereIn('entry_id', $detailEntryIds)
                     ->orderBy('entry_id')->orderBy('ordre')->orderBy('id')->lockForUpdate()->get();
-                $lines = $localLines->where('entry_id', $model->id)->values();
-                $accountIds = $lines->pluck('account_id')->unique()->values()->all();
+                $candidateLines = $localLines->where('entry_id', $candidate->id)->values();
+                $accountIds = $candidateLines->pluck('account_id')->unique()->values()->all();
                 $accounts = Account::where('user_id', $request->user()->id)
                     ->whereIn('id', $accountIds)->orderBy('id')->lockForUpdate()->get()
                     ->keyBy(fn (Account $account) => (string) $account->getRawOriginal('id'));
-                $model->setRelation('lines', $lines);
+                $candidate->setRelation('lines', $candidateLines);
 
-                $this->requireRevision($request, $model);
+                // Check revision and lifecycle before validating accounting details.
+                $this->requireRevision($request, $candidate);
                 if ($request->all() !== []) {
                     throw ValidationException::withMessages(['entry' => 'La validation n’accepte aucun champ modifiable.']);
                 }
-                if ($model->validated_at !== null) {
-                    if ($model->numero_ecriture === null
-                        || AccountingRules::storedAmount($model->numero_ecriture) === null
-                        || (int) $model->numero_ecriture < 1) {
+                if ($candidate->validated_at !== null) {
+                    if ($candidate->numero_ecriture === null
+                        || AccountingRules::storedAmount($candidate->numero_ecriture) === null
+                        || (int) $candidate->numero_ecriture < 1) {
                         throw ValidationException::withMessages(['numeroEcriture' => 'L’état enregistré de l’écriture validée est incohérent.']);
                     }
-                    return AccountingDto::entry($model);
+                    return AccountingDto::entry($candidate);
                 }
-                if ($model->numero_ecriture !== null) {
+                if ($candidate->numero_ecriture !== null) {
                     throw ValidationException::withMessages(['numeroEcriture' => 'L’état enregistré du brouillon est incohérent.']);
                 }
-                $totals = PersistedEntryIntegrity::check($model, $journal, $lines, $accounts);
+                // Verify the candidate and its direct inverse before capacity and numbering.
+                $candidateTotals = PersistedEntryIntegrity::check($candidate, $candidateJournal, $candidateLines, $accounts);
                 if (count($chainIds) > 1) {
                     $original = $lockedEntries->get($chainIds[1]);
                     $originalLines = $localLines->where('entry_id', $original->id)->values();
                     PersistedEntryIntegrity::check($original, $journals->get((string) $original->journal_id), $originalLines, $accounts);
-                    PersistedEntryIntegrity::checkInverse($model, $lines, $original, $originalLines);
+                    PersistedEntryIntegrity::checkInverse($candidate, $candidateLines, $original, $originalLines);
                 }
-                $this->checkHistoricalCapacity($request->user()->id, $totals['debit'], $totals['credit']);
+                $this->checkHistoricalCapacity($request->user()->id, $candidateTotals['debit'], $candidateTotals['credit']);
 
-                $last = Entry::where('journal_id', $journal->id)
+                $lastValidatedEntry = Entry::where('journal_id', $candidateJournal->id)
                     ->whereNotNull('validated_at')
                     ->whereNotNull('numero_ecriture')
                     ->orderByDesc('numero_ecriture')->lockForUpdate()->first(['numero_ecriture']);
-                $lastNumber = $last === null ? 0 : AccountingRules::storedAmount($last->numero_ecriture);
-                if ($lastNumber === null || ($last !== null && $lastNumber < 1) || $lastNumber >= self::MAX) {
+                $lastNumber = $lastValidatedEntry === null ? 0 : AccountingRules::storedAmount($lastValidatedEntry->numero_ecriture);
+                if ($lastNumber === null || ($lastValidatedEntry !== null && $lastNumber < 1) || $lastNumber >= self::MAX) {
                     throw ValidationException::withMessages(['numeroEcriture' => 'La capacité de numérotation du journal est épuisée ou invalide.']);
                 }
 
-                $model->numero_ecriture = $lastNumber + 1;
-                $model->validated_at = now();
-                $model->save();
-                return AccountingDto::entry($model);
+                $candidate->numero_ecriture = $lastNumber + 1;
+                $candidate->validated_at = now();
+                $candidate->save();
+                return AccountingDto::entry($candidate);
             });
         } catch (QueryException $exception) {
             $driverCode = $exception->errorInfo[1] ?? null;
@@ -311,9 +313,7 @@ class EntryController extends Controller
             'journalId' => [$requireJournal ? 'required' : 'sometimes', $idRule,
                 Rule::exists('journals', 'id')->where('user_id', $request->user()->id)],
         ])->validate();
-        $raw = json_decode($request->getContent(), true);
-        $reference = is_array($raw) ? ($raw['referencePiece'] ?? null) : $request->input('referencePiece');
-        if (is_string($reference) && trim($reference) === '') {
+        if ($this->hasExplicitBlankReference($request)) {
             throw ValidationException::withMessages(['referencePiece' => __('validation.required', ['attribute' => __('validation.attributes.referencePiece')])]);
         }
         return $data;
@@ -339,9 +339,7 @@ class EntryController extends Controller
             if ($validator->errors()->any()) {
                 return;
             }
-            $original = json_decode($request->getContent(), true);
-            $reference = is_array($original) ? ($original['referencePiece'] ?? null) : $request->input('referencePiece');
-            if (is_string($reference) && trim($reference) === '') {
+            if ($this->hasExplicitBlankReference($request)) {
                 $validator->errors()->add('referencePiece', __('validation.required', ['attribute' => __('validation.attributes.referencePiece')]));
             }
             foreach (AccountingRules::inspectLines($request->input('lignes'))['errors'] as $field => $message) {
@@ -349,6 +347,14 @@ class EntryController extends Controller
             }
         });
         return $validator->validate();
+    }
+
+    private function hasExplicitBlankReference(Request $request): bool
+    {
+        // Raw JSON distinguishes an explicit blank from middleware-converted null.
+        $raw = json_decode($request->getContent(), true);
+        $reference = is_array($raw) ? ($raw['referencePiece'] ?? null) : $request->input('referencePiece');
+        return is_string($reference) && trim($reference) === '';
     }
 
     private function canonicalIdRule(): \Closure
