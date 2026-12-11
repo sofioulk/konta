@@ -1,5 +1,5 @@
 import axios from "axios";
-import { traduireErreur } from "@/services/errors";
+import { ServiceError, traduireErreur } from "@/services/errors";
 
 const sessionListeners = new Set();
 let sessionGeneration = 0;
@@ -58,4 +58,11 @@ http.interceptors.response.use(
     return Promise.reject(error);
   },
 );
-export const csrf = () => http.get("/sanctum/csrf-cookie");
+export const csrf = async () => {
+  const generation = sessionGeneration;
+  const response = await http.get("/sanctum/csrf-cookie");
+  // Do not start a login, registration or logout retry after its session was superseded.
+  if (generation !== sessionGeneration)
+    throw new ServiceError("La session a changé. Réessayez.", 409, undefined, { code: "SESSION_CHANGED" });
+  return response;
+};

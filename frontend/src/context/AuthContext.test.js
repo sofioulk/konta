@@ -50,6 +50,31 @@ it("refuse un profil revenu après un changement de session", async () => {
   await expect(update).rejects.toMatchObject({ statut: 409 });
 });
 
+it.each(["connexion", "inscription"])("refuse un résultat %s devenu obsolète", async (operation) => {
+  const pending = deferred();
+  service[operation].mockReturnValueOnce(pending.promise);
+  const auth = context();
+  const request = operation === "connexion"
+    ? auth.connexion("a@example.ma", "secret")
+    : auth.inscription("A", "a@example.ma", "secret", "secret");
+  advanceSessionGeneration();
+  pending.resolve({ id: "1" });
+  await expect(request).rejects.toMatchObject({ statut: 409 });
+});
+
+it.each(["", "invalid", "01"])("bloque une déconnexion persistée invalide (%s)", async (marker) => {
+  vi.stubGlobal("window", { sessionStorage: { getItem: () => marker } });
+  try {
+    const auth = context();
+    expect(auth.sessionChanged).toBe(true);
+    expect(auth.utilisateur).toBeNull();
+    await expect(auth.connexion("a@example.ma", "secret")).rejects.toMatchObject({ statut: 409 });
+    expect(service.connexion).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("reprend une déconnexion non confirmée après rechargement sans restaurer l'accès", async () => {
   const storage = { getItem: vi.fn(() => "7"), setItem: vi.fn(), removeItem: vi.fn() };
   vi.stubGlobal("window", { sessionStorage: storage });

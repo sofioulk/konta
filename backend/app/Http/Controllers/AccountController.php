@@ -55,7 +55,7 @@ class AccountController extends Controller
             return $model;
         });
 
-        return AccountingDto::account($model);
+        return AccountingDto::accountForRead($model);
     }
 
     public function destroy(Request $request, string $account)

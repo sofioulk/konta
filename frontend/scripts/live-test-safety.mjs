@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -151,7 +150,11 @@ export async function requireIsolatedLiveTestTarget() {
     { originalMysql, originalBackend, testMysql, testBackend, testFrontend },
     { normalRoot, sourceRoot: projectRoot, databaseName, api, frontend },
   );
-  if (existsSync(fileURLToPath(new URL("../../backend/bootstrap/cache/config.php", import.meta.url))))
+  // Resolve the backend's actual cache path without bootstrapping providers or opening the database.
+  const configState = docker(["exec", "--workdir", "/var/www/html", backendName, "php", "-r",
+    "require 'vendor/autoload.php'; $app = require 'bootstrap/app.php'; echo $app->configurationIsCached() ? 'cached' : 'uncached';",
+  ]);
+  if (configState !== "uncached")
     refuse("cached Laravel configuration is not allowed for live tests.");
 
   let servedFrontend;

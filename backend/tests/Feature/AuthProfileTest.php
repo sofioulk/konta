@@ -146,6 +146,42 @@ class AuthProfileTest extends TestCase
         $this->assertSame($before->remember_token, $after->remember_token);
     }
 
+    public function test_name_and_company_limits_count_unicode_characters(): void
+    {
+        $this->postJson('/api/register', [
+            ...$this->registration('short-name@example.invalid'), 'name' => '😀',
+        ])->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->postJson('/api/register', [
+            ...$this->registration('long-name@example.invalid'), 'name' => str_repeat('😀', 256),
+        ])->assertUnprocessable()->assertJsonValidationErrors('name');
+
+        $name = str_repeat('😀', 255);
+        $this->postJson('/api/register', [
+            ...$this->registration('unicode-name@example.invalid'), 'name' => $name,
+        ])->assertCreated()->assertJsonPath('nom', $name);
+        $this->patchJson('/api/user', ['nom' => '😀'])
+            ->assertUnprocessable()->assertJsonValidationErrors('nom');
+        $this->patchJson('/api/user', ['nomEntreprise' => str_repeat('😀', 256)])
+            ->assertUnprocessable()->assertJsonValidationErrors('nomEntreprise');
+        $this->patchJson('/api/user', ['nom' => $name, 'nomEntreprise' => $name])
+            ->assertOk()->assertJsonPath('nom', $name)->assertJsonPath('nomEntreprise', $name);
+    }
+
+    public function test_password_minimum_counts_astral_characters_without_truncation(): void
+    {
+        $password = str_repeat('🌿', 13).'A9';
+        $this->assertSame(15, mb_strlen($password));
+        $this->postJson('/api/register', $this->registration('astral-short@example.invalid', str_repeat('🌿', 13).'A'))
+            ->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->postJson('/api/register', $this->registration('astral@example.invalid', $password))
+            ->assertCreated();
+        $this->postJson('/api/logout')->assertNoContent();
+        $this->postJson('/api/login', ['email' => 'astral@example.invalid', 'password' => $password.'x'])
+            ->assertUnprocessable();
+        $this->postJson('/api/login', ['email' => 'astral@example.invalid', 'password' => $password])
+            ->assertOk();
+    }
+
     public function test_registration_creates_exactly_one_private_starter_ledger(): void
     {
         $oldUser = User::factory()->create();

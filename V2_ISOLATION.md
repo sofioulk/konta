@@ -2,7 +2,7 @@
 
 ## Projet intégré — INT-4
 
-Le dossier actif est `C:\Users\thinkpad\konta`, branche `main`. Les améliorations V2 utilisent l’environnement normal conservé. INT-4 a appliqué uniquement les quatre migrations répétées en INT-3 : dix au total. Toutes les anciennes valeurs métier sont préservées. TEST-001 conserve ses deux lignes équilibrées, désormais brouillon sans numéro définitif, exclu des rapports validés.
+Le dossier actif est `C:\Users\thinkpad\konta`, branche `main`. Les améliorations V2 utilisent l’environnement normal conservé. INT-4 a appliqué uniquement les quatre migrations répétées en INT-3 : dix au total. La vérification en lecture seule du Batch 4 a confirmé le registre des dix migrations, le schéma attendu et l’absence de violations dans les contrôles d’intégrité approuvés. TEST-001 est actuellement un brouillon sans numéro définitif, avec deux lignes équilibrées, exclu des rapports validés. Faute de preuve fiable avant/après au niveau des enregistrements, la préservation historique de l’ensemble des valeurs et métadonnées reste non démontrée.
 
 Préserver les fichiers privés, les corrections de credentials intégrées, ses volumes, dépendances et paramètres VS Code. Le [plan COR](COR_CHECKLIST.md) conserve les tâches restantes. Le worktree et la branche V2 restent des sauvegardes temporaires.
 
@@ -22,11 +22,25 @@ La fixture `konta_phase3_legacy` et la base de répétition `konta_phase3_vat_re
 
 Les sources peuvent être communes : `./backend` et `./frontend` sont relatifs au dossier où se trouve le Compose. Les deux piles montent maintenant le même dossier actif. Leurs volumes MySQL, vendor et node_modules restent séparés ; aucun volume MySQL n’a été remplacé.
 
+Les ports publiés de l'API et de React normales sont liés à `127.0.0.1`, comme phpMyAdmin et les ports de test. Les URL locales et numéros de port restent identiques ; MySQL n'est pas publié. L'accès depuis un autre appareil du réseau local n'est plus ouvert par défaut. Une démonstration LAN nécessite une configuration explicite et temporaire des interfaces publiées, des URL frontend/API, de CORS et des domaines Sanctum ; elle ne doit pas exposer MySQL ni les services de test.
+
+Le backend isolé définit `LOG_CHANNEL=stderr` : les journaux applicatifs utilisent le canal Laravel existant vers la sortie d'erreur du conteneur, sans écrire dans le journal normal `storage/logs/laravel.log`. Le normal conserve sa configuration de journalisation. Les workers de concurrence héritent du canal et conservent leur capture stdout/stderr et leurs fichiers de synchronisation. Le Batch 6 a activé ces réglages et les ports loopback en recréant uniquement les deux backends et le frontend normal, avec leurs images existantes. Les conteneurs MySQL, leurs volumes et les réseaux ont été conservés.
+
+## Cache de configuration
+
+Les services backend définissent `APP_CONFIG_CACHE` dans leur Compose : `bootstrap/cache/config-normal.php` pour le normal, `bootstrap/cache/config-isolated.php` pour l'isolé. Laravel résout ces chemins depuis la racine backend. Une commande lancée directement sur l'hôte, sans override `APP_CONFIG_CACHE`, conserve le chemin Laravel `bootstrap/cache/config.php`. Ces trois fichiers sont ignorés par Git ; ne pas donner à une commande le chemin d'un autre environnement.
+
+`config:cache` et `config:clear` utilisent uniquement le chemin sélectionné. Les étapes de configuration de `optimize` et `optimize:clear` utilisent le même chemin, mais ces commandes agissent aussi sur d'autres caches et, pour `optimize:clear`, sur le cache applicatif : elles ne sont pas une préparation sûre des tests et leurs autres effets ne sont pas isolés par cette correction. Préférer les commandes ciblées lorsqu'une opération de configuration est explicitement autorisée.
+
+`composer test` lance uniquement `php artisan test`, sans effacer de configuration au préalable. Les gardes TestCase, preflight et Artisan conservent leur refus d'une configuration chargée depuis un cache. La garde navigateur vérifie le cache réellement sélectionné dans le conteneur backend isolé, sans démarrer le noyau Laravel ni accéder à la base. Un refus ne supprime aucun cache ; toute suppression nécessaire reste une opération distincte et autorisée sur l'environnement concerné. Les processus PHPUnit et leurs workers héritent du chemin du conteneur ; ne pas le remplacer par celui du normal pour exécuter des tests.
+
+Le Batch 6 a confirmé les chemins distincts dans les deux backends recréés, sans générer ni supprimer de cache de configuration. Pour une future modification des variables Compose, une édition du fichier ou un simple restart ne recharge pas l'environnement du conteneur : prévoir une recréation autorisée des seuls services concernés, en conservant les volumes.
+
 ## Démarrage sans opérations de préparation
 
 Le démarrage normal n'invoque ni preflight ni runner de test ; les protections Artisan restent actives. Il lance uniquement PHP Artisan serve et Vite, avec les dépendances déjà installées. Aucun Composer/npm install, clé générée, migration ou seed automatique. Le Compose normal utilise une commande serveur explicite, même avec une ancienne image contenant un ancien script de démarrage.
 
-Le script Docker de base a également été réduit au serveur seul pour les futures images. Ne pas reconstruire l'environnement fonctionnel pour cette correction. Une dépendance manquante doit être installée séparément, après autorisation, depuis son lockfile ; ne pas contourner les exigences PHP.
+Le wrapper Docker inutilisé `docker/backend-start.sh`, sa copie `/usr/local/bin/konta-start` et son entrée de contexte de build ont été retirés des sources. Les deux commandes Compose restent les points de démarrage : serveur direct pour le normal, `v2-backend-start.sh` avec `v2-preflight.php` pour l'isolé. Les images existantes peuvent encore contenir l'ancienne copie, qui n'est pas appelée ; ne pas reconstruire l'environnement fonctionnel pour ce nettoyage. Une dépendance manquante doit être installée séparément, après autorisation, depuis son lockfile ; ne pas contourner les exigences PHP.
 
 Depuis le dossier actif, après vérification des volumes/configurations existants :
 
@@ -34,7 +48,7 @@ Depuis le dossier actif, après vérification des volumes/configurations existan
 docker compose --env-file .env -f compose.yaml -p konta up -d --no-deps --no-build --pull never backend frontend
 ```
 
-MySQL doit déjà fonctionner ; s'il est arrêté, ne démarrer que son conteneur existant après vérification du volume et de l'identité, sans le recréer via un up global. Ne jamais utiliser `down -v` ou remplacer un volume pour intégrer le code. Les scripts Composer setup/post-create restent des opérations explicites pouvant demander migrations et clé : ne pas les utiliser pour démarrer l'application existante.
+MySQL doit déjà fonctionner ; s'il est arrêté, ne démarrer que son conteneur existant après vérification du volume et de l'identité, sans le recréer via un up global. Ne jamais utiliser `down -v` ou remplacer un volume pour intégrer le code. `composer setup` installe uniquement les dépendances depuis le lockfile ; il ne sert pas à démarrer l'application. Aucun hook Composer ne génère de clé ni n'applique de migration. L'initialisation d'une nouvelle installation reste distincte et explicitement autorisée ; voir [le README backend](backend/README.md#initialisation-et-contrat).
 
 ## Tests optionnels, dans le même dossier
 
@@ -50,7 +64,7 @@ docker exec konta-phase3-test-backend-1 php scripts/v2-preflight.php
 
 Un démarrage isolé autorisé utilise `up -d --no-deps --no-build --pull never backend frontend`, avec le MySQL existant déjà vérifié et démarré, avec ces mêmes fichier/env/projet. Les noms Docker, base, volumes et UUID ne dépendent pas du nom du dossier source et ne doivent pas être renommés.
 
-PHPUnit vérifie sa cible avant RefreshDatabase. Artisan exige le nom canonique de commande en premier et refuse les opérations de base contre la configuration normale. L’exception INT-4 exige un reçu privé éphémère (`KONTA_INT4_UPGRADE_RECEIPT`), la commande exacte `migrate --force --no-interaction --no-ansi`, l’UUID normal, le registre initial de six migrations et les hashes des dix fichiers répétés. Le reçu est consommé avant tout DDL et n’est pas conservé dans les fichiers d’environnement. Il ne peut plus autoriser une migration après cet upgrade. Sans reçu, les commandes de base normales restent refusées. PHPUnit et les tests live n’acceptent jamais ce reçu pour écrire dans la base normale. Toute migration future demande une nouvelle procédure approuvée ; ne jamais recréer un reçu pour relancer aveuglément un échec. Les overrides `--env`/`--database`, DB_URL, configuration cachée, mauvais serveur, utilisateur, stockage ou UUID restent refusés.
+PHPUnit vérifie sa cible avant RefreshDatabase. Artisan exige le nom canonique de commande en premier. Les commandes `migrate`, `migrate:*` (y compris `migrate:status`), `db:seed`, `db:wipe` et `schema:dump` passent toujours par les gardes générales et restent refusées contre la configuration normale. L’exception temporaire INT-4 et son traitement de reçu ont été retirés après vérification de l’upgrade achevé ; aucun reçu ne permet désormais de déroger à ces gardes. Les cibles MySQL isolée et legacy synthétique conservent leurs permissions distinctes. Les overrides `--env`/`--database`, DB_URL, configuration cachée, mauvais serveur, utilisateur, stockage ou UUID restent refusés par les gardes concernées. PHPUnit, preflight, tests live et workers conservent leurs protections.
 
 Exemple ciblé SQLite, sans toucher à MySQL :
 
@@ -61,6 +75,8 @@ docker exec -e APP_ENV=testing -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: -
 Pour les tests HTTP qui utilisent explicitement l’origine `http://localhost:5173`, ajouter `-e SANCTUM_STATEFUL_DOMAINS=localhost:5173,localhost:8000` à la commande Docker SQLite. L’environnement du serveur de test utilise ses propres origines 127.0.0.1 ; ne pas modifier CORS/Sanctum de l’application pour exécuter ces tests.
 
 Les tests MySQL demandent toujours la base `konta_phase3_test`, `KONTA_TEST_DB_WRITE=isolated`, le projet et l'UUID attendus. Ne pas lancer une suite complète pour une modification de tooling.
+
+La garde accepte uniquement `null` ou `mysql` pour les connexions de session, cache et verrous du cache base de données. Un verrou sans connexion explicite reprend la connexion du cache, puis la connexion par défaut, déjà vérifiées ; toute autre connexion est refusée avant l'ouverture PDO. Le chemin SQLite en mémoire conserve ses sessions et son cache en tableaux, sans utiliser les verrous du cache base de données.
 
 ### Navigateur gardé
 
@@ -79,7 +95,19 @@ $env:FRONTEND_URL='http://127.0.0.1:15173'
 
 La racine du module et `KONTA_NORMAL_SOURCE_ROOT` désignent maintenant le même dossier actif. La garde contrôle toujours les conteneurs réels, labels, source montée, base, principal, volumes, réseaux, ports loopback et l'API effectivement servie par Vite. Elle refuse les ports normaux et la base normale même avec des sources communes. Importer la configuration Playwright effectue cette vérification, mais n'autorise pas à lui seul un test d'écriture. Les anciens tests mock restent bloqués par leur globalSetup.
 
-Les conteneurs MySQL existants conservent leurs anciennes variables d'initialisation, désormais révoquées après rotation. Les helpers SQL du scénario brouillon utilisent la connexion Laravel du backend isolé après vérification de la garde, pas ces anciennes variables. Les vérifications INT-4 utilisent des données synthétiques sur la cible isolée.
+Les conteneurs MySQL existants conservent leurs anciennes variables d'initialisation, désormais révoquées après rotation. Les helpers SQL du scénario brouillon utilisent la connexion Laravel du backend isolé après vérification de la garde, pas ces anciennes variables. Les vérifications historiques INT-4 ont utilisé des données synthétiques sur la cible isolée.
+
+## Clôture de la Phase 01
+
+Le Batch 6 a validé les identités normales et Phase 3, les montages et réseaux conservés, les ports loopback, les chemins de cache distincts et la journalisation isolée vers stderr. Les contrôles de refus des connexions de session, cache et verrous étrangères, de la base originale et de SQLite fichier ont passé sans ouvrir de connexion. Les tests ciblés existants ont passé : 21 cas unitaires garde/worker (38 assertions), puis un scénario MySQL de concurrence (7 assertions) avec fixtures synthétiques propres sur la seule base Phase 3, sans reset ni migration. Les endpoints de santé des deux backends et les deux frontends ont répondu HTTP 200.
+
+Les conteneurs obsolètes `konta-phase1-isolated-backend` et `konta-phase1-isolated-mysql`, ainsi que le volume de données jetable exclusivement monté par ce dernier, ont été supprimés après vérification de leurs consommateurs. Le réseau normal, le volume vendor partagé et l'image MySQL commune sont conservés. La fixture SQL synthétique historique à huit comptes reste une preuve reproductible de l'ancien schéma ; elle n'est pas exécutée au démarrage et ne prouve pas la préservation des données originales.
+
+La vérification de développement ne clôt pas les limites suivantes : préservation historique avant/après non démontrée (01.04), exigences de production HTTPS/debug/cookies à vérifier sur le déploiement réel (01.08), risques historiques de DDL MySQL partiel, d'index résiduel au rollback et d'arithmétique extrême non répétés destructivement (01.11). Les dix migrations appliquées et les rapports historiques restent inchangés.
+
+## Future migration de la base originale
+
+Une évolution du schéma original exige une opération de maintenance séparément examinée et explicitement autorisée. Examiner la nouvelle migration, la répéter sur une copie jetable, établir une sauvegarde restaurable et prévoir une fenêtre de maintenance. Avant toute écriture, vérifier la base, le principal, l’UUID du serveur et le registre courant ; n’exécuter que les nouvelles migrations forward examinées, via une invocation ponctuelle du migrateur Laravel dont le code et la commande auront eux-mêmes été approuvés. Vérifier ensuite le registre, le schéma et les données ; en cas d’écart ou d’échec, arrêter et inspecter avant toute nouvelle tentative, car MySQL DDL peut committer implicitement. Les protections Artisan ordinaires restent actives. Cette procédure ne fournit ni commande de contournement ni mécanisme d’autorisation permanent ; aucun outil de maintenance n’est ajouté par le retrait d’INT-4.
 
 ## PHP et VS Code
 

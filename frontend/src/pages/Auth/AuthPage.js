@@ -163,8 +163,6 @@ export function AuthPage({ inscription = false }) {
                   }
                   placeholder="Votre nom"
                   required
-                  minLength={2}
-                  maxLength={255}
                 />
                 {fieldErrors.nom && (
                   <small id="auth-nom-error" className="field-error">

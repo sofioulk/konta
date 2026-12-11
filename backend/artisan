@@ -27,12 +27,8 @@ try {
     \Konta\V2\IsolatedDatabaseGuard::assertExactArtisanCommand($command, $installed);
 
     if (preg_match('/^(?:migrate(?::|$)|db:(?:seed|wipe)$|schema:dump$)/', $command)) {
-        if (getenv('KONTA_INT4_UPGRADE_RECEIPT')) {
-            \Konta\V2\IsolatedDatabaseGuard::assertApprovedOriginalUpgrade($app, $arguments);
-        } else {
-            $target = \Konta\V2\IsolatedDatabaseGuard::assertSafe($app, false, true);
-            \Konta\V2\IsolatedDatabaseGuard::assertArtisanCommandAllowed($command, $arguments, $target);
-        }
+        $target = \Konta\V2\IsolatedDatabaseGuard::assertSafe($app, false, true);
+        \Konta\V2\IsolatedDatabaseGuard::assertArtisanCommandAllowed($command, $arguments, $target);
     }
 } catch (\Throwable $exception) {
     fwrite(STDERR, $exception->getMessage().PHP_EOL);

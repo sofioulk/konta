@@ -8,59 +8,6 @@ use RuntimeException;
 
 final class IsolatedDatabaseGuard
 {
-    public static function assertApprovedOriginalUpgrade(Application $app, array $arguments): void
-    {
-        // INT-4 only. This does not authorize PHPUnit, seed/reset commands or future upgrades.
-        if ($arguments !== ['migrate', '--force', '--no-interaction', '--no-ansi']) {
-            throw new RuntimeException('INT-4 refused: only the approved forward migration command is allowed.');
-        }
-        $file = getenv('KONTA_INT4_UPGRADE_RECEIPT');
-        $receipt = is_string($file) && is_file($file)
-            ? json_decode(file_get_contents($file), true) : null;
-        if (! is_array($receipt) || ($receipt['purpose'] ?? null) !== 'KONTA INT-4'
-            || ($receipt['expires'] ?? 0) <= time() || $receipt['expires'] > time() + 1800
-            || $app->configurationIsCached()) {
-            throw new RuntimeException('INT-4 refused: missing, expired or invalid one-use authorization.');
-        }
-        $config = $app->make('config');
-        $connection = $config->get('database.connections.mysql');
-        if ($config->get('database.default') !== 'mysql'
-            || ($connection['driver'] ?? null) !== 'mysql'
-            || ($connection['host'] ?? null) !== 'mysql'
-            || (string) ($connection['port'] ?? '') !== '3306'
-            || ($connection['database'] ?? null) !== 'konta_db'
-            || ($connection['username'] ?? null) !== 'konta'
-            || ! empty($connection['url']) || ! empty($connection['unix_socket']) || getenv('DB_URL')) {
-            throw new RuntimeException('INT-4 refused: original connection differs from the approved configuration.');
-        }
-        $files = glob($app->databasePath('migrations/*.php'));
-        sort($files);
-        $hashes = [];
-        foreach ($files as $migration) {
-            $hashes[basename($migration)] = hash_file('sha256', $migration);
-        }
-        if (count($hashes) !== 10 || $hashes !== ($receipt['migrationHashes'] ?? null)) {
-            throw new RuntimeException('INT-4 refused: migration sources differ from the rehearsal.');
-        }
-        $pdo = $app->make('db')->connection('mysql')->getPdo();
-        $identity = $pdo->query('SELECT @@server_uuid AS uuid, DATABASE() AS db, CURRENT_USER() AS principal')
-            ->fetch(PDO::FETCH_ASSOC);
-        $ledger = $pdo->query('SELECT migration, batch FROM migrations ORDER BY id')->fetchAll(PDO::FETCH_NUM);
-        $ledger = array_map(fn ($row) => array_map('strval', $row), $ledger);
-        $names = array_map(fn ($file) => basename($file, '.php'), $files);
-        if (($identity['uuid'] ?? null) !== ($receipt['serverUuid'] ?? null)
-            || ($identity['db'] ?? null) !== 'konta_db'
-            || ! str_starts_with($identity['principal'] ?? '', 'konta@')
-            || count($ledger) !== 6 || array_column($ledger, 0) !== array_slice($names, 0, 6)
-            || $ledger !== ($receipt['ledger'] ?? null)) {
-            throw new RuntimeException('INT-4 refused: server identity or six-migration baseline differs.');
-        }
-        // Consume before DDL: any failure requires inspection and new explicit authorization.
-        if (! unlink($file)) {
-            throw new RuntimeException('INT-4 refused: could not consume the one-use authorization.');
-        }
-    }
-
     public static function commandFromArguments(array $arguments): string
     {
         $command = $arguments[0] ?? null;
@@ -159,7 +106,8 @@ final class IsolatedDatabaseGuard
             || $config->get('session.driver') !== 'database'
             || ! in_array($config->get('session.connection'), [null, 'mysql'], true)
             || $config->get('cache.default') !== 'database'
-            || ! in_array($config->get('cache.stores.database.connection'), [null, 'mysql'], true)) {
+            || ! in_array($config->get('cache.stores.database.connection'), [null, 'mysql'], true)
+            || ! in_array($config->get('cache.stores.database.lock_connection'), [null, 'mysql'], true)) {
             throw new RuntimeException('KONTA V2 database access refused: target or storage is not the isolated MySQL configuration.');
         }
 

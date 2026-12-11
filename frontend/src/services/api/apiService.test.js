@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AxiosError } from "axios";
 import { apiAccountingService as accounting, apiAuthService as auth } from "./apiService";
-import { http } from "./httpClient";
+import { advanceSessionGeneration, http } from "./httpClient";
 import { ServiceError, traduireErreur } from "../errors";
 
 const owner = "9007199254740993";
@@ -27,6 +27,36 @@ const snapshot = {
 beforeEach(() => vi.restoreAllMocks());
 
 describe("services Laravel", () => {
+  it.each(["connexion", "inscription"])("annule %s si la session change pendant le CSRF", async (operation) => {
+    let release;
+    vi.spyOn(http, "get").mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+    const post = vi.spyOn(http, "post").mockResolvedValue({ data: user });
+    const pending = operation === "connexion"
+      ? auth.connexion(user.email, "secret")
+      : auth.inscription("Karim", user.email, "secret", "secret");
+    advanceSessionGeneration();
+    release({ data: null });
+    await expect(pending).rejects.toMatchObject({ statut: 409 });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("refuse de déconnecter un autre compte pendant la reprise d'un logout", async () => {
+    const get = vi.spyOn(http, "get");
+    get.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({ data: { ...user, id: "7" } });
+    const post = vi.spyOn(http, "post");
+    await expect(auth.deconnexion(owner, { verifierSession: true }))
+      .rejects.toMatchObject({ statut: 409, donnees: { code: "SESSION_CHANGED" } });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("confirme une déconnexion déjà effective sans refaire de mutation", async () => {
+    vi.spyOn(http, "get").mockResolvedValueOnce({ data: null })
+      .mockRejectedValueOnce(new ServiceError("Session expirée", 401));
+    const post = vi.spyOn(http, "post");
+    await expect(auth.deconnexion(owner, { verifierSession: true })).resolves.toBeUndefined();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it("garde les cookies et le jeton CSRF, puis utilise le profil retourné sans GET supplémentaire", async () => {
     expect(http.defaults.withCredentials).toBe(true);
     expect(http.defaults.withXSRFToken).toBe(true);

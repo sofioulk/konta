@@ -245,4 +245,27 @@ class AccountRulesTest extends TestCase
         $this->assertCount(5, $this->getJson('/api/journaux')->assertOk()->json());
         $this->assertSame(5, Journal::where('user_id', $other->id)->count());
     }
+
+    public function test_unchanged_update_cannot_hide_an_inconsistent_stored_classification(): void
+    {
+        $owner = $this->owner();
+        $bank = $this->account($owner, '5141');
+        $payload = ['numeroCompte' => '5141', 'libelleCompte' => 'Banque'];
+
+        // A no-op remains valid, including when the account has validated usage.
+        $this->putJson('/api/comptes/'.$bank->id, $payload)->assertOk();
+        $draft = $this->draft($owner);
+        $this->withHeaders(['If-Match' => '"'.$draft['revision'].'"'])
+            ->postJson('/api/ecritures/'.$draft['id'].'/valider')->assertOk();
+        $this->putJson('/api/comptes/'.$bank->id, $payload)->assertOk();
+
+        foreach ([$bank, $this->account($owner, '5161')] as $account) {
+            DB::table('accounts')->where('id', $account->id)->update(['type_compte' => 'Passif']);
+            $before = DB::table('accounts')->where('id', $account->id)->first();
+            $this->putJson('/api/comptes/'.$account->id, [
+                'numeroCompte' => $account->numero_compte, 'libelleCompte' => $account->libelle_compte,
+            ])->assertUnprocessable()->assertJsonValidationErrors('comptes');
+            $this->assertEquals($before, DB::table('accounts')->where('id', $account->id)->first());
+        }
+    }
 }

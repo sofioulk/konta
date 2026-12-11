@@ -91,8 +91,6 @@ export default function Parametres() {
                 fieldErrors.nom ? "profile-name-error" : undefined
               }
               required
-              minLength={2}
-              maxLength={255}
             />
             {fieldErrors.nom && (
               <small id="profile-name-error" className="field-error">
@@ -128,7 +126,6 @@ export default function Parametres() {
               }}
               aria-invalid={Boolean(fieldErrors.nomEntreprise)}
               aria-describedby={fieldErrors.nomEntreprise ? "profile-company-error" : undefined}
-              maxLength={255}
             />
             {fieldErrors.nomEntreprise && (
               <small id="profile-company-error" className="field-error">
