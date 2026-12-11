@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { formatMoney } from "@/utils/money";
 import { formatDate } from "@/utils/dates";
 export const smooth = (pts) =>
@@ -37,6 +37,8 @@ export function Sparkline({ values, color }) {
 }
 export function MovementsChart({ data }) {
   const id = useId(),
+    chartRef = useRef(null),
+    pointerInside = useRef(false),
     [hover, setHover] = useState(-1),
     max = Math.max(...data.map((d) => d.cumulCentimes), 1),
     daily = Math.max(...data.map((d) => d.jourCentimes), 1),
@@ -45,11 +47,33 @@ export function MovementsChart({ data }) {
       186 - (d.cumulCentimes / max) * 166,
     ]),
     line = smooth(points),
-    h = data[hover];
+    h = data[hover],
+    dataKey = data.map((d) => `${d.date}:${d.jourCentimes}:${d.cumulCentimes}`).join("|");
+  useEffect(() => {
+    setHover(document.activeElement === chartRef.current && data.length ? 0 : -1);
+  }, [dataKey, data.length]);
   return (
     <>
       <div
+        ref={chartRef}
         className="movements-chart"
+        role="group"
+        tabIndex={0}
+        aria-label="Volume cumulé des débits par jour"
+        aria-describedby={id + "description"}
+        onFocus={() => setHover((index) => index < 0 && data.length ? 0 : index)}
+        onBlur={() => { if (!pointerInside.current) setHover(-1); }}
+        onKeyDown={(e) => {
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key) || !data.length) return;
+          e.preventDefault();
+          setHover((index) => {
+            if (e.key === "Home") return 0;
+            if (e.key === "End") return data.length - 1;
+            return Math.max(0, Math.min(data.length - 1,
+              (index < 0 ? 0 : index) + (e.key === "ArrowRight" ? 1 : -1)));
+          });
+        }}
+        onMouseEnter={() => { pointerInside.current = true; }}
         onMouseMove={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           setHover(
@@ -64,8 +88,16 @@ export function MovementsChart({ data }) {
             ),
           );
         }}
-        onMouseLeave={() => setHover(-1)}
+        onMouseLeave={() => {
+          pointerInside.current = false;
+          if (document.activeElement !== chartRef.current) setHover(-1);
+        }}
       >
+        <span id={id + "description"} className="sr-only" aria-live="polite">
+          {h
+            ? `${formatDate(h.date)} : débit du jour ${formatMoney(h.jourCentimes)}, débit cumulé ${formatMoney(h.cumulCentimes)}. Flèches gauche et droite pour naviguer, Début et Fin pour les extrémités.`
+            : "Utilisez les flèches gauche et droite pour parcourir les jours, ou Début et Fin pour les extrémités."}
+        </span>
         <svg
           viewBox="0 0 600 200"
           preserveAspectRatio="none"

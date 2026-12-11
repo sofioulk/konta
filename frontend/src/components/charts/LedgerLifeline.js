@@ -2,10 +2,13 @@ import { useId } from "react";
 import { smooth } from "./MovementsChart";
 import { formatMoney } from "@/utils/money";
 export function LedgerLifeline({ values }) {
-  const id = useId(),
-    min = Math.min(0, ...values),
-    max = Math.max(1, ...values),
-    y = (v) => 174 - ((v - min) / (max - min)) * 158,
+  const id = useId();
+  let min = 0, max = 1;
+  for (const value of values) {
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  }
+  const y = (v) => 174 - ((v - min) / (max - min)) * 158,
     points = values.map((v, i) => [
       16 + (i / Math.max(values.length - 1, 1)) * 268,
       y(v),

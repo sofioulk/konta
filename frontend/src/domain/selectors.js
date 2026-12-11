@@ -81,6 +81,7 @@ export function etatEquilibre(debitCentimes, creditCentimes) {
 }
 import { additionnerCentimes } from "@/utils/money";
 import { joursDansMois } from "@/utils/dates";
+import { normaliserRecherche } from "@/utils/search";
 export const typesCompte = [
   "Financement permanent", "Actif", "Passif", "Trésorerie",
   "Charges", "Produits", "Résultats",
@@ -115,18 +116,19 @@ export const libelleRechercheEcriture = (ecriture, journal) =>
   [identificationEcriture(ecriture, journal), ecriture.referencePiece, ecriture.libelleEcriture]
     .filter(Boolean).join(" · ");
 export const filtrerEcritures = (ecritures, comptes, journaux, bornes, code, status, query) => {
-  const text = query.toLocaleLowerCase("fr");
+  const text = normaliserRecherche(query);
   return ecritures.filter((e) => {
     if (e.dateEcriture < bornes.debut || e.dateEcriture > bornes.fin) return false;
     const journal = journaux.find((j) => j.id === e.journalId);
     if (code && journal?.codeJournal !== code) return false;
     if (status !== "all" && (e.validatedAt === null ? "draft" : "validated") !== status) return false;
-    const search = [e.libelleEcriture, e.referencePiece ?? "", e.numeroEcriture ?? "",
+    if (!text) return true;
+    const search = normaliserRecherche([e.libelleEcriture, e.referencePiece ?? "", e.numeroEcriture ?? "",
       identificationEcriture(e, journal),
       ...e.lignes.flatMap((line) => {
         const account = comptes.find((c) => c.id === line.compteId);
         return [account?.numeroCompte ?? "", account?.libelleCompte ?? ""];
-      })].join(" ").toLocaleLowerCase("fr");
+      })].join(" "));
     return search.includes(text);
   }).sort((a, b) => comparerEcritures(b, a));
 };

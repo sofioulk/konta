@@ -5,6 +5,7 @@ import { useData } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import { Dialog } from "@/components/ui/Dialog";
 import { libelleRechercheEcriture } from "@/domain/selectors";
+import { normaliserRecherche } from "@/utils/search";
 const routes = [
   ["Créer une écriture", "/ecritures/nouvelle"],
   ["Tableau de bord", "/"],
@@ -24,6 +25,7 @@ export function CommandPalette({ fermer }) {
     nav = useNavigate(),
     { toggle } = useTheme(),
     { comptes, ecritures, journaux } = useData(),
+    search = normaliserRecherche(q),
     items = useMemo(
       () =>
         [
@@ -39,9 +41,9 @@ export function CommandPalette({ fermer }) {
               ? "/ecritures/" + e.id + "/modifier" : "/ecritures?detail=" + e.id,
           ]),
         ].filter((x) =>
-          x[0].toLocaleLowerCase("fr").includes(q.toLocaleLowerCase("fr")),
+          normaliserRecherche(x[0]).includes(search),
         ),
-      [q, comptes, ecritures, journaux],
+      [search, comptes, ecritures, journaux],
     );
   const go = (to) => {
     if (to === "#theme") toggle();

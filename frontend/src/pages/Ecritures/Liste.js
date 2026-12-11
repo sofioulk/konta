@@ -16,7 +16,7 @@ export default function Liste() {
   const [params, setParams] = useSearchParams();
   const code = params.get("journal");
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState("all");
+  const status = ["draft", "validated"].includes(params.get("statut")) ? params.get("statut") : "all";
   const detailId = params.get("detail");
   const detail = d.ecritures.find((entry) => entry.id === detailId);
   const bounds = periodeVersBornes(periode);
@@ -39,6 +39,12 @@ export default function Liste() {
     else next.delete("journal");
     return next;
   });
+  const setStatusFilter = (value) => setParams((previous) => {
+    const next = new URLSearchParams(previous);
+    if (value === "all") next.delete("statut");
+    else next.set("statut", value);
+    return next;
+  });
   return (
     <div className="page entries-page">
       <PageHeader titre="Écritures"
@@ -50,7 +56,7 @@ export default function Liste() {
           onChange={(e) => setQ(e.target.value)} />
         <div className="chips" aria-label="Statut des écritures">
           {[["all", "Toutes"], ["draft", "Brouillons"], ["validated", "Validées"]].map(([value, label]) => (
-            <button key={value} aria-pressed={status === value} onClick={() => setStatus(value)}>{label}</button>
+            <button key={value} aria-pressed={status === value} onClick={() => setStatusFilter(value)}>{label}</button>
           ))}
         </div>
         <div className="chips" aria-label="Filtrer par journal">
@@ -90,7 +96,7 @@ export default function Liste() {
         </table>
         {!rows.length && <div className="empty">
           {periodEntries.length ? "Aucune écriture ne correspond aux filtres." : "Aucune écriture pour cette période."}
-          {periodEntries.length > 0 && <p><Button onClick={() => { setQ(""); setStatus("all"); setParams({}); }}>Réinitialiser les filtres</Button></p>}
+          {periodEntries.length > 0 && <p><Button onClick={() => { setQ(""); setParams({}); }}>Réinitialiser les filtres</Button></p>}
         </div>}
       </div>
       {detailId && (detail || d.fraicheur === "fresh") &&

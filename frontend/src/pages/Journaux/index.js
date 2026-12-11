@@ -42,7 +42,7 @@ export default function Journaux() {
             <button
               className="journal-card glass spotlight"
               key={j.id}
-              onClick={() => nav("/ecritures?journal=" + j.codeJournal)}
+              onClick={() => nav("/ecritures?journal=" + j.codeJournal + "&statut=validated")}
             >
               <div className="row-between">
                 <span
@@ -84,7 +84,7 @@ export default function Journaux() {
                   <td>
                     <button
                       className="text-btn mono"
-                      onClick={() => nav("/ecritures?journal=" + j.codeJournal)}
+                      onClick={() => nav("/ecritures?journal=" + j.codeJournal + "&statut=validated")}
                     >
                       {j.codeJournal}
                     </button>

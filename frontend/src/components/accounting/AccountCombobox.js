@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-const searchable = (text) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("fr");
+import { normaliserRecherche } from "@/utils/search";
 export function AccountCombobox({
   comptes,
   value,
@@ -17,10 +17,11 @@ export function AccountCombobox({
   const selectedLabel = selected
     ? selected.numeroCompte + " — " + selected.libelleCompte
     : "";
+  const search = normaliserRecherche(query);
   const options = comptes
     .filter((c) =>
-      searchable(c.numeroCompte + " " + c.libelleCompte)
-        .includes(searchable(query)),
+      normaliserRecherche(c.numeroCompte + " " + c.libelleCompte)
+        .includes(search),
     )
     .sort((a, b) => a.numeroCompte.localeCompare(b.numeroCompte));
   useEffect(() => {

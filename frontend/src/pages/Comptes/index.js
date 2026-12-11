@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useBlocker, useNavigate } from "react-router-dom";
 import { BookText, Lock, Plus, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Dialog } from "@/components/ui/Dialog";
@@ -8,8 +8,11 @@ import { useData } from "@/context/DataContext";
 import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
 import { typePourNumero, typesCompte, utilisationCompte } from "@/domain/selectors";
 import { currentSessionGeneration } from "@/services/api/httpClient";
+import { normaliserRecherche } from "@/utils/search";
 export default function Comptes() {
   const formRef = useRef(null);
+  const discardRef = useRef(null);
+  const initialValues = useRef(null);
   const focusValidation = useRef(false);
   const actionInFlight = useRef(false);
   const pendingClosure = useRef(false);
@@ -28,6 +31,7 @@ export default function Comptes() {
     [confirm, setConfirm] = useState(false),
     [conflict, setConflict] = useState(false),
     [pendingClose, setPendingClose] = useState(false),
+    [discardRequested, setDiscardRequested] = useState(false),
     protections = new Map(d.comptes.map((compte) => [compte.id, utilisationCompte(compte, d.ecritures)])),
     original = selected?.id ? d.comptes.find((c) => c.id === selected.id) : null,
     protection = original ? protections.get(original.id) : null,
@@ -41,17 +45,46 @@ export default function Comptes() {
       (!numeroVerrouille || selected.numeroCompte === original?.numeroCompte) &&
       (!libelleVerrouille || selected.libelleCompte.trim() === original?.libelleCompte)),
     peutSupprimer = Boolean(original && !pendingClose && !conflict && !protection.suppressionVerrouillee),
+    search = normaliserRecherche(q),
     rows = d.comptes
       .filter(
         (c) =>
           (type === "Tous" || c.typeCompte === type) &&
-          (c.numeroCompte + " " + c.libelleCompte)
-            .toLowerCase()
-            .includes(q.toLowerCase()),
+          normaliserRecherche(c.numeroCompte + " " + c.libelleCompte).includes(search),
       )
       .sort((a, b) => a[sort].localeCompare(b[sort], "fr"));
   const actionsLocked = busy || pendingClose || d.mutationEnCours || d.actualisation ||
     d.fraicheur !== "fresh" || d.reviewRequired;
+  const unsaved = Boolean(selected && !pendingClose && !pendingClosure.current && initialValues.current &&
+    (selected.numeroCompte !== initialValues.current.numeroCompte ||
+      selected.libelleCompte !== initialValues.current.libelleCompte));
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    active() && Boolean(selected) && (actionInFlight.current || unsaved) &&
+    (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
+  const showDiscard = !pendingClosure.current && !pendingClose &&
+    (discardRequested || (blocker.state === "blocked" && !actionInFlight.current));
+  const closeForm = () => {
+    setSelected(null);
+    initialValues.current = null;
+    pendingClosure.current = false;
+    setPendingClose(false);
+    setDiscardRequested(false);
+  };
+  const keepEditing = () => {
+    setDiscardRequested(false);
+    if (blocker.state === "blocked") blocker.reset();
+    formRef.current?.querySelector('input:not(:disabled), button:not(:disabled)')?.focus();
+  };
+  const discardChanges = () => {
+    if (blocker.state === "blocked") blocker.proceed();
+    else closeForm();
+  };
+  const requestClose = () => {
+    if (actionInFlight.current) return;
+    if (showDiscard) { keepEditing(); return; }
+    if (unsaved) { setDiscardRequested(true); return; }
+    closeForm();
+  };
   const confirmationCurrent = confirm && confirm.account === original && confirm.entries === d.ecritures &&
     confirm.numeroCompte === selected?.numeroCompte && confirm.libelleCompte === selected?.libelleCompte && peutSupprimer;
   useEffect(() => {
@@ -69,15 +102,29 @@ export default function Comptes() {
     }
   }, [fieldErrors, error]);
   useEffect(() => {
+    if (showDiscard) discardRef.current?.focus();
+  }, [showDiscard]);
+  useEffect(() => {
+    if (blocker.state === "blocked" && (!selected || pendingClosure.current || actionInFlight.current))
+      blocker.reset();
+  }, [blocker, selected, pendingClose, busy]);
+  useEffect(() => {
+    if (!active() || (!unsaved && !actionInFlight.current)) return;
+    const warnBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [unsaved, busy]);
+  useEffect(() => {
     setConfirm(false);
   }, [original, d.ecritures, selected?.numeroCompte, selected?.libelleCompte,
     protection?.numeroVerrouille, protection?.libelleVerrouille, protection?.suppressionVerrouillee,
     d.fraicheur, d.reviewRequired]);
   useEffect(() => {
     if (pendingClose && !busy && !d.mutationEnCours && d.fraicheur === "fresh" && !d.reviewRequired) {
-      setSelected(null);
-      pendingClosure.current = false;
-      setPendingClose(false);
+      closeForm();
     }
   }, [pendingClose, busy, d.mutationEnCours, d.fraicheur, d.reviewRequired]);
   const save = async (e) => {
@@ -96,6 +143,7 @@ export default function Comptes() {
     setBusy(true);
     setError("");
     setFieldErrors({});
+    setDiscardRequested(false);
     focusValidation.current = false;
     try {
       const saisie = { ...selected,
@@ -143,6 +191,8 @@ export default function Comptes() {
               setConflict(false);
               pendingClosure.current = false;
               setPendingClose(false);
+              initialValues.current = { numeroCompte: "", libelleCompte: "" };
+              setDiscardRequested(false);
               setSelected({
                 numeroCompte: "",
                 libelleCompte: "",
@@ -237,6 +287,8 @@ export default function Comptes() {
                     disabled={actionsLocked}
                     onClick={() => {
                       if (!active() || actionInFlight.current || pendingClosure.current || actionsLocked) return;
+                      initialValues.current = { numeroCompte: c.numeroCompte, libelleCompte: c.libelleCompte };
+                      setDiscardRequested(false);
                       setSelected({ ...c });
                       setError("");
                       setFieldErrors({});
@@ -262,19 +314,14 @@ export default function Comptes() {
       {selected && (
         <Dialog
           className="account-drawer"
-          suspendu={d.fraicheur !== "fresh"}
+          suspendu={d.fraicheur !== "fresh" && !showDiscard}
           fermetureBloquee={busy}
           titre={
             selected.id
               ? "Détail du compte"
               : "Nouveau compte"
           }
-          fermer={() => {
-            if (actionInFlight.current) return;
-            setSelected(null);
-            pendingClosure.current = false;
-            setPendingClose(false);
-          }}
+          fermer={requestClose}
         >
           <form ref={formRef} className="auth-form" onSubmit={save}>
             <label className="label">
@@ -369,6 +416,15 @@ export default function Comptes() {
                 Opération enregistrée. Vérifiez le registre avant de continuer.
               </p>
             )}
+            {showDiscard && (
+              <div role="alert" tabIndex={-1} ref={discardRef}>
+                <p>Des modifications non enregistrées seront perdues.</p>
+                <div className="actions">
+                  <Button type="button" onClick={keepEditing}>Continuer la modification</Button>
+                  <Button type="button" onClick={discardChanges}>Abandonner les modifications</Button>
+                </div>
+              </div>
+            )}
             {conflict && (
               <Button type="button" disabled={busy || d.actualisation}
                 onClick={() => void d.rafraichir()
@@ -402,6 +458,7 @@ export default function Comptes() {
                     actionInFlight.current = true;
                     setBusy(true);
                     setError("");
+                    setDiscardRequested(false);
                     try {
                       await d.supprimerCompte(selected.id);
                       if (!active()) return;

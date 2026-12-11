@@ -10,9 +10,22 @@ export function ThemeProvider({ children }) {
   });
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem("konta-theme", theme); }
+    try {
+      if (localStorage.getItem("konta-theme") !== theme)
+        localStorage.setItem("konta-theme", theme);
+    }
     catch { /* The selected in-memory theme remains usable without persistence. */ }
   }, [theme]);
+  useEffect(() => {
+    const syncTheme = (event) => {
+      try {
+        if (event.storageArea !== localStorage || (event.key !== "konta-theme" && event.key !== null)) return;
+        setTheme(event.newValue === "light" ? "light" : "dark");
+      } catch { /* Keep the current in-memory theme if storage is unavailable. */ }
+    };
+    window.addEventListener("storage", syncTheme);
+    return () => window.removeEventListener("storage", syncTheme);
+  }, []);
   return (
     <C.Provider
       value={{
