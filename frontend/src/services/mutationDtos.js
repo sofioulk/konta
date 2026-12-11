@@ -14,39 +14,45 @@ const required = (value, fields) => {
  */
 
 /** @param {CompteSaisie} compte @returns {CompteRequest} */
-export const compteMutation = (compte) => ({
-  numeroCompte: compte.numeroCompte,
-  libelleCompte: compte.libelleCompte,
-});
+export const compteMutation = (compte) => {
+  required(compte, ["numeroCompte", "libelleCompte"]);
+  return {
+    numeroCompte: compte.numeroCompte,
+    libelleCompte: compte.libelleCompte,
+  };
+};
 
 /** @param {EcritureSaisie} ecriture @returns {EcritureRequest} */
 export const ecritureMutation = (ecriture) => {
   required(ecriture, ["journalId", "dateEcriture", "libelleEcriture", "referencePiece", "datePiece", "lignes"]);
   if (!Array.isArray(ecriture.lignes)) throw new ServiceError("Les lignes sont requises.", 422);
-  return ({
-  dateEcriture: ecriture.dateEcriture,
-  referencePiece: ecriture.referencePiece,
-  datePiece: ecriture.datePiece,
-  libelleEcriture: ecriture.libelleEcriture,
-  journalId: ecriture.journalId,
-  lignes: ecriture.lignes.map((ligne) => ({
-    compteId: ligne.compteId,
-    debitCentimes: ligne.debitCentimes,
-    creditCentimes: ligne.creditCentimes,
-  })),
-  });
+  return {
+    dateEcriture: ecriture.dateEcriture,
+    referencePiece: ecriture.referencePiece,
+    datePiece: ecriture.datePiece,
+    libelleEcriture: ecriture.libelleEcriture,
+    journalId: ecriture.journalId,
+    lignes: ecriture.lignes.map((ligne) => {
+      required(ligne, ["compteId", "debitCentimes", "creditCentimes"]);
+      return {
+        compteId: ligne.compteId,
+        debitCentimes: ligne.debitCentimes,
+        creditCentimes: ligne.creditCentimes,
+      };
+    }),
+  };
 };
 
 /** Only metadata may change on a linked reversal draft. */
-export const metadataMutation = (entry) => {
-  required(entry, ["dateEcriture", "libelleEcriture"]);
-  return ({
-  ...(entry.journalId !== undefined ? { journalId: entry.journalId } : {}),
-  dateEcriture: entry.dateEcriture,
-  libelleEcriture: entry.libelleEcriture,
-  ...(entry.referencePiece !== undefined ? { referencePiece: entry.referencePiece } : {}),
-  ...(entry.datePiece !== undefined ? { datePiece: entry.datePiece } : {}),
-  });
+export const metadataMutation = (entry, requireJournal = false) => {
+  required(entry, ["dateEcriture", "libelleEcriture", ...(requireJournal ? ["journalId"] : [])]);
+  return {
+    ...(entry.journalId !== undefined ? { journalId: entry.journalId } : {}),
+    dateEcriture: entry.dateEcriture,
+    libelleEcriture: entry.libelleEcriture,
+    ...(entry.referencePiece !== undefined ? { referencePiece: entry.referencePiece } : {}),
+    ...(entry.datePiece !== undefined ? { datePiece: entry.datePiece } : {}),
+  };
 };
 
 /** @param {DeclarationTvaSaisie} declaration @returns {DeclarationTvaRequest} */

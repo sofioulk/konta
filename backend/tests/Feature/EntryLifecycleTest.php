@@ -45,6 +45,18 @@ class EntryLifecycleTest extends TestCase
         ];
     }
 
+    public function test_unknown_entry_fields_are_rejected_without_changing_the_draft(): void
+    {
+        $this->postJson('/api/ecritures', [...$this->payload(), 'unexpected' => null])
+            ->assertUnprocessable()->assertJsonValidationErrors('unexpected');
+        $this->assertDatabaseCount('entries', 0);
+        $draft = $this->create();
+        $this->withHeaders($this->etag($draft))->putJson('/api/ecritures/'.$draft['id'], [
+            ...$this->payload(), 'unexpected' => ['nested' => true],
+        ])->assertUnprocessable()->assertJsonValidationErrors('unexpected');
+        $this->assertSame($draft, $this->getJson('/api/ecritures/'.$draft['id'])->assertOk()->json());
+    }
+
     private function create(array $changes = []): array
     {
         return $this->postJson('/api/ecritures', [...$this->payload(), ...$changes])->assertCreated()->json();

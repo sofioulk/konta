@@ -3,11 +3,13 @@ import { Sparkles, Printer, History, Lock, Info } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { usePeriod } from "@/context/PeriodContext";
+import { useAuth } from "@/context/AuthContext";
 import { accountingService } from "@/services";
 import { traduireErreur } from "@/services/errors";
 import { formatMoney } from "@/utils/money";
 import { formatDate, periodLabel } from "@/utils/dates";
 export default function TVA() {
+  const { utilisateur } = useAuth();
   const { periode, erreurPeriode } = usePeriod();
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -22,7 +24,7 @@ export default function TVA() {
     setHistoryLoading(true);
     setHistoryError("");
     try {
-      const result = await accountingService.listerDeclarationsTva();
+      const result = await accountingService.listerDeclarationsTva(utilisateur.id);
       if (requestVersion === historyVersion.current) setHistory(result);
     } catch (e) {
       if (requestVersion === historyVersion.current)
@@ -87,7 +89,7 @@ export default function TVA() {
                 <Lock size={16} />
                 <div>
                   <strong>
-                    Récapitulatif {periodLabel(h.periodeDebut.slice(0, 7))}
+                    Récapitulatif du {formatDate(h.periodeDebut)} au {formatDate(h.periodeFin)}
                   </strong>
                   <p className="muted mono">
                     Figé le {formatDate(h.dateGeneration)}

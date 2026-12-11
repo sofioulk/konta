@@ -10,6 +10,7 @@ use App\Support\AccountingRules;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 class AccountController extends Controller
@@ -97,7 +98,7 @@ class AccountController extends Controller
             $request->merge(['libelleCompte' => trim($request->input('libelleCompte'))]);
         }
 
-        return $request->validate([
+        $validator = Validator::make($request->all(), [
             'numeroCompte' => [
                 'required',
                 'string',
@@ -105,12 +106,13 @@ class AccountController extends Controller
                 Rule::unique('accounts', 'numero_compte')->where('user_id', $request->user()->id)->ignore($except),
             ],
             'libelleCompte' => ['required', 'string', 'max:255'],
-            'typeCompte' => ['missing'],
-            'type_compte' => ['missing'],
-            'id' => ['missing'],
-            'user_id' => ['missing'],
-            'utilisateurId' => ['missing'],
         ]);
+        $validator->after(function ($validator) use ($request) {
+            foreach (array_diff(array_keys($request->all()), array_keys($validator->getRules())) as $field) {
+                $validator->addFailure($field, 'Missing');
+            }
+        });
+        return $validator->validate();
     }
 
     private function columns(array $data, int $userId): array

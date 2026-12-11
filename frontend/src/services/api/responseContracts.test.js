@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { apiAccountingService as accounting, apiAuthService as auth } from "./apiService";
 import { http } from "./httpClient";
 import { ServiceError } from "../errors";
-import { normaliserCompte, normaliserDeclarationTva, normaliserEcriture, normaliserUtilisateur } from "./normalize";
+import { id, normaliserCompte, normaliserDeclarationTva, normaliserEcriture, normaliserUtilisateur } from "./normalize";
 
 beforeEach(() => vi.restoreAllMocks());
 const base = {
@@ -85,4 +85,60 @@ it("refuse une mutation sans révision avant toute requête HTTP", async () => {
   const put = vi.spyOn(http, "put");
   await expect(accounting.modifierEcriture({ ...base, revision: undefined })).rejects.toMatchObject({ statut: 428 });
   expect(put).not.toHaveBeenCalled();
+});
+
+it("refuse les mutations incomplètes avant toute requête HTTP", async () => {
+  const post = vi.spyOn(http, "post");
+  const put = vi.spyOn(http, "put");
+  await expect(accounting.enregistrerCompte({ numeroCompte: "2999" })).rejects.toMatchObject({ statut: 422 });
+  for (const line of [null, { compteId: "5", debitCentimes: 1 }, { debitCentimes: 1, creditCentimes: 0 }]) {
+    await expect(accounting.creerEcriture({ ...base, lignes: [line, base.lignes[1]] }))
+      .rejects.toMatchObject({ statut: 422 });
+  }
+  await expect(accounting.modifierEcriture({ ...base, contrepassationDeId: "3", journalId: undefined }))
+    .rejects.toMatchObject({ statut: 422 });
+  expect(post).not.toHaveBeenCalled();
+  expect(put).not.toHaveBeenCalled();
+});
+
+it("aligne les identifiants sur la plage exacte du backend sans conversion numérique", async () => {
+  expect(id("9223372036854775807", "id")).toBe("9223372036854775807");
+  for (const value of ["9223372036854775808", "999999999999999999999", "01", "1e0", 1]) {
+    expect(() => id(value, "id")).toThrow(ServiceError);
+    expect(() => normaliserEcriture({ ...base, lignes: [{ ...base.lignes[0], compteId: value }, base.lignes[1]] }))
+      .toThrow(ServiceError);
+  }
+  const get = vi.spyOn(http, "get").mockResolvedValue({ data: [{ id: "9223372036854775808" }] });
+  await expect(accounting.listerDeclarationsTva("8")).rejects.toMatchObject({ statut: 502 });
+  expect(get).toHaveBeenCalledOnce();
+});
+
+it("refuse les heures normalisées implicitement et les réponses imbriquées incomplètes", () => {
+  for (const value of ["2026-12-01T24:00:00Z", "2026-12-01T12:60:00Z", "2026-12-01T12:00:60Z",
+    "2026-12-01T12:00:00+24:00", "2026-02-30T12:00:00Z", "2026-12-01T12:00:00"]) {
+    expect(() => normaliserEcriture({ ...base, updatedAt: value })).toThrow(ServiceError);
+  }
+  expect(normaliserEcriture({ ...base, updatedAt: "2026-12-01T23:59:59.123456+01:00" }).updatedAt)
+    .toBe("2026-12-01T23:59:59.123456+01:00");
+  for (const line of [null, [], { ...base.lignes[0], creditCentimes: undefined },
+    { ...base.lignes[0], debitCentimes: "1" }, { ...base.lignes[0], ordre: 0 }]) {
+    expect(() => normaliserEcriture({ ...base, lignes: [line, base.lignes[1]] })).toThrow(ServiceError);
+  }
+});
+
+it("isole l’historique TVA sans transformer les périodes ni les montants signés", async () => {
+  const snapshot = {
+    id: "1", utilisateurId: "8", periodeDebut: "2025-11-15", periodeFin: "2026-02-28",
+    tvaCollecteeCentimes: -500, tvaDeductibleCentimes: 200, montantNetCentimes: -700,
+    dateGeneration: "2026-03-01T12:00:00Z",
+  };
+  const get = vi.spyOn(http, "get");
+  get.mockResolvedValueOnce({ data: [snapshot] });
+  await expect(accounting.listerDeclarationsTva("8")).resolves.toEqual([snapshot]);
+  get.mockResolvedValueOnce({ data: [snapshot, { ...snapshot, id: "2", utilisateurId: "9" }] });
+  await expect(accounting.listerDeclarationsTva("8")).rejects.toMatchObject({ statut: 502 });
+  get.mockResolvedValueOnce({ data: [] });
+  await expect(accounting.listerDeclarationsTva("8")).resolves.toEqual([]);
+  get.mockRejectedValueOnce(new Error("Network unavailable"));
+  await expect(accounting.listerDeclarationsTva("8")).rejects.toThrow("Network unavailable");
 });

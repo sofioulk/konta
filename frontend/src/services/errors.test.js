@@ -71,3 +71,18 @@ it("distingue une erreur réseau d'une collection vide", () => {
   expect(translated.statut).toBeUndefined();
   expect(translated.message).toContain("Connexion");
 });
+
+it("conserve les conflits comptables précis et distingue les changements de session", () => {
+  const error = new AxiosError("Conflict");
+  const message = "Un compte lié à une écriture validée est immuable.";
+  error.response = { status: 409, data: { message } };
+  expect(traduireErreur(error).message).toBe(message);
+  error.response.data.code = "SESSION_CHANGED";
+  expect(traduireErreur(error).message).toContain("La session a changé");
+  for (const invalid of [undefined, null, "  ", {}, 12]) {
+    error.response.data = { message: invalid };
+    expect(traduireErreur(error).message).toBe("Cette opération entre en conflit avec les données existantes.");
+  }
+  error.response = { status: 500, data: { message: "Synthetic private SQL diagnostic" } };
+  expect(traduireErreur(error).message).toBe("Le serveur est momentanément indisponible.");
+});

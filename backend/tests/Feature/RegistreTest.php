@@ -10,6 +10,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Sanctum;
 use RuntimeException;
 use Tests\TestCase;
@@ -211,6 +212,24 @@ class RegistreTest extends TestCase
             $this->getJson('/api/registre')->assertStatus(500);
         } finally {
             Journal::flushEventListeners();
+        }
+    }
+
+    public function test_api_exceptions_hide_diagnostics_and_preserve_business_messages(): void
+    {
+        config(['app.debug' => true]);
+        Exceptions::fake();
+        $failure = new RuntimeException('Synthetic private SQL diagnostic');
+        Route::get('/api/phase3-unexpected-error', fn () => throw $failure);
+        $this->get('/api/phase3-unexpected-error')->assertStatus(500)->assertExactJson([
+            'message' => 'Le serveur est momentanément indisponible.',
+        ]);
+        Exceptions::assertReported(fn (RuntimeException $exception) => $exception === $failure);
+        foreach ([409, 422] as $status) {
+            Route::get('/api/phase3-business-error', fn () => abort($status, 'Conflit comptable explicite.'));
+            $this->get('/api/phase3-business-error')->assertStatus($status)->assertExactJson([
+                'message' => 'Conflit comptable explicite.',
+            ]);
         }
     }
 

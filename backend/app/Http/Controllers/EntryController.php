@@ -331,14 +331,11 @@ class EntryController extends Controller
             'lignes.*.compteId' => ['required', $idRule, Rule::exists('accounts', 'id')->where('user_id', $userId)],
             'lignes.*.debitCentimes' => ['required', 'integer:strict', 'min:0', 'max:'.self::MAX],
             'lignes.*.creditCentimes' => ['required', 'integer:strict', 'min:0', 'max:'.self::MAX],
-            'id' => ['missing'], 'utilisateurId' => ['missing'], 'user_id' => ['missing'],
-            'numeroEcriture' => ['missing'], 'numero_ecriture' => ['missing'],
-            'validatedAt' => ['missing'], 'validated_at' => ['missing'], 'status' => ['missing'],
-            'contrepassationDeId' => ['missing'], 'contrepassation_de_id' => ['missing'],
-            'createdAt' => ['missing'], 'updatedAt' => ['missing'], 'revision' => ['missing'],
-            'reference' => ['missing'],
         ]);
         $validator->after(function ($validator) use ($request) {
+            foreach (array_diff(array_keys($request->all()), array_keys($validator->getRules())) as $field) {
+                $validator->addFailure($field, 'Missing');
+            }
             if ($validator->errors()->any()) {
                 return;
             }

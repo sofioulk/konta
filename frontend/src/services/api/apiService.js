@@ -78,7 +78,7 @@ export const apiAccountingService = {
       data(
         await http.put(
           entryPath(e.id),
-          e.contrepassationDeId == null ? ecritureMutation(e) : metadataMutation(e),
+          e.contrepassationDeId == null ? ecritureMutation(e) : metadataMutation(e, true),
           revisionHeader(e.revision),
         ),
       ),
@@ -97,10 +97,14 @@ export const apiAccountingService = {
       entryPath(id) + "/contrepasser", metadataMutation(metadata),
     )));
   },
-  async listerDeclarationsTva() {
-    return (await chargerCollection("/api/declarations-tva")).map(
+  async listerDeclarationsTva(utilisateurId) {
+    const owner = id(utilisateurId, "utilisateur.id");
+    const history = (await chargerCollection("/api/declarations-tva")).map(
       normaliserDeclarationTva,
     );
+    if (history.some((snapshot) => snapshot.utilisateurId !== owner))
+      throw new ServiceError("Réponse API invalide : propriétaire de l’historique TVA.", 502);
+    return history;
   },
   async creerDeclarationTva(d) {
     return normaliserDeclarationTva(

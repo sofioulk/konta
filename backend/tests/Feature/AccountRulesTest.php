@@ -268,4 +268,18 @@ class AccountRulesTest extends TestCase
             $this->assertEquals($before, DB::table('accounts')->where('id', $account->id)->first());
         }
     }
+
+    public function test_unknown_account_fields_are_rejected_without_writes(): void
+    {
+        $owner = $this->owner();
+        $payload = ['numeroCompte' => '2999', 'libelleCompte' => 'Synthetic', 'unexpected' => null];
+        $this->postJson('/api/comptes', $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('unexpected');
+        $this->assertSame(10, Account::where('user_id', $owner->id)->count());
+        $bank = $this->account($owner, '5141');
+        $before = $bank->getAttributes();
+        $this->putJson('/api/comptes/'.$bank->id, $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('unexpected');
+        $this->assertSame($before, $bank->fresh()->getAttributes());
+    }
 }
