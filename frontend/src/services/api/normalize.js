@@ -12,7 +12,8 @@ const record = (value, path) => {
 };
 
 export const id = (value, path) => {
-  if (typeof value === "string" && /^[1-9][0-9]*$/.test(value)) return value;
+  if (typeof value === "string" && /^[1-9][0-9]*$/.test(value) &&
+      (value.length < 19 || (value.length === 19 && value <= "9223372036854775807"))) return value;
   throw invalid(path);
 };
 
@@ -29,7 +30,7 @@ const nullable = (value, path, check) =>
   value === null ? null : check(value, path);
 const timestamp = (value, path) => {
   if (typeof value !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ||
+      !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(value) ||
       !dateValide(value.slice(0, 10)) ||
       !Number.isFinite(Date.parse(value))) throw invalid(path);
   return value;
