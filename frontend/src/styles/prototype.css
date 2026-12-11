@@ -288,10 +288,6 @@ p {
   color: var(--white);
   font-size: 12px;
 }
-.demo-badge {
-  margin-top: 4px;
-  font-size: 10px;
-}
 .collapsed .side-label,
 .collapsed .nav-label {
   display: none !important;

@@ -269,10 +269,19 @@ class EntryController extends Controller
     private function requireRevision(Request $request, Entry $entry): void
     {
         $header = $request->header('If-Match');
-        abort_if($header === null || $header === '', 428, 'La révision de l’écriture est requise dans l’en-tête If-Match.');
-        abort_unless(is_string($header) && preg_match('/^"([0-9a-f]{64})"$/D', $header, $matches) === 1, 412, 'La révision fournie dans l’en-tête If-Match est invalide.');
+        if ($header === null || $header === '') {
+            abort(428, 'La révision de l’écriture est requise dans l’en-tête If-Match.');
+        }
+        if (! is_string($header)) {
+            abort(412, 'La révision fournie dans l’en-tête If-Match est invalide.');
+        }
+        if (preg_match('/^"([0-9a-f]{64})"$/D', $header, $matches) !== 1) {
+            abort(412, 'La révision fournie dans l’en-tête If-Match est invalide.');
+        }
         $current = AccountingDto::entry($entry->loadMissing('lines'))['revision'];
-        abort_unless(hash_equals($current, $matches[1]), 412, 'La révision de l’écriture a changé. Rechargez-la avant de continuer.');
+        if (! hash_equals($current, $matches[1])) {
+            abort(412, 'La révision de l’écriture a changé. Rechargez-la avant de continuer.');
+        }
     }
 
     private function checkHistoricalCapacity(int $ownerId, int $candidateDebit, int $candidateCredit): void

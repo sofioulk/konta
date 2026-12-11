@@ -115,9 +115,11 @@ Une évolution du schéma original exige une opération de maintenance séparém
 
 ## PHP et VS Code
 
-Conserver les runtimes et réglages fonctionnels actuels. PHP/Composer et vendor restent dans Docker ; pas de copie de vendor sur Windows, modification de PATH ou suppression de diagnostics. Le graphe verrouillé demande PHP >= 8.4.1 et < 8.7.
+Conserver les runtimes et réglages fonctionnels actuels. L'application, Composer et les tests s'exécutent dans les conteneurs prévus, avec leurs volumes de dépendances et les lockfiles. Le graphe verrouillé demande PHP >= 8.4.1 et < 8.7 ; toute mise à jour de dépendances nécessite une autorisation distincte.
 
-Le workspace Windows peut rester ouvert sur le projet complet. Pour l'analyse PHP déjà configurée, réutiliser l'attachement VS Code/PHP Tools au backend existant, dossier `/var/www/html`, interpréteur `/usr/local/bin/php`. Le montage y correspond aux mêmes sources Windows. Ne pas migrer les réglages globaux VS Code, installer un nouveau runtime ou remplacer la configuration attachée pendant l’intégration. Le choix d'un unique dossier de projet ne change pas à lui seul les limites de l'indexation Windows décrites par COR-1.
+Le workspace Windows reste ouvert sur le projet complet, avec Intelephense actif et DEVSENSE PHP Tools désactivé. Cibler PHP 8.4 dans `intelephense.environment.phpVersion` et laisser Intelephense indexer les sources ainsi que `backend/vendor`, accessible dans le workspace. Ne pas modifier vendor ni supprimer des diagnostics pour contourner une erreur d'indexation. Le choix de version d'analyse d'Intelephense est distinct de l'exécutable PHP présent dans PATH.
+
+La validation PHP intégrée de VS Code utilise l'installation Windows de PHP 8.4 via le réglage local `php.validate.executablePath`. Conserver les chemins d'exécutables et les réglages propres au poste hors Git. Aucun attachement Docker de l'éditeur, changement global de PATH, de XAMPP ou des conteneurs n'est nécessaire pour ce workflow ; les commandes de l'application restent exécutées dans Docker.
 
 ## Secrets, rotation et limites
 

@@ -6,7 +6,7 @@ Interface française React/JavaScript/Vite, React Router, Tailwind CSS et Framer
 
 Suivre [la procédure de référence](../V2_ISOLATION.md). L'application normale utilise `http://localhost:5173` et `http://localhost:8000` ; les tests optionnels utilisent `http://127.0.0.1:15173` et `http://127.0.0.1:18000`, même si les sources partagent un dossier. Les volumes et réseaux restent distincts. Le démarrage utilise les dépendances existantes, sans npm install.
 
-`.env.example` décrit le développement normal : `VITE_API_URL` est l'origine de l'API sans `/api`, `VITE_COMPANY_NAME` un libellé d'affichage. Les variables `VITE_*` sont publiques : aucun secret. Un autre port choisi automatiquement ou le mélange localhost/127.0.0.1 peut ne plus correspondre à CORS/Sanctum ; conserver les origines explicites de la procédure.
+`.env.example` décrit le développement normal : `VITE_API_URL` est l'origine de l'API sans `/api`. `VITE_COMPANY_NAME` alimente `configuration.entreprise` pour préserver le contrat exporté existant ; aucun écran ne consomme actuellement cette valeur. Les variables `VITE_*` sont publiques : aucun secret. Un autre port choisi automatiquement ou le mélange localhost/127.0.0.1 peut ne plus correspondre à CORS/Sanctum ; conserver les origines explicites de la procédure.
 
 Les commandes npm existantes (`dev`, `lint`, `test`, `build`, `preview`, `format`) sont définies dans `package.json`. Leur présence ne demande ni installation, ni formatage, ni exécution automatique. Docker utilise Node 22 ; les vérifications navigateur locales nécessitent des dépendances déjà installées compatibles et Microsoft Edge.
 

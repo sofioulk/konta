@@ -90,7 +90,10 @@ class VatController extends Controller
         return $validator->validate();
     }
 
-    /** @return array{tvaCollecteeCentimes: int, tvaDeductibleCentimes: int, montantNetCentimes: int} */
+    /**
+     * @param \Illuminate\Database\Eloquent\Collection<int, \App\Models\Account> $accounts
+     * @return array{tvaCollecteeCentimes: int, tvaDeductibleCentimes: int, montantNetCentimes: int}
+     */
     private function calculate(int $ownerId, string $start, string $end, $accounts): array
     {
         // Load history through the cutoff; ancestors added below are verification-only.

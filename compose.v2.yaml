@@ -58,7 +58,6 @@ services:
       - ./frontend:/app
       - node_modules:/app/node_modules
     environment:
-      VITE_DATA_SOURCE: api
       VITE_API_URL: http://127.0.0.1:18000
     ports:
       - '127.0.0.1:15173:5173'

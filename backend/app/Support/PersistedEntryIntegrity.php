@@ -10,7 +10,11 @@ use Illuminate\Validation\ValidationException;
 
 final class PersistedEntryIntegrity
 {
-    /** @return array{debit: int, credit: int} */
+    /**
+     * @param Collection<array-key, \App\Models\EntryLine> $lines
+     * @param Collection<array-key, \App\Models\Account> $accounts Accounts keyed by ID.
+     * @return array{debit: int, credit: int}
+     */
     public static function check(Entry $entry, ?Journal $journal, Collection $lines, Collection $accounts): array
     {
         if ($journal === null || (string) $journal->getRawOriginal('id') !== (string) $entry->getRawOriginal('journal_id')
@@ -68,6 +72,10 @@ final class PersistedEntryIntegrity
         return ['debit' => $assessment['debit'], 'credit' => $assessment['credit']];
     }
 
+    /**
+     * @param Collection<array-key, \App\Models\EntryLine> $lines
+     * @param Collection<array-key, \App\Models\EntryLine> $originalLines
+     */
     public static function checkInverse(Entry $reversal, Collection $lines, Entry $original, Collection $originalLines): void
     {
         if ((string) $reversal->getRawOriginal('id') === (string) $original->getRawOriginal('id')

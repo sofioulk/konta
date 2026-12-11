@@ -62,11 +62,6 @@ export const apiAccountingService = {
     }
     return { comptes, journaux, ecritures };
   },
-  async obtenirEcriture(id) {
-    return normaliserEcriture(
-      data(await http.get(entryPath(id))),
-    );
-  },
   async creerEcriture(e) {
     return normaliserEcriture(
       data(await http.post("/api/ecritures", ecritureMutation(e))),

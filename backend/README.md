@@ -12,11 +12,11 @@ Backend Laravel/MySQL de KONTA V2. Le [README principal](../README.md#première-
 - `database/seeders/DatabaseSeeder.php` : point d'entrée volontairement sans réinitialisation des comptes existants.
 - `tests/` : régressions API, contraintes et concurrence ; le TestCase vérifie la cible avant les traits de remise à zéro.
 
-Pour VS Code/PHP Tools et les commandes backend, suivre [la configuration du conteneur existant](../V2_ISOLATION.md#php-et-vs-code). Garder la fenêtre Windows pour le projet complet et React.
+Pour l'analyse PHP, conserver le workspace Windows avec Intelephense et suivre [la configuration PHP et VS Code](../V2_ISOLATION.md#php-et-vs-code). Les commandes de l'application, Composer et les tests restent dans les conteneurs prévus.
 
 ## Runtime et vérification
 
-Le graphe complet de `composer.lock` accepte PHP **>= 8.4.1 et < 8.7**. L'image utilise PHP 8.4 ; le runtime isolé vérifié en 4.2c-a est 8.4.28. Le PHP hôte 8.2.12 ne convient pas. Préserver les versions verrouillées.
+Le graphe complet de `composer.lock` accepte PHP **>= 8.4.1 et < 8.7**. L'image utilise PHP 8.4 ; le runtime isolé vérifié en 4.2c-a est 8.4.28. L'installation Windows de PHP 8.4 sert à la validation dans VS Code ; l'ancien PHP 8.2.12 reste incompatible avec le projet. Préserver les versions verrouillées jusqu'à une mise à jour séparément autorisée.
 
 SQLite en mémoire sert aux vérifications fonctionnelles compatibles. MySQL isolé sert aux contraintes/verrous spécifiques au moteur. Les variables héritées du conteneur peuvent prévaloir sur les valeurs par défaut de `phpunit.xml` : utiliser les [commandes ciblées explicites](../V2_ISOLATION.md#tests-optionnels-dans-le-même-dossier). Aucun test complet n'est nécessaire pour une correction documentaire.
 

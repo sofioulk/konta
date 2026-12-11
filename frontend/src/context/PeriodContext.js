@@ -29,7 +29,7 @@ export function PeriodProvider({ children }) {
   };
   return (
     <C.Provider
-      value={{ periode, setPeriode, erreurPeriode, setErreurPeriode }}
+      value={{ periode, setPeriode, erreurPeriode }}
     >
       {children}
     </C.Provider>

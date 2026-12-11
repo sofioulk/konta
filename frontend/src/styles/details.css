@@ -371,12 +371,6 @@ body {
   height: 4px;
   border-radius: 50%;
 }
-.holo-badge {
-  color: var(--white);
-  background: var(--gradient);
-  transform: rotate(-6deg);
-  box-shadow: 0 6px 20px -6px var(--fx-violet);
-}
 .tax-notice {
   padding: 14px 16px;
   border-radius: 14px;
@@ -935,20 +929,6 @@ body {
     transform: none;
   }
 }
-@keyframes stamp {
-  0% {
-    opacity: 0;
-    transform: scale(1.9) rotate(-16deg);
-  }
-  60% {
-    opacity: 1;
-    transform: scale(0.94) rotate(-6deg);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) rotate(-6deg);
-  }
-}
 @keyframes buildCard {
   from {
     opacity: 0;
@@ -1034,26 +1014,6 @@ html[data-theme-transition]::view-transition-new(root) {
 }
 .ledger-selector .select {
   background: var(--surface2);
-}
-.holo-badge {
-  border-radius: 10px;
-  padding: 7px 12px;
-  border: 1px solid var(--hl);
-  background: linear-gradient(
-    110deg,
-    var(--fx-violet),
-    var(--fx-cyan),
-    var(--green),
-    var(--rose),
-    var(--fx-violet)
-  );
-  background-size: 200% 100%;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  animation:
-    stamp 0.7s cubic-bezier(0.16, 1, 0.3, 1) 1.15s both,
-    holo 3s linear 1.8s infinite;
 }
 .flow-content {
   animation: scaleIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
