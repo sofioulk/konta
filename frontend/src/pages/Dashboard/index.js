@@ -144,7 +144,7 @@ export default function Dashboard() {
               </div>
             )}
             {d.tva && (
-              <div className="tax-gauge" role="img" aria-label={tvaBarLabel} title={tvaBarLabel}>
+              <div className={"tax-gauge" + (billed === 0 && recoverable === 0 ? " tax-gauge--neutral" : "")} role="img" aria-label={tvaBarLabel} title={tvaBarLabel}>
                 <span
                   style={{
                     transform: `scaleX(${recoverableShare})`,
@@ -174,7 +174,7 @@ export default function Dashboard() {
             {d.entries.length ? (
               <MovementsChart data={d.mouvements} />
             ) : (
-              <div className="empty">Aucune écriture sur la période.</div>
+              <div className="empty">Aucune écriture validée sur la période.</div>
             )}
           </SpotlightCard>
           <SpotlightCard className="dashboard-donut">
@@ -202,7 +202,7 @@ export default function Dashboard() {
                   >
                     <span
                       className="journal-tile"
-                      style={{ color: journalColor(j?.codeJournal ?? "") }}
+                      style={{ color: `color-mix(in srgb, ${journalColor(j?.codeJournal ?? "")} 50%, var(--text))` }}
                     >
                       {j?.codeJournal}
                     </span>
@@ -219,7 +219,7 @@ export default function Dashboard() {
                 );
               })}
             {!d.entries.length && (
-              <p className="muted">Aucune écriture sur la période.</p>
+              <p className="muted">Aucune écriture validée sur la période.</p>
             )}
           </SpotlightCard>
           <SpotlightCard className="dashboard-actions" data-noprint>

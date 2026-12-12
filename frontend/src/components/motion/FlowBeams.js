@@ -96,7 +96,7 @@ export function FlowBeams({ reference, flux }) {
           )}
         </div>
         <span className="sr-only">
-          Écriture enregistrée, rapports mis à jour.
+          Brouillon enregistré.
         </span>
       </div>
     </div>

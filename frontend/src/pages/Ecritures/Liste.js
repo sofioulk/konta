@@ -82,7 +82,7 @@ export default function Liste() {
               <td><button type="button" className="text-btn mono entry-detail-link" aria-haspopup="dialog"
                 onClick={() => showDetail(e.id)}>{identificationEcriture(e, j)}</button></td>
               <td>{e.referencePiece ?? "—"}</td>
-              <td><span className="journal-badge" style={{ color: journalColor(j?.codeJournal ?? "") }}>{j?.codeJournal}</span></td>
+              <td><span className="journal-badge" style={{ color: `color-mix(in srgb, ${journalColor(j?.codeJournal ?? "")} 50%, var(--text))` }}>{j?.codeJournal}</span></td>
               <td>{e.libelleEcriture}<small className="muted block">{e.lignes.length} lignes</small></td>
               <td>{statutEcriture(e, d.ecritures)}</td>
               {erreurTotaux ? <td colSpan={2} className="error" role="alert">

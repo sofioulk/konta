@@ -86,7 +86,7 @@ export default function JournalComptable() {
                         <strong className="mono">{numeroDefinitif(e, j)}</strong>
                         <span
                           className="journal-badge"
-                          style={{ color: journalColor(j?.codeJournal ?? "") }}
+                          style={{ color: `color-mix(in srgb, ${journalColor(j?.codeJournal ?? "")} 50%, var(--text))` }}
                         >
                           {j?.codeJournal}
                         </span>

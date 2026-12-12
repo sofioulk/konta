@@ -7,7 +7,7 @@ export function BalanceRing({ etat, large = false }) {
       aria-live="polite"
     >
       <div className="ring-svg">
-        <svg viewBox="0 0 120 120" aria-hidden>
+        <svg viewBox="0 0 120 120" overflow="visible" aria-hidden>
           <circle
             cx="60"
             cy="60"

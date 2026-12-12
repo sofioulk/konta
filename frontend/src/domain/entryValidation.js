@@ -26,10 +26,15 @@ export function validerEcriture(ecriture, comptes, journaux) {
   if (ecriture.referencePiece != null &&
       (typeof ecriture.referencePiece !== "string" || !ecriture.referencePiece.trim() || ecriture.referencePiece.length > 255))
     erreurs.push({ champ: "referencePiece", message: "La référence de pièce est invalide (255 caractères maximum)." });
-  if (typeof ecriture.libelleEcriture !== "string" || !ecriture.libelleEcriture.trim() || ecriture.libelleEcriture.length > 255)
+  if (typeof ecriture.libelleEcriture !== "string" || !ecriture.libelleEcriture.trim())
     erreurs.push({
       champ: "libelleEcriture",
-      message: "Le libellé est requis.",
+      message: "Le libellé est obligatoire.",
+    });
+  else if ([...ecriture.libelleEcriture].length > 255)
+    erreurs.push({
+      champ: "libelleEcriture",
+      message: "Le libellé ne doit pas dépasser 255 caractères.",
     });
   if (!journaux.some((x) => x.id === ecriture.journalId))
     erreurs.push({

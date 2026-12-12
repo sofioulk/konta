@@ -222,20 +222,20 @@ export default function Comptes() {
         <table>
           <thead>
             <tr>
-              <th>
+              <th aria-sort={sort === "numeroCompte" ? "ascending" : undefined}>
                 <button
                   className="text-btn"
                   onClick={() => setSort("numeroCompte")}
                 >
-                  N° de compte ↕
+                  N° de compte {sort === "numeroCompte" && <span aria-hidden="true">↑</span>}
                 </button>
               </th>
-              <th>
+              <th aria-sort={sort === "libelleCompte" ? "ascending" : undefined}>
                 <button
                   className="text-btn"
                   onClick={() => setSort("libelleCompte")}
                 >
-                  Libellé du compte ↕
+                  Libellé du compte {sort === "libelleCompte" && <span aria-hidden="true">↑</span>}
                 </button>
               </th>
               <th>Catégorie comptable</th>

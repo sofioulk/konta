@@ -27,7 +27,7 @@ export function AuthPage({ inscription = false }) {
     auth = useAuth(),
     nav = useNavigate(),
     loc = useLocation();
-  const blocked = busy || auth.chargement || auth.deconnexionEnCours || auth.logoutUnconfirmed || auth.sessionChanged;
+  const blocked = destination !== null || busy || auth.chargement || auth.deconnexionEnCours || auth.logoutUnconfirmed || auth.sessionChanged;
   const requested = loc.state?.from;
   const returnTo = requested?.pathname?.startsWith("/") &&
     !requested.pathname.startsWith("//") &&
@@ -125,6 +125,7 @@ export function AuthPage({ inscription = false }) {
       <section className="auth-panel">
         <form
           ref={form}
+          inert={destination !== null}
           className={
             "auth-card glass" + (inscription ? " auth-card--registration" : "") +
             (destination !== null ? " dissolving" : "")
@@ -266,7 +267,7 @@ export function AuthPage({ inscription = false }) {
                 De 15 à 128 caractères. Privilégiez une phrase de passe et évitez les motifs répétés.
               </small>
             )}
-            {(error || auth.erreur) && !auth.deconnexionEnCours && !auth.logoutUnconfirmed && (
+            {(error || auth.erreur) && !auth.deconnexionEnCours && (
               <div className="error" role="alert" tabIndex={-1}>
                 {auth.erreur || error}
               </div>

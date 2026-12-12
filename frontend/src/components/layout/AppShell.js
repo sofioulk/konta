@@ -257,13 +257,13 @@ export function AppShell() {
               </label>
               <button
                 className="btn search-trigger"
-                aria-label="Rechercher (Ctrl K)"
+                aria-label="Rechercher (Ctrl+K ou Commande+K)"
                 disabled={paletteBlocked}
                 onClick={() => { if (!paletteBlocked) setCmd(true); }}
               >
                 <Search size={15} />
                 <span className="hide-mobile">
-                  Rechercher… <kbd>⌘K</kbd>
+                  Rechercher… <kbd>Ctrl/⌘ K</kbd>
                 </span>
               </button>
               <button

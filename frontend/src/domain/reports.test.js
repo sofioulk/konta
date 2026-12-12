@@ -8,6 +8,8 @@ import Balance from "@/pages/Balance";
 import GrandLivre from "@/pages/GrandLivre";
 import Liste from "@/pages/Ecritures/Liste";
 import { EntryDetail } from "@/components/accounting/EntryDetail";
+import { FlowBeams } from "@/components/motion/FlowBeams";
+import { preparerFlux } from "./flow";
 import { calculerTva } from "./tva";
 import { calculerGrandLivre } from "./ledger";
 import { verifierIntegrite } from "./entryValidation";
@@ -46,6 +48,55 @@ const reversalOf = (original, id = "9007199254740993", date = "2027-01-05") => (
   contrepassationDeId: original.id,
   lignes: original.lignes.map((line, index) => ({ ...line, id: `${id}${index}`,
     debitCentimes: line.creditCentimes, creditCentimes: line.debitCentimes })),
+});
+
+describe("présentation comptable", () => {
+  it("annonce un brouillon confirmé sans annoncer une mise à jour des rapports", () => {
+    const html = markup(<FlowBeams reference="Brouillon enregistré (non comptabilisé)"
+      flux={preparerFlux(ecrituresReference[2].lignes, comptesReference)} />);
+    expect(html).toContain('class="flow-overlay" role="status"');
+    expect(html).toContain('<span class="sr-only">Brouillon enregistré.</span>');
+    expect(html).not.toContain("rapports mis à jour");
+  });
+
+  it.each([false, true])("précise l'absence d'écriture validée, avec brouillon : %s", (withDraft) => {
+    const draft = { ...ecrituresReference[2], validatedAt: null, numeroEcriture: null,
+      datePiece: null, referencePiece: null };
+    contexte.data.ecritures = withDraft ? [draft] : [];
+    const html = markup(<Dashboard />);
+    expect(html.match(/Aucune écriture validée sur la période\./g)).toHaveLength(2);
+    expect(html).not.toContain("Aucune écriture sur la période.");
+    expect(report(contexte.data.ecritures, decembre, "2026-12").entries).toEqual([]);
+  });
+
+  it("réserve la jauge neutre à zéro activité et conserve les proportions non nulles et signées", () => {
+    const sale = ecrituresReference[2];
+    const purchase = { ...ecrituresReference[1], dateEcriture: "2026-12-02", datePiece: "2026-12-02" };
+    const offsettingPurchase = { ...purchase, lignes: purchase.lignes.map((line) => ({
+      ...line, debitCentimes: line.debitCentimes * 5 / 3, creditCentimes: line.creditCentimes * 5 / 3,
+    })) };
+    const negativeSale = { ...sale, lignes: sale.lignes.map((line) => ({
+      ...line, debitCentimes: line.creditCentimes, creditCentimes: line.debitCentimes,
+    })) };
+    for (const [entries, billed, recoverable, share, neutral] of [
+      [[], 0, 0, 0.5, true],
+      [[sale], 20000, 0, 0, false],
+      [[purchase], 0, 12000, 1, false],
+      [[sale, purchase], 20000, 12000, 0.375, false],
+      [[sale, offsettingPurchase], 20000, 20000, 0.5, false],
+      [[negativeSale], -20000, 0, 0.5, false],
+      [[negativeSale, purchase], -20000, 12000, 0.5, false],
+    ]) {
+      contexte.data.ecritures = entries;
+      expect(report(entries, decembre, "2026-12").tva).toMatchObject({
+        tvaCollecteeCentimes: billed, tvaDeductibleCentimes: recoverable,
+      });
+      const html = markup(<Dashboard />);
+      expect(html).toContain(`class="tax-gauge${neutral ? " tax-gauge--neutral" : ""}"`);
+      expect(html).toContain(`transform:scaleX(${share})`);
+      if (!neutral) expect(html).not.toContain("tax-gauge--neutral");
+    }
+  });
 });
 
 describe("rapports comptables communs", () => {

@@ -2,10 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NumberTicker } from "@/components/motion/NumberTicker";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 vi.mock("react", async (original) => ({
   ...await original(), useEffect: vi.fn(), useState: vi.fn(),
 }));
-vi.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => false }));
+vi.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: vi.fn(() => false) }));
 import {
   comptesDemo,
   ecrituresDemo,
@@ -45,18 +46,61 @@ it.each([Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER, 123456, -123456, 0])
       const cleanup = effect();
       for (let time = 0; time <= 1400; time += 20) frame(time);
       expect(values.every(Number.isSafeInteger)).toBe(true);
+      expect(values[0] === 0).toBe(true);
       expect(values.at(-1)).toBe(value);
-      if (value === 123456) expect(Math.max(...values)).toBeGreaterThan(value);
-      expect(renderToStaticMarkup(<NumberTicker value={value} format={formatMoney} />)).toBe(formatMoney(value));
+      expect(values.every((amount) => amount >= Math.min(0, value) && amount <= Math.max(0, value))).toBe(true);
+      expect(values.every((amount, index) => index === 0 ||
+        (value >= 0 ? amount >= values[index - 1] : amount <= values[index - 1]))).toBe(true);
+      expect(renderToStaticMarkup(<NumberTicker value={value} format={formatMoney} />)).toBe(
+        `<span class="number-ticker-screen">${formatMoney(value)}</span><span class="number-ticker-print" aria-hidden="true">${formatMoney(value)}</span>`,
+      );
       cleanup();
-      expect(cancel).toHaveBeenCalled();
+      expect(cancel).toHaveBeenCalledWith(1);
     } finally {
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
     }
   },
 );
+it.each([123456, -123456, 0])("affiche immédiatement %s sans animation en mouvement réduit", (value) => {
+  let effect;
+  const request = vi.fn();
+  vi.mocked(useReducedMotion).mockReturnValue(true);
+  vi.mocked(React.useEffect).mockImplementation((callback) => { effect = callback; });
+  vi.mocked(React.useState).mockImplementation((initial) => [initial, vi.fn()]);
+  vi.stubGlobal("requestAnimationFrame", request);
+  try {
+    expect(renderToStaticMarkup(<NumberTicker value={value} format={formatMoney} />)).toBe(
+      `<span class="number-ticker-screen">${formatMoney(value)}</span><span class="number-ticker-print" aria-hidden="true">${formatMoney(value)}</span>`,
+    );
+    expect(effect()).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    vi.mocked(useReducedMotion).mockReturnValue(false);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
 describe("saisie et précision", () => {
+  it.each([
+    ["", "Le libellé est obligatoire."],
+    [" \t\n ", "Le libellé est obligatoire."],
+    ["Libellé valide", null],
+    ["a".repeat(255), null],
+    ["a".repeat(256), "Le libellé ne doit pas dépasser 255 caractères."],
+    ["😀".repeat(255), null],
+    ["😀".repeat(256), "Le libellé ne doit pas dépasser 255 caractères."],
+    ["a".repeat(254) + "😀", null],
+    ["a".repeat(255) + "😀", "Le libellé ne doit pas dépasser 255 caractères."],
+    ["e\u0301".repeat(127) + "a", null],
+    ["e\u0301".repeat(128), "Le libellé ne doit pas dépasser 255 caractères."],
+  ])("valide le libellé %j en caractères Unicode", (label, message) => {
+    const e = entry();
+    e.libelleEcriture = label;
+    expect(validate(e).filter((error) => error.champ === "libelleEcriture")).toEqual(
+      message ? [{ champ: "libelleEcriture", message }] : [],
+    );
+  });
   it.each(["abc", "1,234", "-5", "Infinity", "90071992547410"])(
     "refuse le montant %s sans casser la saisie",
     (v) => expect(parseMoneyInput(v)).toBeNull(),

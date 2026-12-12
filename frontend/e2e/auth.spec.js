@@ -41,6 +41,7 @@ Illuminate\Support\Facades\DB::transaction(function () use ($emails) {
 
 test("auth : Unicode, profil privé, changement d'onglet et reprise du logout", async ({ page, context }) => {
   await requireIsolatedLiveTestTarget();
+  await page.clock.install();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/inscription");
   const unicodeName = "😀".repeat(255);
@@ -57,12 +58,43 @@ test("auth : Unicode, profil privé, changement d'onglet et reprise du logout", 
   await expect(page.getByLabel("Confirmer le mot de passe")).toHaveAttribute("aria-invalid", "true");
   await page.getByLabel("Confirmer le mot de passe").fill(password);
   const registered = page.waitForResponse((r) => r.url().endsWith("/api/register") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Créer mon espace" }).click();
-  const response = await registered;
-  expect(response.status()).toBe(201);
-  const first = await response.json();
-  expect(first.nom).toBe(unicodeName);
-  await expect(page).toHaveURL(/\/$/);
+  const authenticationRequests = [];
+  const recordAuthentication = (request) => {
+    const path = new URL(request.url()).pathname;
+    if (["/sanctum/csrf-cookie", "/api/register", "/api/login"].includes(path))
+      authenticationRequests.push(`${request.method()} ${path}`);
+  };
+  page.on("request", recordAuthentication);
+  try {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    await page.getByRole("button", { name: "Créer mon espace" }).click();
+    const response = await registered;
+    expect(response.status()).toBe(201);
+    const first = await response.json();
+    expect(first.nom).toBe(unicodeName);
+    const form = page.locator("form.auth-card");
+    await expect(form).toHaveClass(/dissolving/);
+    await expect(form).toHaveAttribute("inert", "");
+    await expect(form.locator('button[type="submit"]')).toHaveText("Créer mon espace");
+    await expect(form.locator('button[type="submit"]')).toBeDisabled();
+    await expect(page.locator(".particle-flight")).toHaveCount(1);
+    await form.locator('input[type="email"]').evaluate((input) => input.focus());
+    expect(await form.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+    await page.keyboard.press("Tab");
+    expect(await form.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+    await page.keyboard.press("Enter");
+    await form.evaluate((element) => element.requestSubmit());
+    await page.clock.runFor(719);
+    await expect(page).toHaveURL(/\/inscription$/);
+    expect(authenticationRequests).toEqual(["GET /sanctum/csrf-cookie", "POST /api/register"]);
+    await page.clock.runFor(1);
+    await expect(page).toHaveURL(/\/$/);
+  } finally {
+    page.off("request", recordAuthentication);
+    await page.clock.resume();
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/parametres");
   await expect(page.getByLabel("Adresse e-mail")).toHaveAttribute("readonly", "");
   await page.getByLabel("Nom complet").fill("Élodie Example");
@@ -103,14 +135,45 @@ test("auth : Unicode, profil privé, changement d'onglet et reprise du logout", 
 
   await other.route("**/api/logout", (route) => route.abort("failed"));
   await other.getByRole("button", { name: "Déconnexion", exact: true }).first().click();
+  await expect(other.getByRole("alert")).toContainText("Déconnexion non confirmée. L’accès à KONTA reste bloqué jusqu’à sa confirmation. Réessayez.");
+  await expect(other.getByRole("button", { name: "Se connecter" })).toBeDisabled();
   await expect(other.getByRole("button", { name: "Réessayer la déconnexion" })).toBeVisible();
   const marker = await other.evaluate(() => sessionStorage.getItem("konta-pending-logout"));
   expect(marker).toMatch(/^[1-9][0-9]*$/);
   await other.reload();
+  await expect(other.getByRole("alert")).toContainText("Déconnexion non confirmée.");
   await expect(other.getByRole("button", { name: "Se connecter" })).toBeDisabled();
   await expect(other.getByRole("button", { name: "Réessayer la déconnexion" })).toBeVisible();
   await other.unroute("**/api/logout");
   await other.getByRole("button", { name: "Réessayer la déconnexion" }).click();
   await expect(other.getByRole("button", { name: "Se connecter" })).toBeEnabled();
   await expect.poll(() => other.evaluate(() => sessionStorage.getItem("konta-pending-logout"))).toBeNull();
+
+  await other.getByLabel("Adresse e-mail").fill(emails[1]);
+  await other.getByLabel("Mot de passe", { exact: true }).fill(password);
+  await other.getByRole("button", { name: "Se connecter" }).click();
+  await expect(other).toHaveURL(/\/$/);
+  const setItem = await other.evaluateHandle(() => Storage.prototype.setItem);
+  try {
+    await other.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (this === sessionStorage && key === "konta-pending-logout")
+          throw new DOMException("Session storage unavailable", "SecurityError");
+        return original.call(this, key, value);
+      };
+    });
+    await other.route("**/api/logout", (route) => route.abort("failed"));
+    await other.getByRole("button", { name: "Déconnexion", exact: true }).first().click();
+    await expect(other.getByRole("alert")).toContainText("Déconnexion non confirmée.");
+    await expect(other.getByRole("alert")).toContainText("Impossible de sécuriser la déconnexion dans ce navigateur. Évitez de recharger la page et réessayez.");
+    await expect(other.getByRole("button", { name: "Se connecter" })).toBeDisabled();
+    await expect(other.getByRole("button", { name: "Réessayer la déconnexion" })).toBeEnabled();
+  } finally {
+    await other.evaluate((original) => { Storage.prototype.setItem = original; }, setItem);
+    await setItem.dispose();
+    await other.unroute("**/api/logout");
+  }
+  await other.getByRole("button", { name: "Réessayer la déconnexion" }).click();
+  await expect(other.getByRole("button", { name: "Se connecter" })).toBeEnabled();
 });

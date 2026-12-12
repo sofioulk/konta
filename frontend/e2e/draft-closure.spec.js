@@ -86,7 +86,7 @@ test("isolated draft CRUD and explicit stale revision review", async ({ page, co
   expect(created.lignes).toHaveLength(2);
   expect(inspectDraft(created.id)).toEqual(["1\t1\t1", "2"]);
   await expect(page.getByRole("row").filter({ hasText: reference })).toBeVisible();
-  await page.getByRole("button", { name: "Rechercher (Ctrl K)" }).click();
+  await page.getByRole("button", { name: "Rechercher (Ctrl+K ou Commande+K)" }).click();
   await page.getByRole("combobox", { name: "Rechercher une commande" }).fill(reference);
   await expect(page.getByRole("option", { name: new RegExp(reference) })).toBeVisible();
   await page.getByRole("dialog").press("Escape");
@@ -406,7 +406,7 @@ test("linked reversal draft stays separate, editable only as metadata, and valid
   await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
   const originalDraft = await (await createResponse).json();
   await expect(page.getByRole("heading", { name: "Écritures" })).toBeVisible();
-  await page.getByRole("button", { name: "Rechercher (Ctrl K)" }).click();
+  await page.getByRole("button", { name: "Rechercher (Ctrl+K ou Commande+K)" }).click();
   await page.getByRole("combobox", { name: "Rechercher une commande" }).fill(originalRef);
   await page.getByRole("option", { name: new RegExp(originalRef) }).click();
   await expect(page).toHaveURL(new RegExp(`/ecritures/${originalDraft.id}/modifier$`));
@@ -474,7 +474,7 @@ test("linked reversal draft stays separate, editable only as metadata, and valid
   const edited = await edit.json();
   expect(edited.lignes).toEqual(reversal.lignes);
   await expect(page.getByRole("heading", { name: "Écritures" })).toBeVisible();
-  await page.getByRole("button", { name: "Rechercher (Ctrl K)" }).click();
+  await page.getByRole("button", { name: "Rechercher (Ctrl+K ou Commande+K)" }).click();
   await page.getByRole("combobox", { name: "Rechercher une commande" }).fill("Contrepassation corrigée");
   await page.getByRole("option", { name: /Contrepassation corrigée/ }).click();
   await expect(page.getByRole("heading", { name: "Modifier le brouillon de contrepassation" })).toBeVisible();
@@ -524,7 +524,7 @@ test("linked reversal draft stays separate, editable only as metadata, and valid
   await detail.getByRole("button", { name: "OD-000001" }).click();
   await expect(detail).toContainText("Contrepassation validée");
   await detail.getByRole("button", { name: "Fermer" }).click();
-  await page.getByRole("button", { name: "Rechercher (Ctrl K)" }).click();
+  await page.getByRole("button", { name: "Rechercher (Ctrl+K ou Commande+K)" }).click();
   await page.getByRole("combobox", { name: "Rechercher une commande" }).fill(originalRef);
   await page.getByRole("option", { name: new RegExp(originalRef) }).click();
   await expect(detail).toContainText("Contrepassée");

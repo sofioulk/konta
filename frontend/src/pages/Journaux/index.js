@@ -47,7 +47,7 @@ export default function Journaux() {
               <div className="row-between">
                 <span
                   className="journal-code"
-                  style={{ color: journalColor(j.codeJournal) }}
+                  style={{ color: `color-mix(in srgb, ${journalColor(j.codeJournal)} 50%, var(--text))` }}
                 >
                   {j.codeJournal}
                 </span>

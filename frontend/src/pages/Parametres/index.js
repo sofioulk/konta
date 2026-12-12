@@ -162,10 +162,21 @@ function ProfileSettings({ auth, generation }) {
         </form>
         <section className="glass card">
           <h2>Apparence</h2>
-          <div className="segmented" role="radiogroup" aria-label="Thème">
+          <div className="segmented" role="radiogroup" aria-label="Thème"
+            onKeyDown={(event) => {
+              if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+              event.preventDefault();
+              const radios = [...event.currentTarget.querySelectorAll('[role="radio"]')];
+              const index = radios.indexOf(document.activeElement);
+              const direction = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+              const next = radios[(index + direction + radios.length) % radios.length];
+              next.focus();
+              next.click();
+            }}>
             <button
               role="radio"
               aria-checked={theme === "dark"}
+              tabIndex={theme === "dark" ? 0 : -1}
               className={theme === "dark" ? "selected" : ""}
               onClick={() => {
                 if (theme !== "dark") toggle();
@@ -177,6 +188,7 @@ function ProfileSettings({ auth, generation }) {
             <button
               role="radio"
               aria-checked={theme === "light"}
+              tabIndex={theme === "light" ? 0 : -1}
               className={theme === "light" ? "selected" : ""}
               onClick={() => {
                 if (theme !== "light") toggle();

@@ -40,8 +40,8 @@ test("report print metadata, hidden controls and long-page layout", async ({ pag
 
   for (const [path, selector, heading] of [
     ["/journal-comptable", ".journal-book tbody tr.journal-line", "Journal comptable"],
-    ["/grand-livre", ".ledger-grid tbody tr", "Grand livre"],
-    ["/balance-generale", ".balance-page tbody tr", "Balance générale"],
+    ["/grand-livre", ".ledger-grid tbody tr:nth-child(2)", "Grand livre"],
+    ["/balance-generale", ".balance-page tbody tr:not(.zero-row)", "Balance générale"],
   ]) {
     await page.goto(path);
     await expect(page.locator("main.content h1")).toHaveText(heading);
@@ -55,6 +55,13 @@ test("report print metadata, hidden controls and long-page layout", async ({ pag
     await expect(page.locator(".sidebar")).toBeHidden();
     await expect(page.locator(".topbar")).toBeHidden();
     await expect(page.locator(".page-head .actions")).toBeHidden();
+    await expect(page.locator(".mobile-nav")).toBeHidden();
+    await expect(page.locator("thead")).toHaveCSS("display", "table-header-group");
+    await expect(page.locator(".table-wrap")).toHaveCSS("overflow", "visible");
+    if (path === "/balance-generale") {
+      await expect(page.locator("thead th").first()).toHaveCSS("padding", "6px 4px");
+      await expect(page.locator("tbody td").first()).toHaveCSS("padding", "6px 4px");
+    }
 
     // Stress pagination without changing accounting data or report calculations.
     await page.evaluate((rowSelector) => {

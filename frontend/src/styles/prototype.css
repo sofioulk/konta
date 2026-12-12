@@ -76,7 +76,7 @@ p {
 }
 .btn-primary {
   background: var(--gradient);
-  color: var(--white);
+  color: #07080d;
   box-shadow:
     0 8px 24px -8px var(--blob1),
     inset 0 1px 0 var(--hl);
@@ -277,6 +277,10 @@ p {
   gap: 10px;
   padding: 8px 6px;
 }
+.collapsed .user-row {
+  flex-direction: column;
+  padding: 8px 0;
+}
 .avatar {
   width: 32px;
   height: 32px;
@@ -316,8 +320,9 @@ p {
   justify-content: center;
 }
 .topbar {
-  height: 64px;
-  padding: 0 24px;
+  height: auto;
+  min-height: 64px;
+  padding: 12px 24px;
   gap: 10px;
   background: var(--glass2);
   z-index: 15;
@@ -337,6 +342,8 @@ p {
 }
 .top-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 10px;
   margin-left: auto;
@@ -527,6 +534,10 @@ kbd {
   background: var(--green);
   transform-origin: left;
   transition: transform 1s;
+}
+.tax-gauge--neutral,
+.tax-gauge--neutral span {
+  background: var(--surface3);
 }
 .tax-pair {
   display: grid;
