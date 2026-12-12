@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Pencil } from "lucide-react";
+import { Eye, Pencil } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { EntryDetail } from "@/components/accounting/EntryDetail";
@@ -17,6 +17,7 @@ export default function Liste() {
   const code = params.get("journal");
   const [q, setQ] = useState("");
   const status = ["draft", "validated"].includes(params.get("statut")) ? params.get("statut") : "all";
+  const statusLabel = { all: "Toutes", draft: "Brouillons", validated: "Validées" }[status];
   const detailId = params.get("detail");
   const detail = d.ecritures.find((entry) => entry.id === detailId);
   const bounds = periodeVersBornes(periode);
@@ -48,7 +49,7 @@ export default function Liste() {
   return (
     <div className="page entries-page">
       <PageHeader titre="Écritures"
-        description={`${rows.length} écriture${rows.length > 1 ? "s" : ""} · ${periodLabel(periode)} · brouillons et écritures validées`}
+        description={`${rows.length} écriture${rows.length === 1 ? "" : "s"} · ${periodLabel(periode)} · ${statusLabel}`}
       />
       <div className="filters">
         <input className="input" aria-label="Rechercher une écriture"
@@ -69,7 +70,7 @@ export default function Liste() {
       </div>
       <div className="glass table-wrap">
         <table>
-          <thead><tr><th>Date comptable</th><th>Identification</th><th>Pièce</th><th>Journal</th><th>Libellé</th><th>Statut</th><th>Débit</th><th>Crédit</th><th /></tr></thead>
+          <thead><tr><th>Date comptable</th><th>Identification</th><th>Pièce</th><th>Journal</th><th>Libellé</th><th>Statut</th><th>Débit</th><th>Crédit</th><th scope="col" className="entry-actions-column" data-noprint>Actions</th></tr></thead>
           <tbody>{rows.map((e) => {
             const j = d.journaux.find((x) => x.id === e.journalId);
             let t, erreurTotaux;
@@ -78,7 +79,8 @@ export default function Liste() {
             const draft = e.validatedAt === null;
             return <tr key={e.id}>
               <td className="mono">{formatDate(e.dateEcriture)}</td>
-              <td><button className="text-btn mono" onClick={() => showDetail(e.id)}>{identificationEcriture(e, j)}</button></td>
+              <td><button type="button" className="text-btn mono entry-detail-link" aria-haspopup="dialog"
+                onClick={() => showDetail(e.id)}>{identificationEcriture(e, j)}</button></td>
               <td>{e.referencePiece ?? "—"}</td>
               <td><span className="journal-badge" style={{ color: journalColor(j?.codeJournal ?? "") }}>{j?.codeJournal}</span></td>
               <td>{e.libelleEcriture}<small className="muted block">{e.lignes.length} lignes</small></td>
@@ -89,8 +91,14 @@ export default function Liste() {
                 <td className="mono">{formatAmount(t.debitCentimes)}</td>
                 <td className="mono">{formatAmount(t.creditCentimes)}</td>
               </>}
-              <td>{draft && <Link className="icon-btn" aria-label={`Modifier le brouillon ${e.id}`}
-                to={`/ecritures/${e.id}/modifier`}><Pencil size={16} /></Link>}</td>
+              <td className="entry-actions-column" data-noprint><div className="entry-actions">
+                <button type="button" className="icon-btn" aria-haspopup="dialog"
+                  aria-label={`Voir les détails de l’écriture ${e.id}`} title={`Voir les détails de l’écriture ${e.id}`}
+                  onClick={() => showDetail(e.id)}><Eye size={16} aria-hidden="true" /></button>
+                {draft && <Link className="icon-btn" aria-label={`Modifier le brouillon ${e.id}`}
+                  title={`Modifier le brouillon ${e.id}`}
+                  to={`/ecritures/${e.id}/modifier`}><Pencil size={16} aria-hidden="true" /></Link>}
+              </div></td>
             </tr>;
           })}</tbody>
         </table>

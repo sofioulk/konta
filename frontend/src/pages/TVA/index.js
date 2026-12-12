@@ -54,6 +54,7 @@ function StoredSnapshot({ snapshot, company }) {
       <p>Devise : dirham marocain (MAD)</p>
       <p className="print-only">Imprimé le <time data-print-time /></p>
       <Amounts snapshot={snapshot} />
+      <p className="muted">Récapitulatif comptable — ne vaut pas déclaration fiscale.</p>
     </article>
   );
 }

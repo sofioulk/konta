@@ -157,13 +157,26 @@ export async function requireIsolatedLiveTestTarget() {
   if (configState !== "uncached")
     refuse("cached Laravel configuration is not allowed for live tests.");
 
+  const probeUrl = new URL("/src/services/api/httpClient.js", frontend);
+  const probeStarted = Date.now();
+  const unavailable = (stage, details) => refuse("the isolated frontend is unavailable. " + JSON.stringify({
+    method: "GET", endpoint: probeUrl.origin + probeUrl.pathname,
+    startedAt: new Date(probeStarted).toISOString(), elapsedMs: Date.now() - probeStarted,
+    stage, ...details,
+  }));
+  let response;
+  try {
+    response = await fetch(probeUrl);
+  } catch (error) {
+    unavailable("connection", { errorName: error?.name ?? null, errorCode: error?.cause?.code ?? error?.code ?? null });
+  }
+  if (!response.ok)
+    unavailable("http-response", { status: response.status, statusText: response.statusText, contentType: response.headers.get("content-type") });
   let servedFrontend;
   try {
-    const response = await fetch(new URL("/src/services/api/httpClient.js", frontend));
-    if (!response.ok) refuse("the isolated frontend is unavailable.");
     servedFrontend = await response.text();
-  } catch {
-    refuse("the isolated frontend is unavailable.");
+  } catch (error) {
+    unavailable("response-body", { status: response.status, errorName: error?.name ?? null, errorCode: error?.cause?.code ?? error?.code ?? null });
   }
   verifyServedFrontend(servedFrontend, api.origin);
 

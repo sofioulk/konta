@@ -307,9 +307,9 @@ export function AppShell() {
             <div style={contentBlocked ? { display: "none" } : undefined} inert={contentBlocked ? true : undefined}
               aria-hidden={contentBlocked}>
             <div className="print-heading">
-              KONTA — {current?.label}
+              KONTA — {loc.pathname === "/balance-generale" ? "Balance générale" : current?.label}
               <p>
-                {auth.utilisateur?.nomEntreprise || "Entreprise non renseignée"} · {periodLabel(periode)} · MAD (DH) · Document comptable · KONTA
+                {auth.utilisateur?.nomEntreprise || "Entreprise non renseignée"} · {periodLabel(periode)} · MAD (DH) · Document comptable
               </p>
               <p>Imprimé le <time data-print-time /></p>
             </div>

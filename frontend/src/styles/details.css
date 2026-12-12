@@ -622,6 +622,23 @@ body {
   font-size: 13.5px;
   font-weight: 500;
 }
+@media screen {
+  .entries-page td .entry-detail-link {
+    color: var(--violet-t);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.entries-page .entry-actions-column {
+  width: 100px;
+  text-align: right;
+  white-space: nowrap;
+}
+.entries-page .entry-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 .entries-page th:nth-child(7),
 .entries-page th:nth-child(8),
 .entries-page td:nth-child(7):not([colspan]),

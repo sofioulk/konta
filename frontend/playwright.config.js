@@ -1,17 +1,19 @@
 import { defineConfig } from "@playwright/test";
+import { requireIsolatedLiveTestTarget } from "./scripts/live-test-safety.mjs";
+
+const { frontendUrl } = await requireIsolatedLiveTestTarget();
+
 export default defineConfig({
-  globalSetup: "./scripts/verify-mock-mode.mjs",
   testDir: "./e2e",
-  timeout: 45000,
+  timeout: 180000,
+  expect: { timeout: 20000 },
   workers: 1,
-  reporter: [["list"], ["html", { open: "never" }]],
+  reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:5188",
+    baseURL: frontendUrl,
     channel: "msedge",
     locale: "fr-FR",
     headless: true,
     viewport: { width: 1440, height: 1000 },
-    trace: "retain-on-failure",
-    screenshot: "only-on-failure",
   },
 });

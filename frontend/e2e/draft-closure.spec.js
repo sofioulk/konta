@@ -139,7 +139,7 @@ test("isolated draft CRUD and explicit stale revision review", async ({ page, co
   expect(inspectDraft(created.id)).toEqual(["0\t0\t0", "0"]);
 });
 
-test("new account protection preserves an editable label after conflict", async ({ page, context }) => {
+test("new account protection preserves an editable label after conflict", async ({ page, context }, testInfo) => {
   await requireIsolatedLiveTestTarget();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/inscription");
@@ -159,17 +159,93 @@ test("new account protection preserves an editable label after conflict", async 
   await page.getByLabel("Libellé du compte").fill("Libellé conservé");
 
   const other = await context.newPage();
-  await other.goto("/ecritures/nouvelle");
-  await other.getByLabel("Libellé", { exact: true }).fill("Référence temporaire du compte");
-  for (const [line, number] of [[1, "8123"], [2, "7111"]]) {
-    await other.getByRole("combobox", { name: `Compte ligne ${line}` }).fill(number);
-    await other.getByRole("listbox", { name: `Compte ligne ${line}` })
-      .getByRole("option", { name: new RegExp(`^${number}\\b`) }).click();
+  const requests = new Map();
+  const browserErrors = [];
+  let collecting = true;
+  const onRequest = (request) => {
+    if ((request.method() === "POST" && request.url() === `${process.env.API_URL}/api/ecritures`) ||
+        (request.method() === "GET" && request.url() === `${process.env.API_URL}/api/registre`)) {
+      requests.set(request, { method: request.method(), endpoint: new URL(request.url()).pathname,
+        startedAt: new Date().toISOString(), state: "pending", status: null, code: null });
+    }
+  };
+  const onResponse = (response) => {
+    const summary = requests.get(response.request());
+    if (summary) Object.assign(summary, { state: "http-response", status: response.status() });
+  };
+  const onFinished = async (request) => {
+    const summary = requests.get(request);
+    if (!summary) return;
+    summary.finishedAt = new Date().toISOString();
+    if (request.method() !== "POST") return;
+    summary.bodyRead = "pending";
+    try {
+      const response = await request.response();
+      const body = await response.json();
+      if (!collecting) return;
+      summary.bodyRead = "complete";
+      summary.code = typeof body.code === "string" ? body.code : null;
+      summary.validationErrors = body.errors ?? null;
+      if (response.status() === 201) summary.entry = {
+        id: body.id, validatedAt: body.validatedAt, numeroEcriture: body.numeroEcriture,
+        lineCount: Array.isArray(body.lignes) ? body.lignes.length : null,
+      };
+    } catch { if (collecting) summary.bodyRead = "unavailable"; }
+  };
+  const onFailed = (request) => {
+    const summary = requests.get(request);
+    if (summary) Object.assign(summary, { state: "transport-failure", failure: request.failure()?.errorText ?? null });
+  };
+  const onPageError = (error) => browserErrors.push({ name: error.name, message: error.message });
+  other.on("request", onRequest);
+  other.on("response", onResponse);
+  other.on("requestfinished", onFinished);
+  other.on("requestfailed", onFailed);
+  other.on("pageerror", onPageError);
+  try {
+    await other.goto("/ecritures/nouvelle");
+    await other.getByLabel("Libellé", { exact: true }).fill("Référence temporaire du compte");
+    for (const [line, number] of [[1, "8123"], [2, "7111"]]) {
+      await other.getByRole("combobox", { name: `Compte ligne ${line}` }).fill(number);
+      await other.getByRole("listbox", { name: `Compte ligne ${line}` })
+        .getByRole("option", { name: new RegExp(`^${number}\\b`) }).click();
+    }
+    await other.getByLabel("Débit ligne 1").fill("1");
+    await other.getByLabel("Crédit ligne 2").fill("1");
+    await other.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+    await expect(other.getByRole("heading", { name: "Écritures" })).toBeVisible();
+  } catch (error) {
+    try {
+      const tabState = (tab) => tab.evaluate(() => {
+        const visible = (element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden";
+        const text = (selector) => [...document.querySelectorAll(selector)].filter(visible).map((element) => element.textContent.trim());
+        const focused = document.activeElement;
+        return {
+          headings: text("main h1, main h2"), alerts: text('[role="alert"]'),
+          statuses: text('[role="status"]'), fieldErrors: text("main .field-error"),
+          invalidFields: [...document.querySelectorAll('main [aria-invalid="true"]')].filter(visible).map((element) => element.id || element.getAttribute("aria-label")),
+          submitDisabled: document.querySelector('button[aria-label="Enregistrer l’écriture"]')?.disabled ?? null,
+          journal: document.querySelector('select[aria-label="Journal"]')?.value ?? null,
+          accounts: [...document.querySelectorAll('input[role="combobox"][aria-label^="Compte ligne"]')].map((element) => element.value),
+          focusedElement: focused?.id || focused?.getAttribute("aria-label") || focused?.tagName,
+          visibility: document.visibilityState, hasFocus: document.hasFocus(),
+          reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+        };
+      }).then((state) => ({ url: tab.url(), ...state }), () => ({ url: tab.url(), state: "unavailable" }));
+      await testInfo.attach("account-conflict-diagnostics", { contentType: "application/json",
+        body: JSON.stringify({ requests: [...requests.values()],
+          entryPostObserved: [...requests.values()].some((request) => request.method === "POST"),
+          browserErrors, originalTab: await tabState(page), entryTab: await tabState(other) }, null, 2) });
+    } catch { /* Diagnostics must never replace the original failure. */ }
+    throw error;
+  } finally {
+    collecting = false;
+    other.off("request", onRequest);
+    other.off("response", onResponse);
+    other.off("requestfinished", onFinished);
+    other.off("requestfailed", onFailed);
+    other.off("pageerror", onPageError);
   }
-  await other.getByLabel("Débit ligne 1").fill("1");
-  await other.getByLabel("Crédit ligne 2").fill("1");
-  await other.getByRole("button", { name: "Enregistrer l’écriture" }).click();
-  await expect(other.getByRole("heading", { name: "Écritures" })).toBeVisible();
   await other.close();
 
   const conflictResponse = page.waitForResponse((response) => response.url().includes("/api/comptes/") && response.request().method() === "PUT");
@@ -226,7 +302,7 @@ test("ordinary draft requires a document, explicit validation and stale revision
   const detail = page.getByRole("dialog");
   await expect(detail).toContainText("la référence de pièce et la date de pièce");
   await expect(detail.getByRole("button", { name: "Valider l’écriture" })).toHaveCount(0);
-  await detail.getByRole("button", { name: "Compléter la pièce" }).click();
+  await detail.getByRole("button", { name: "Renseigner les informations de la pièce", exact: true }).click();
   const documentReference = `VAL-${Date.now()}`;
   const documentDate = new Intl.DateTimeFormat("fr-FR", {
     timeZone: "Africa/Casablanca", day: "2-digit", month: "2-digit", year: "numeric",
@@ -379,7 +455,7 @@ test("linked reversal draft stays separate, editable only as metadata, and valid
   await expect(page.locator(".journal-card").filter({ hasText: "Opérations diverses" })).toContainText("0 écriture");
 
   await page.goto(`/ecritures?detail=${reversal.id}`);
-  await detail.getByRole("button", { name: "Compléter la pièce" }).click();
+  await detail.getByRole("button", { name: "Renseigner les informations de la pièce", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Modifier le brouillon de contrepassation" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Compte ligne 1" })).toBeDisabled();
   await expect(page.getByLabel("Crédit ligne 1")).toBeDisabled();

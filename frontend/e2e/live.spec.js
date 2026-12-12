@@ -14,36 +14,50 @@ test("navigateur réel : inscription, écriture persistée, balance et TVA", asy
   await page.goto("/inscription");
   await page.getByLabel("Nom complet").fill("Intégration Navigateur");
   await page.getByLabel("Adresse e-mail").fill(`browser-${Date.now()}@example.ma`);
-  await page.getByLabel("Mot de passe", { exact: true }).fill("Konta123!");
+  await page.getByLabel("Mot de passe", { exact: true }).fill("KontaSecure2026!");
+  await page.getByLabel("Confirmer le mot de passe").fill("KontaSecure2026!");
   await page.getByRole("button", { name: "Créer mon espace" }).click();
   await expect(page.getByRole("heading", { name: "Bonjour, Intégration" })).toBeVisible({ timeout: 20000 });
   await page.getByRole("link", { name: "Écritures", exact: true }).first().click();
-  await page.getByRole("link", { name: "Nouvelle écriture" }).click();
-  await page.getByRole("button", { name: "Remplir un exemple" }).click();
-  await page.getByLabel("Référence", { exact: true }).fill("BQ-LIVE-BROWSER");
+  await page.locator(".topbar").getByRole("button", { name: "Nouvelle écriture", exact: true }).click();
+  await page.getByRole("button", { name: "Préremplir avec un exemple" }).click();
+  await page.getByLabel("Référence de pièce", { exact: true }).fill("BQ-LIVE-BROWSER");
+  await page.getByLabel("Date de pièce", { exact: true }).fill(await page.getByLabel("Date comptable", { exact: true }).inputValue());
   await page.getByRole("button", { name: "Enregistrer l’écriture", exact: true }).click();
-  await expect(page.getByRole("button", { name: "BQ-LIVE-BROWSER", exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("row").filter({ hasText: "BQ-LIVE-BROWSER" })).toBeVisible({ timeout: 20000 });
   await page.reload();
-  await expect(page.getByRole("button", { name: "BQ-LIVE-BROWSER", exact: true })).toBeVisible({ timeout: 20000 });
+  const draft = page.getByRole("row").filter({ hasText: "BQ-LIVE-BROWSER" });
+  await expect(draft).toBeVisible({ timeout: 20000 });
+  await draft.getByRole("button").first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Valider l’écriture" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirmer la validation" }).click();
+  await expect(page.getByRole("row").filter({ hasText: "BQ-LIVE-BROWSER" })).toContainText("Validée");
   await page.getByRole("link", { name: "Balance", exact: true }).click();
-  await expect(page.getByText("Balance équilibrée")).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  try {
+    await expect(page.getByText("Équilibre global : équilibré", { exact: false })).toBeVisible();
+  } finally {
+    await page.emulateMedia({ media: "screen" });
+  }
+  await expect(page.getByRole("row").filter({ hasText: "3421" })).toContainText("1 200,00");
   await page.getByRole("link", { name: "TVA", exact: true }).click();
-  await expect(page.getByText("Calcul indicatif basé sur les mouvements comptables enregistrés.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Calcul fondé sur les écritures validées.", { exact: false })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test("navigateur réel : CRUD, contrôles, rapports, instantané et profil", async ({ page }) => {
+test("navigateur réel : CRUD, contrôles, rapports, récapitulatif et profil", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: "reduce" });
   const email = `workflow-${Date.now()}@example.ma`;
-  const password = "Konta123!";
+  const password = "KontaSecure2026!";
   const reference = `BQ-UI-${Date.now()}`;
 
   await page.goto("/inscription");
   await page.getByLabel("Nom complet").fill("Parcours Intégration");
   await page.getByLabel("Adresse e-mail").fill(email);
   await page.getByLabel("Mot de passe", { exact: true }).fill(password);
+  await page.getByLabel("Confirmer le mot de passe").fill(password);
   await page.getByRole("button", { name: "Créer mon espace" }).click();
   await expect(page.getByRole("heading", { name: "Bonjour, Parcours" })).toBeVisible({ timeout: 20000 });
 
@@ -58,6 +72,9 @@ test("navigateur réel : CRUD, contrôles, rapports, instantané et profil", asy
   await page.getByRole("dialog").getByRole("button", { name: "Enregistrer" }).click();
   expect((await duplicateRequest).status()).toBe(422);
   await expect(page.getByLabel("Numéro de compte")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByLabel("Numéro de compte")).toBeFocused();
+  await expect(page.getByLabel("Numéro de compte")).toHaveValue("5141");
+  await expect(page.getByLabel("Libellé du compte")).toHaveValue("Doublon");
   await page.getByLabel("Numéro de compte").fill("8899");
   await page.getByLabel("Libellé du compte").fill("Compte temporaire");
   await page.getByRole("dialog").getByRole("button", { name: "Enregistrer" }).click();
@@ -74,9 +91,9 @@ test("navigateur réel : CRUD, contrôles, rapports, instantané et profil", asy
   await expect(page.getByRole("button", { name: "Détail 8899" })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Écritures", exact: true }).first().click();
-  await page.getByRole("link", { name: "Nouvelle écriture" }).click();
+  await page.locator(".topbar").getByRole("button", { name: "Nouvelle écriture", exact: true }).click();
   await page.getByRole("combobox", { name: "Journal" }).selectOption({ label: "BQ — Banque" });
-  await page.getByLabel("Référence", { exact: true }).fill(reference);
+  await page.getByLabel("Référence de pièce", { exact: true }).fill(reference);
   await page.getByLabel("Libellé", { exact: true }).fill("Encaissement client avec TVA");
   await page.getByRole("button", { name: "Ajouter une ligne" }).click();
   for (const [line, number] of [[1, "5141"], [2, "7111"], [3, "4455"]]) {
@@ -92,19 +109,17 @@ test("navigateur réel : CRUD, contrôles, rapports, instantané et profil", asy
   await page.getByLabel("Crédit ligne 2").fill("1000");
   await expect(page.locator(".balance-summary")).toContainText("Écriture équilibrée");
   await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
-  await expect(page.getByRole("button", { name: reference, exact: true })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: reference })).toBeVisible();
   await page.getByLabel("Rechercher une écriture").fill(reference);
   await expect(page.getByRole("row").filter({ hasText: reference })).toBeVisible();
   await page.getByLabel("Rechercher une écriture").fill("introuvable");
-  await expect(page.getByText("Aucune écriture ne correspond à ces critères.")).toBeVisible();
+  await expect(page.getByText("Aucune écriture ne correspond aux filtres.")).toBeVisible();
   await page.getByRole("button", { name: "Réinitialiser les filtres" }).click();
 
   await page.getByRole("link", { name: "Journaux", exact: true }).first().click();
-  await expect(page.getByRole("button", { name: /BQ.*1 écriture/ })).toBeVisible();
-  await page.getByRole("button", { name: /BQ.*1 écriture/ }).click();
-  await expect(page.getByRole("button", { name: reference, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /BQ.*0 écriture/ })).toBeVisible();
   await page.getByRole("link", { name: "Journal comptable", exact: true }).first().click();
-  await expect(page.getByRole("button", { name: new RegExp(reference) })).toBeVisible();
+  await expect(page.getByText("Aucune écriture validée pour cette période.")).toBeVisible();
   await page.evaluate(() => {
     window.__printCalled = false;
     window.print = () => { window.__printCalled = true; };
@@ -114,26 +129,28 @@ test("navigateur réel : CRUD, contrôles, rapports, instantané et profil", asy
   const currentPeriod = await page.getByRole("combobox", { name: "Période" }).inputValue();
   const otherPeriod = `${currentPeriod.slice(0, 5)}${currentPeriod.endsWith("-01") ? "02" : "01"}`;
   await page.getByRole("combobox", { name: "Période" }).selectOption(otherPeriod);
-  await expect(page.getByText("Aucune écriture sur la période.")).toBeVisible();
+  await expect(page.getByText("Aucune écriture validée pour cette période.")).toBeVisible();
   await page.getByRole("combobox", { name: "Période" }).selectOption(currentPeriod);
-  await expect(page.getByRole("button", { name: new RegExp(reference) })).toBeVisible();
+  await expect(page.getByText("Aucune écriture validée pour cette période.")).toBeVisible();
   await page.getByRole("link", { name: "Balance", exact: true }).first().click();
-  await expect(page.getByText("Balance équilibrée")).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: "5141" })).toContainText("1 200,00");
+  await expect(page.getByText("aucune activité comptable ni solde initial", { exact: false })).toBeVisible();
   await page.getByRole("link", { name: "Grand livre", exact: true }).first().click();
   await page.getByRole("combobox", { name: "Compte", exact: true }).selectOption({ label: "5141 — Banque" });
-  await expect(page.getByRole("row").filter({ hasText: reference })).toContainText("1 200,00");
+  await expect(page.getByText("Aucun mouvement pour ce compte sur la période.")).toBeVisible();
 
   await page.getByRole("link", { name: "TVA", exact: true }).first().click();
-  await page.getByRole("button", { name: "Générer un instantané TVA" }).click();
+  await page.getByRole("button", { name: "Enregistrer un récapitulatif TVA" }).click();
   await page.getByRole("button", { name: "Confirmer et enregistrer" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Fermer" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Instantané TVA enregistré." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Récapitulatif TVA enregistré." })).toBeVisible();
   await page.reload();
   await expect(page.locator(".snapshot-row")).toHaveCount(1);
 
   await page.getByRole("link", { name: "Écritures", exact: true }).first().click();
-  await page.getByRole("link", { name: `Modifier ${reference}` }).click();
+  const draftId = await page.getByRole("row").filter({ hasText: reference })
+    .getByRole("link", { name: /Modifier le brouillon/ }).getAttribute("href");
+  expect(draftId).toMatch(/\/ecritures\/\d+\/modifier$/);
+  await page.goto(draftId);
   await page.getByLabel("Libellé", { exact: true }).fill("Encaissement modifié");
   await page.getByLabel("Débit ligne 1").fill("1500");
   await page.getByLabel("Crédit ligne 2").fill("1300");
@@ -142,13 +159,13 @@ test("navigateur réel : CRUD, contrôles, rapports, instantané et profil", asy
   await expect(page.getByRole("row").filter({ hasText: reference })).toContainText("1 500,00");
   await page.reload();
   await expect(page.getByRole("row").filter({ hasText: reference })).toContainText("Encaissement modifié");
-  await page.getByRole("button", { name: reference, exact: true }).click();
+  await page.getByRole("row").filter({ hasText: reference }).getByRole("button").first().click();
   await page.getByRole("dialog").getByRole("button", { name: "Supprimer", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Confirmer" }).click();
-  await expect(page.getByRole("button", { name: reference, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("row").filter({ hasText: reference })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Paramètres" }).first().click();
-  await page.getByLabel("Nom", { exact: true }).fill("Profil Vérifié");
+  await page.getByLabel("Nom complet", { exact: true }).fill("Profil Vérifié");
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Profil enregistré" })).toBeVisible();
   await page.getByRole("radio", { name: "Clair" }).click();
@@ -178,16 +195,17 @@ test.describe("navigation mobile réelle", () => {
     await page.goto("/inscription");
     await page.getByLabel("Nom complet").fill("Mobile Intégration");
     await page.getByLabel("Adresse e-mail").fill(`mobile-${Date.now()}@example.ma`);
-    await page.getByLabel("Mot de passe", { exact: true }).fill("Konta123!");
+    await page.getByLabel("Mot de passe", { exact: true }).fill("KontaSecure2026!");
+    await page.getByLabel("Confirmer le mot de passe").fill("KontaSecure2026!");
     await page.getByRole("button", { name: "Créer mon espace" }).click();
     await expect(page.getByRole("heading", { name: "Bonjour, Mobile" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Navigation mobile" })).toBeVisible();
     await page.locator(".mobile-fab").click();
-    await page.getByRole("button", { name: "Remplir un exemple" }).click();
+    await page.getByRole("button", { name: "Préremplir avec un exemple" }).click();
     const reference = `BQ-MOBILE-${Date.now()}`;
-    await page.getByLabel("Référence", { exact: true }).fill(reference);
+    await page.getByLabel("Référence de pièce", { exact: true }).fill(reference);
     await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
-    await expect(page.getByRole("button", { name: reference, exact: true })).toBeVisible();
+    await expect(page.getByRole("row").filter({ hasText: reference })).toBeVisible();
     await page.getByRole("navigation", { name: "Navigation mobile" })
       .getByRole("button", { name: "Plus" }).click();
     await page.getByRole("dialog", { name: "Plus" })
@@ -237,8 +255,11 @@ test("COR-2 : sessions croisées et reprise de déconnexion après rechargement"
     const { http } = await import("/src/services/api/httpClient.js");
     const results = [];
     // First read exercises the real client's automatically supplied owner header.
-    try { await http.get("/api/registre"); } catch (error) {
-      results.push({ status: error.statut, code: error.donnees?.code });
+    try {
+      const response = await http.get("/api/registre");
+      results.push({ method: "get", endpoint: "/api/registre", status: response.status, code: response.data?.code ?? null });
+    } catch (error) {
+      results.push({ method: "get", endpoint: "/api/registre", status: error.statut ?? null, code: error.donnees?.code ?? null });
     }
     // Keep the original intended identity after the first conflict closes local access.
     for (const [method, url, data] of [
@@ -249,12 +270,23 @@ test("COR-2 : sessions croisées et reprise de déconnexion après rechargement"
         tvaFactureeAttendueCentimes: 0, tvaRecuperableAttendueCentimes: 0 }],
       ["post", "/api/logout"],
     ]) {
-      try { await http.request({ method, url, data, headers: { "X-Konta-Expected-User": staleId } }); }
-      catch (error) { results.push({ status: error.statut, code: error.donnees?.code }); }
+      try {
+        const response = await http.request({ method, url, data, headers: { "X-Konta-Expected-User": staleId } });
+        results.push({ method, endpoint: url, status: response.status, code: response.data?.code ?? null });
+      } catch (error) {
+        results.push({ method, endpoint: url, status: error.statut ?? null, code: error.donnees?.code ?? null });
+      }
     }
     return results;
   }, { staleId: first.id });
-  expect(rejected).toEqual(Array.from({ length: 6 }, () => ({ status: 409, code: "SESSION_CHANGED" })));
+  expect(rejected).toEqual([
+    ["get", "/api/registre"],
+    ["get", "/api/declarations-tva"],
+    ["patch", "/api/user"],
+    ["post", "/api/comptes"],
+    ["post", "/api/declarations-tva"],
+    ["post", "/api/logout"],
+  ].map(([method, endpoint]) => ({ method, endpoint, status: 409, code: "SESSION_CHANGED" })));
   await expect(page.getByRole("button", { name: "Continuer avec le compte connecté" })).toBeVisible();
   await expect(page.getByText("COR2 Alpha", { exact: true })).toHaveCount(0);
 

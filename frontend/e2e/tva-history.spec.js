@@ -96,7 +96,7 @@ const generated = {
   periodeFin: `${month}-${lastDay}`,
 };
 const generateButton = (page) =>
-  page.getByRole("button", { name: "Générer un instantané TVA", exact: true });
+  page.getByRole("button", { name: "Enregistrer un récapitulatif TVA", exact: true });
 async function confirm(page) {
   await generateButton(page).click();
   await page.getByRole("button", { name: "Confirmer et enregistrer" }).click();
@@ -137,7 +137,7 @@ test("TVA history displays the exact stored period and signed amounts", async ({
     page.getByText("Récapitulatif du 15/11/2025 au 28/02/2026"),
   ).toBeVisible();
   await expect(page.locator(".snapshot-row")).toContainText(
-    /Écart net indicatif\s+-7,00/,
+    /Solde net de TVA\s+-7,00/,
   );
   await expect(generateButton(page)).toBeEnabled();
   await page.getByRole("button", { name: "Consulter", exact: true }).click();
@@ -150,7 +150,7 @@ test("TVA history displays the exact stored period and signed amounts", async ({
       window.__printed = true;
     };
   });
-  await detail.getByRole("button", { name: "Imprimer cet instantané" }).click();
+  await detail.getByRole("button", { name: "Imprimer le récapitulatif" }).click();
   expect(await page.evaluate(() => window.__printed)).toBe(true);
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".tva-print-document")).toBeVisible();
@@ -194,11 +194,11 @@ test("signed preview, exact confirmation, submission lock and repeat snapshots",
     });
   await expect.poll(() => posts).toBe(1);
   await expect(
-    page.getByRole("button", { name: "Génération en cours…" }),
+    page.getByRole("button", { name: "Enregistrement en cours…" }),
   ).toBeDisabled();
   release();
   await expect(
-    page.getByRole("status").filter({ hasText: "Instantané TVA enregistré." }),
+    page.getByRole("status").filter({ hasText: "Récapitulatif TVA enregistré." }),
   ).toBeVisible();
   await expect(page.locator(".snapshot-row")).toHaveCount(1);
   await page
@@ -251,10 +251,10 @@ test("changed server preview refreshes the register and requires new confirmatio
   await expect(
     page
       .getByRole("status")
-      .filter({ hasText: "prévisualisation TVA a changé" }),
+      .filter({ hasText: "Le calcul de TVA a changé" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("region", { name: "Prévisualisation mensuelle TVA" }),
+    page.getByRole("region", { name: "Aperçu du calcul TVA" }),
   ).toContainText("-7,00 DH");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(posts).toBe(1);
@@ -281,7 +281,7 @@ for (const outcome of ["network", "server", "timeout", "invalid"]) {
     await page.goto("/tva");
     await confirm(page);
     await expect(
-      page.getByText("Résultat de génération incertain.", { exact: false }),
+      page.getByText("Enregistrement non confirmé.", { exact: false }),
     ).toBeVisible();
     await expect(generateButton(page)).toBeDisabled();
     await page
@@ -290,16 +290,16 @@ for (const outcome of ["network", "server", "timeout", "invalid"]) {
       .click();
     await page.getByRole("link", { name: "TVA", exact: true }).first().click();
     await expect(
-      page.getByText("Résultat de génération incertain.", { exact: false }),
+      page.getByText("Enregistrement non confirmé.", { exact: false }),
     ).toBeVisible();
     await expect(generateButton(page)).toBeDisabled();
-      await page.reload();
-      await expect(
-        page.getByText("Résultat de génération incertain.", { exact: false }),
-      ).toBeVisible();
-      await expect(generateButton(page)).toBeDisabled();
+    await page.reload();
+    await expect(
+      page.getByText("Un enregistrement précédent doit être vérifié.", { exact: false }),
+    ).toBeVisible();
+    await expect(generateButton(page)).toBeDisabled();
     await page
-      .getByRole("button", { name: "Actualiser pour vérifier", exact: true })
+      .getByRole("button", { name: "Actualiser les données et l’historique", exact: true })
       .click();
     await expect(
       page.getByRole("button", {
@@ -347,12 +347,55 @@ test("saved snapshot success remains distinct from a failed history refresh", as
   await expect(
     page
       .getByRole("status")
-      .filter({ hasText: "Instantané TVA enregistré. L’historique" }),
+      .filter({ hasText: "Récapitulatif enregistré. L’historique" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("alert").filter({ hasText: "Historique non actualisé" }),
+    page.getByRole("alert").filter({ hasText: "L’historique affiché n’est pas à jour" }),
   ).toBeVisible();
   await expect(page.locator(".snapshot-row")).toHaveCount(1);
+});
+
+test("a late pre-save history response cannot replace the refreshed snapshot", async ({ page }) => {
+  const saved = {
+    ...generated,
+    tvaCollecteeCentimes: 0,
+    tvaDeductibleCentimes: 0,
+    montantNetCentimes: 0,
+  };
+  let releaseOldHistory;
+  let firstRequest;
+  let reads = 0;
+  const oldHistory = new Promise((resolve) => { releaseOldHistory = resolve; });
+  await page.route(`${api}/api/declarations-tva`, async (route) => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({
+        periodeDebut: saved.periodeDebut,
+        periodeFin: saved.periodeFin,
+        tvaFactureeAttendueCentimes: 0,
+        tvaRecuperableAttendueCentimes: 0,
+      });
+      return route.fulfill({ status: 201, json: saved });
+    }
+    if (++reads === 1) {
+      firstRequest = route.request();
+      await oldHistory;
+      return route.fulfill({ json: [] });
+    }
+    return route.fulfill({ json: [saved] });
+  });
+
+  await page.goto("/tva");
+  await expect(page.getByText("Chargement de l’historique…")).toBeVisible();
+  await confirm(page);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Fermer" }).click();
+  await expect(page.locator(".snapshot-row")).toHaveCount(1);
+  const lateResponse = page.waitForResponse((response) => response.request() === firstRequest);
+  releaseOldHistory();
+  await lateResponse;
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.locator(".snapshot-row")).toHaveCount(1);
+  await expect(page.locator(".snapshot-row")).toContainText("Récapitulatif du");
 });
 
 for (const source of [
@@ -394,11 +437,11 @@ for (const source of [
     await page.goto("/tva");
     await expect(generateButton(page)).toBeDisabled();
     const preview = page.getByRole("region", {
-      name: "Prévisualisation mensuelle TVA",
+      name: "Aperçu du calcul TVA",
     });
     await expect(preview.getByRole("alert")).toBeVisible();
     await expect(
-      preview.getByText("Montants nuls vérifiés", { exact: false }),
+      preview.getByText("TVA calculée : 0,00 DH", { exact: false }),
     ).toHaveCount(0);
     if (source === "limit")
       await expect(preview).toContainText("Limite monétaire");
@@ -418,16 +461,16 @@ test("fresh zero movements and a failed history refresh have distinct states", a
   );
   await page.goto("/tva");
   await expect(
-    page.getByText("Aucune écriture validée sur ce mois.", { exact: false }),
+    page.getByText("Aucune écriture validée pour cette période.", { exact: false }),
   ).toBeVisible();
   await expect(generateButton(page)).toBeEnabled();
-  await expect(page.getByText("Aucun instantané enregistré.")).toBeVisible();
+  await expect(page.getByText("Aucun récapitulatif enregistré.")).toBeVisible();
   fail = true;
   await page.getByRole("button", { name: "Actualiser l’historique" }).click();
   await expect(
-    page.getByText("Historique non actualisé", { exact: false }),
+    page.getByText("L’historique affiché n’est pas à jour", { exact: false }),
   ).toBeVisible();
-  await expect(page.getByText("Aucun instantané enregistré.")).toHaveCount(0);
+  await expect(page.getByText("Aucun récapitulatif enregistré.")).toHaveCount(0);
 });
 
 test("a session conflict is never treated as a changed TVA preview", async ({
@@ -449,7 +492,7 @@ test("a session conflict is never treated as a changed TVA preview", async ({
   const initialReads = reads;
   await confirm(page);
   await expect(
-    page.getByText("La prévisualisation TVA a changé", { exact: false }),
+    page.getByText("Le calcul de TVA a changé", { exact: false }),
   ).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(posts).toBe(1);
@@ -464,8 +507,8 @@ test("TVA history refuses a response belonging to another workspace", async ({
   );
   await page.goto("/tva");
   await expect(page.getByRole("alert")).toContainText(
-    "propriétaire de l’historique TVA",
+    "Impossible de vérifier votre historique TVA.",
   );
   await expect(page.locator(".snapshot-row")).toHaveCount(0);
-  await expect(page.getByText("Aucun instantané enregistré.")).toHaveCount(0);
+  await expect(page.getByText("Aucun récapitulatif enregistré.")).toHaveCount(0);
 });
