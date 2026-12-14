@@ -43,7 +43,7 @@ export function AccountCombobox({
         role="combobox"
         aria-label={label}
         aria-invalid={Boolean(error)}
-        aria-describedby={error ? errorId : undefined}
+        aria-describedby={[id + "-instructions", error ? errorId : null].filter(Boolean).join(" ")}
         aria-expanded={open}
         aria-controls={id}
         aria-autocomplete="list"
@@ -93,6 +93,9 @@ export function AccountCombobox({
           }
         }}
       />
+      <span id={id + "-instructions"} className="sr-only">
+        Flèches haut et bas pour parcourir les comptes, Entrée pour sélectionner, Échap pour fermer.
+      </span>
       {error && (
         <small id={errorId} className="field-error">
           {error}
@@ -125,10 +128,11 @@ export function AccountCombobox({
               </button>
             ))
           ) : (
-            <p className="muted">Aucun compte trouvé.</p>
+            <p className="muted" aria-hidden="true">Aucun compte trouvé.</p>
           )}
         </div>
       )}
+      {open && !options.length && <span role="status" className="sr-only">Aucun compte trouvé.</span>}
     </div>
   );
 }

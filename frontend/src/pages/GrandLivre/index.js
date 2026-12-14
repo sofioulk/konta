@@ -14,7 +14,7 @@ export default function GrandLivre() {
   const d = useRapports();
   const [params, setParams] = useSearchParams();
   if (d.etatRapport !== "valid")
-    return <div className="page ledger-page"><ReportState rapport={d} /></div>;
+    return <div className="page ledger-page"><PageHeader titre="Grand livre" /><ReportState rapport={d} /></div>;
   const requestedId = params.get("compte");
   const compte = params.has("compte")
     ? d.comptes.find((c) => c.id === requestedId)

@@ -26,6 +26,7 @@ import { usePeriod } from "@/context/PeriodContext";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { CommandPalette } from "@/components/command/CommandPalette";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { useEffect, useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { MagneticButton } from "@/components/motion/MagneticButton";
@@ -79,6 +80,8 @@ export function AppShell() {
   const current = nav.find(({ to }) =>
     to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(to),
   );
+  const moreActive = settingsPage || Boolean(current &&
+    !["/", "/ecritures", "/grand-livre", "/tva"].includes(current.to));
   const logout = async () => {
     if (loggingOut) return;
     setLoggingOut(true);
@@ -129,8 +132,9 @@ export function AppShell() {
     .slice(0, 2);
   return (
     <>
+      <a className="skip-link" href="#main-content" data-noprint>Aller au contenu principal</a>
       <div className={"shell " + (collapsed ? "collapsed" : "")}>
-        <aside className="sidebar" data-noprint>
+        <aside id="main-sidebar" className="sidebar" data-noprint>
           <div className="sidebar-brand">
             <Logo compact={collapsed} />
             <button
@@ -140,6 +144,8 @@ export function AppShell() {
                   : "Replier la barre latérale"
               }
               className="icon-btn"
+              aria-expanded={!collapsed}
+              aria-controls="main-sidebar"
               onClick={() => setCollapsed((v) => !v)}
             >
               <ChevronsLeft
@@ -153,7 +159,7 @@ export function AppShell() {
               <Building2 size={16} />
             </span>
             <div className="side-label">
-              <strong>{companyName}</strong>
+              <strong title={companyName}>{companyName}</strong>
               <small className="muted">MAD · Plan comptable</small>
             </div>
             <Lock size={13} className="side-label muted" />
@@ -183,7 +189,7 @@ export function AppShell() {
             <div className="user-row">
               <span className="avatar">{initials}</span>
               <div className="side-label">
-                <strong>{auth.utilisateur?.nom}</strong>
+                <strong title={auth.utilisateur?.nom}>{auth.utilisateur?.nom}</strong>
                 <small>{auth.utilisateur?.email}</small>
               </div>
               <button
@@ -201,7 +207,7 @@ export function AppShell() {
           <header className="topbar" data-noprint>
             <Logo className="mobile-brand" />
             <nav className="breadcrumbs" aria-label="Fil d’Ariane">
-              <span>{companyName}</span>
+              <span title={companyName}>{companyName}</span>
               <ChevronRight size={14} />
               <span>{current?.group ?? "Compte"}</span>
               <ChevronRight size={14} />
@@ -210,6 +216,8 @@ export function AppShell() {
                   ? "Nouvelle écriture"
                   : loc.pathname.endsWith("modifier")
                     ? "Modifier l’écriture"
+                    : loc.pathname.endsWith("contrepasser")
+                      ? "Contrepasser l’écriture"
                     : loc.pathname === "/tva"
                       ? "Récapitulatifs TVA"
                       : loc.pathname === "/balance-generale"
@@ -284,7 +292,12 @@ export function AppShell() {
               </MagneticButton>
             </div>
           </header>
-          <main className="content">
+          <main id="main-content" className="content" tabIndex={-1}>
+            {contentBlocked && ["/balance-generale", "/grand-livre", "/journal-comptable"].includes(current?.to) &&
+              <>
+                <PageHeader titre={current.to === "/balance-generale" ? "Balance générale" : current.label} />
+                <p className="print-only">Rapport indisponible : les données comptables ne sont pas prêtes ou doivent être vérifiées.</p>
+              </>}
             {contentBlocked && !syncError && (
               <p className="muted" role="status" data-noprint>
                 Chargement du registre comptable…
@@ -325,7 +338,8 @@ export function AppShell() {
             <span>{to === "/" ? "Accueil" : label}</span>
           </NavLink>
         ))}
-        <button onClick={() => setMore(true)}>
+        <button className={moreActive ? "active" : undefined} aria-current={moreActive ? "true" : undefined}
+          onClick={() => setMore(true)}>
           <Ellipsis size={20} />
           <span>Plus</span>
         </button>

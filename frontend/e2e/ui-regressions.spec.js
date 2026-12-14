@@ -62,7 +62,7 @@ test("nested entry errors focus the account and retain entered amounts", async (
       },
     },
   }));
-  await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   await expect(account).toBeFocused();
   await expect(account).toHaveAttribute("title", accountValue);
   await debit.focus();
@@ -70,6 +70,16 @@ test("nested entry errors focus the account and retain entered amounts", async (
   await expect(page.locator("#entry-line-0-account-error")).toHaveText("Compte non autorisé.");
   await expect(page.locator("#entry-line-0-debit-error")).toHaveText("Débit refusé.");
   await expect(debit).toHaveAttribute("aria-invalid", "true");
+  await expect(debit).toHaveValue(debitValue);
+  await account.focus();
+  await account.fill("AucunCompteCorrespondant");
+  await expect(page.getByRole("status").filter({ hasText: "Aucun compte trouvé." })).toBeAttached();
+  await expect(account).toHaveAttribute("aria-describedby", /instructions/);
+  await account.press("ArrowDown");
+  await expect(account).not.toHaveAttribute("aria-activedescendant");
+  await account.press("Escape");
+  await debit.focus();
+  await expect(account).toHaveValue(accountValue);
   await expect(debit).toHaveValue(debitValue);
 });
 
@@ -201,8 +211,14 @@ test("keyboard navigation, theme reveal and intermediate layouts remain usable",
     await page.setViewportSize({ width, height: 900 });
     for (const route of ["/", "/ecritures", "/balance-generale"]) {
       await page.goto(route);
-      await expect(page.locator("main.content h1")).toBeVisible();
+      await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (route === "/" && width >= 768 && width <= 1099) {
+        const cards = page.locator(".dashboard-grid > .card");
+        await expect(cards).toHaveCount(6);
+        const tops = await cards.evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top));
+        expect(tops.every((top, index) => index === 0 || top >= tops[index - 1])).toBe(true);
+      }
       if (width === 768 || width === 769) {
         await expect(page.locator(".shell")).toHaveCSS("display", "grid");
         await expect(page.getByRole("navigation", { name: "Navigation mobile" })).toBeHidden();

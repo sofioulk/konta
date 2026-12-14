@@ -63,7 +63,7 @@ export function validerEcriture(ecriture, comptes, journaux) {
     ) {
       erreurs.push({
         champ: `lignes.${index}`,
-        message: `Les montants de la ligne ${index + 1} doivent être des centimes entiers positifs.`,
+        message: `Les montants de la ligne ${index + 1} doivent être des montants en DH valides, non négatifs, avec au plus deux décimales et dans la limite autorisée.`,
       });
       return;
     }

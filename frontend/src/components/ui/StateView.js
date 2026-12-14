@@ -26,7 +26,7 @@ export function ReportState({ rapport }) {
     invalid: rapport.erreurRapport,
     limit: "Limite monétaire dépassée : les rapports ne peuvent pas être calculés.",
   }[rapport.etatRapport];
-  return <div className="muted" role="alert">
+  return <div className="muted" role={rapport.etatRapport === "loading" ? "status" : "alert"}>
     <p>{message}</p>
   </div>;
 }

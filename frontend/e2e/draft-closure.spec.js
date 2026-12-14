@@ -76,7 +76,7 @@ test("isolated draft CRUD and explicit stale revision review", async ({ page, co
     await route.continue();
   });
   const createdResponse = page.waitForResponse((response) => response.url().endsWith("/api/ecritures") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   await expect(page.getByLabel("Libellé", { exact: true })).toBeDisabled();
   await expect(page.getByRole("combobox", { name: "Compte ligne 1" })).toBeDisabled();
   releaseCreate();
@@ -99,19 +99,19 @@ test("isolated draft CRUD and explicit stale revision review", async ({ page, co
   await other.goto(`/ecritures/${created.id}/modifier`);
   await other.getByLabel("Libellé", { exact: true }).fill("Modification concurrente");
   const otherResponse = other.waitForResponse((response) => response.url().endsWith(`/api/ecritures/${created.id}`) && response.request().method() === "PUT");
-  await other.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await other.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   const concurrent = await (await otherResponse).json();
   expect(concurrent.revision).not.toBe(created.revision);
   await other.close();
 
   const staleResponse = page.waitForResponse((response) => response.url().endsWith(`/api/ecritures/${created.id}`) && response.request().method() === "PUT");
-  await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   expect((await staleResponse).status()).toBe(412);
-  await expect(page.getByText("Ce brouillon a changé depuis votre dernière revue", { exact: false })).toBeVisible();
+  await expect(page.getByText("Ce brouillon a été modifié depuis votre dernière vérification.", { exact: false })).toBeVisible();
   await expect(page.getByLabel("Libellé", { exact: true })).toHaveValue("Ma saisie conservée");
-  await page.getByRole("button", { name: /J’ai examiné la version actuelle/ }).click();
+  await page.getByRole("button", { name: "J’ai vérifié la version actualisée et souhaite conserver ma saisie", exact: true }).click();
   const reconciledResponse = page.waitForResponse((response) => response.url().endsWith(`/api/ecritures/${created.id}`) && response.request().method() === "PUT");
-  await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   const reconciled = await (await reconciledResponse).json();
   expect(reconciled.revision).not.toBe(concurrent.revision);
   expect(reconciled.libelleEcriture).toBe("Ma saisie conservée");
@@ -123,17 +123,17 @@ test("isolated draft CRUD and explicit stale revision review", async ({ page, co
   const updateTab = await context.newPage();
   await updateTab.goto(`/ecritures/${created.id}/modifier`);
   await updateTab.getByLabel("Libellé", { exact: true }).fill("Modification avant suppression");
-  await updateTab.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await updateTab.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   await expect(updateTab.getByRole("heading", { name: "Écritures" })).toBeVisible();
   await updateTab.close();
   const staleDelete = page.waitForResponse((response) => response.url().endsWith(`/api/ecritures/${created.id}`) && response.request().method() === "DELETE");
-  await page.getByRole("dialog").getByRole("button", { name: "Confirmer" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirmer la suppression" }).click();
   expect((await staleDelete).status()).toBe(412);
   await expect(page.getByRole("dialog")).toContainText("Modification avant suppression");
-  await page.getByRole("dialog").getByRole("button", { name: /J’ai examiné cette version/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "J’ai vérifié les données actualisées", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Supprimer", exact: true }).click();
   const deletedResponse = page.waitForResponse((response) => response.url().endsWith(`/api/ecritures/${created.id}`) && response.request().method() === "DELETE");
-  await page.getByRole("dialog").getByRole("button", { name: "Confirmer" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirmer la suppression" }).click();
   expect((await deletedResponse).status()).toBe(204);
   await expect(page.getByRole("row").filter({ hasText: reference })).toHaveCount(0);
   expect(inspectDraft(created.id)).toEqual(["0\t0\t0", "0"]);
@@ -212,7 +212,11 @@ test("new account protection preserves an editable label after conflict", async 
     }
     await other.getByLabel("Débit ligne 1").fill("1");
     await other.getByLabel("Crédit ligne 2").fill("1");
-    await other.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+    const entryCreated = other.waitForResponse((response) => response.url().endsWith("/api/ecritures") && response.request().method() === "POST");
+    await other.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+    const entryResponse = await entryCreated;
+    expect(entryResponse.status()).toBe(201);
+    await entryResponse.finished();
     await expect(other.getByRole("heading", { name: "Écritures" })).toBeVisible();
   } catch (error) {
     try {
@@ -224,7 +228,7 @@ test("new account protection preserves an editable label after conflict", async 
           headings: text("main h1, main h2"), alerts: text('[role="alert"]'),
           statuses: text('[role="status"]'), fieldErrors: text("main .field-error"),
           invalidFields: [...document.querySelectorAll('main [aria-invalid="true"]')].filter(visible).map((element) => element.id || element.getAttribute("aria-label")),
-          submitDisabled: document.querySelector('button[aria-label="Enregistrer l’écriture"]')?.disabled ?? null,
+          submitDisabled: document.querySelector('button[aria-label="Enregistrer le brouillon"]')?.disabled ?? null,
           journal: document.querySelector('select[aria-label="Journal"]')?.value ?? null,
           accounts: [...document.querySelectorAll('input[role="combobox"][aria-label^="Compte ligne"]')].map((element) => element.value),
           focusedElement: focused?.id || focused?.getAttribute("aria-label") || focused?.tagName,
@@ -251,7 +255,10 @@ test("new account protection preserves an editable label after conflict", async 
   const conflictResponse = page.waitForResponse((response) => response.url().includes("/api/comptes/") && response.request().method() === "PUT");
   await page.getByRole("dialog").getByRole("button", { name: "Enregistrer" }).click();
   expect((await conflictResponse).status()).toBe(409);
-  await page.getByRole("dialog").getByRole("button", { name: /Actualiser les protections/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Actualiser les données et conserver ma saisie", exact: true }).click();
+  await expect(page.getByLabel("Numéro de compte")).toHaveValue("8124");
+  await expect(page.getByLabel("Libellé du compte")).toHaveValue("Libellé conservé");
+  await page.getByRole("dialog").getByRole("button", { name: "Reprendre les valeurs protégées", exact: true }).click();
   await expect(page.getByLabel("Numéro de compte")).toHaveValue("8123");
   await expect(page.getByLabel("Numéro de compte")).toBeDisabled();
   await expect(page.getByLabel("Libellé du compte")).toHaveValue("Libellé conservé");
@@ -289,14 +296,15 @@ test("ordinary draft requires a document, explicit validation and stale revision
   await page.getByLabel("Débit ligne 1").fill("10");
   await page.getByLabel("Crédit ligne 2").fill("10");
   const createResponse = page.waitForResponse((response) => response.url().endsWith("/api/ecritures") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   const created = await (await createResponse).json();
   expect(created).toMatchObject({ referencePiece: null, datePiece: null, validatedAt: null, numeroEcriture: null });
   expect(inspectDraft(created.id)).toEqual(["1\t1\t1", "2"]);
+  await expect(page.getByRole("heading", { name: "Écritures", exact: true })).toBeVisible();
 
-  await page.goto("/journaux");
+  await page.getByRole("link", { name: "Journaux", exact: true }).first().click();
   await expect(page.locator(".journal-card").filter({ hasText: "Ventes" })).toContainText("0 écriture");
-  await page.goto("/ecritures");
+  await page.getByRole("link", { name: "Écritures", exact: true }).first().click();
   let row = page.getByRole("row").filter({ hasText: label });
   await row.getByRole("button", { name: "Brouillon" }).click();
   const detail = page.getByRole("dialog");
@@ -310,7 +318,7 @@ test("ordinary draft requires a document, explicit validation and stale revision
   await page.getByLabel("Référence de pièce").fill(documentReference);
   await page.getByLabel("Date de pièce", { exact: true }).fill(documentDate);
   const documentResponse = page.waitForResponse((response) => response.url().endsWith(`/api/ecritures/${created.id}`) && response.request().method() === "PUT");
-  await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   const documented = await (await documentResponse).json();
   await expect(page.getByRole("heading", { name: "Écritures" })).toBeVisible();
   row = page.getByRole("row").filter({ hasText: documentReference });
@@ -318,7 +326,7 @@ test("ordinary draft requires a document, explicit validation and stale revision
   await detail.getByRole("button", { name: "Valider l’écriture" }).click();
   await expect(detail).toContainText("Après validation, cette écriture recevra un numéro définitif");
   await detail.getByRole("button", { name: "Annuler" }).click();
-  await expect(detail).toContainText("Brouillon · aucun mouvement comptabilisé");
+  await expect(detail).toContainText("Brouillon · non comptabilisé");
   expect(inspectDraft(created.id)).toEqual(["1\t1\t1", "2"]);
 
   await detail.getByRole("button", { name: "Valider l’écriture" }).click();
@@ -326,7 +334,7 @@ test("ordinary draft requires a document, explicit validation and stale revision
   await other.goto(`/ecritures/${created.id}/modifier`);
   await other.getByLabel("Libellé", { exact: true }).fill("Version concurrente examinée");
   const updateResponse = other.waitForResponse((response) => response.url().endsWith(`/api/ecritures/${created.id}`) && response.request().method() === "PUT");
-  await other.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await other.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   const updated = await (await updateResponse).json();
   await other.close();
   const staleResponse = page.waitForResponse((response) => response.url().endsWith(`/api/ecritures/${created.id}/valider`));
@@ -336,7 +344,7 @@ test("ordinary draft requires a document, explicit validation and stale revision
   expect(stale.request().headers()["if-match"]).toBe(`"${documented.revision}"`);
   await expect(detail).toContainText("Version concurrente examinée");
   await expect(detail.getByRole("button", { name: "Confirmer la validation" })).toHaveCount(0);
-  await detail.getByRole("button", { name: /J’ai examiné cette version/ }).click();
+  await detail.getByRole("button", { name: "J’ai vérifié les données actualisées", exact: true }).click();
   await detail.getByRole("button", { name: "Valider l’écriture" }).click();
   const validateResponse = page.waitForResponse((response) => response.url().endsWith(`/api/ecritures/${created.id}/valider`) && response.status() === 200);
   await detail.getByRole("button", { name: "Confirmer la validation" }).click();
@@ -403,7 +411,7 @@ test("linked reversal draft stays separate, editable only as metadata, and valid
   await page.getByLabel("Débit ligne 1").fill("10");
   await page.getByLabel("Crédit ligne 2").fill("10");
   const createResponse = page.waitForResponse((response) => response.url().endsWith("/api/ecritures") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   const originalDraft = await (await createResponse).json();
   await expect(page.getByRole("heading", { name: "Écritures" })).toBeVisible();
   await page.getByRole("button", { name: "Rechercher (Ctrl+K ou Commande+K)" }).click();
@@ -466,7 +474,7 @@ test("linked reversal draft stays separate, editable only as metadata, and valid
   await page.getByLabel("Référence de pièce").fill(`REV-EDIT-${Date.now()}`);
   await page.getByLabel("Date de pièce", { exact: true }).fill(nextDateFr);
   const editResponse = page.waitForResponse((response) => response.url().endsWith(`/api/ecritures/${reversal.id}`) && response.request().method() === "PUT");
-  await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   const edit = await editResponse;
   expect(edit.status()).toBe(200);
   expect(edit.request().headers()["if-match"]).toBe(`"${reversal.revision}"`);
@@ -481,12 +489,12 @@ test("linked reversal draft stays separate, editable only as metadata, and valid
   await page.goto(`/ecritures?detail=${reversal.id}`);
   await detail.getByRole("button", { name: "Supprimer" }).click();
   const deleteResponse = page.waitForResponse((response) => response.url().endsWith(`/api/ecritures/${reversal.id}`) && response.request().method() === "DELETE");
-  await detail.getByRole("button", { name: "Confirmer" }).click();
+  await detail.getByRole("button", { name: "Confirmer la suppression" }).click();
   const deletion = await deleteResponse;
   expect(deletion.status()).toBe(204);
   expect(deletion.request().headers()["if-match"]).toBe(`"${edited.revision}"`);
   await page.goto(`/ecritures?detail=${original.id}`);
-  await expect(detail).toContainText("Validée · lecture seule");
+  await expect(detail).toContainText("Validée · non modifiable");
   await expect(detail.getByRole("button", { name: "Contrepasser" })).toBeVisible();
   expect((await readEntryInSession(page, original.id)).entry).toEqual(original);
 

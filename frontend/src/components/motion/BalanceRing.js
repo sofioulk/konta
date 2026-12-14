@@ -87,7 +87,7 @@ export function BalanceRing({ etat, large = false }) {
         {etat.equilibree
           ? large
             ? "Écriture équilibrée"
-            : "Équilibrée"
+            : "Débits = Crédits"
           : etat.incomplete
             ? "À compléter"
           : etat.vide

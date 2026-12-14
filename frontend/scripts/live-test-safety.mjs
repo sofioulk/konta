@@ -166,7 +166,8 @@ export async function requireIsolatedLiveTestTarget() {
   }));
   let response;
   try {
-    response = await fetch(probeUrl);
+    // This one-shot probe follows blocking Docker checks; do not retain an idle socket between checks.
+    response = await fetch(probeUrl, { headers: { Connection: "close" } });
   } catch (error) {
     unavailable("connection", { errorName: error?.name ?? null, errorCode: error?.cause?.code ?? error?.code ?? null });
   }

@@ -76,7 +76,7 @@ p {
 }
 .btn-primary {
   background: var(--gradient);
-  color: #07080d;
+  color: #160B3B;
   box-shadow:
     0 8px 24px -8px var(--blob1),
     inset 0 1px 0 var(--hl);
@@ -213,6 +213,8 @@ p {
 .user-row strong {
   font-size: 13px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .company small,
 .user-row small {
@@ -339,6 +341,10 @@ p {
 .breadcrumbs strong {
   color: var(--text);
   font-weight: 500;
+}
+.breadcrumbs > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .top-actions {
   display: flex;
@@ -786,8 +792,11 @@ kbd {
   display: flex;
   gap: 12px;
 }
-.balance-print-scope {
-  display: none;
+@media screen {
+  .balance-print-scope {
+    color: var(--muted);
+    font-size: 13px;
+  }
 }
 .more-links button {
   color: inherit;
@@ -841,7 +850,7 @@ kbd {
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
-.auth-copy h1 {
+.auth-copy h2 {
   font:
     600 40px/1.08 Geist,
     Inter,
@@ -860,14 +869,14 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 32px 20px;
+  padding: 24px 20px;
 }
 .auth-card {
   position: relative;
   min-width: 0;
   width: 100%;
   max-width: 420px;
-  padding: 32px;
+  padding: 24px;
   border-radius: 22px;
   overflow-wrap: anywhere;
 }
@@ -877,16 +886,13 @@ kbd {
 .auth-card .input {
   min-width: 0;
 }
-.auth-card h2 {
+.auth-card h1 {
   font: 600 24px Geist;
   letter-spacing: -0.02em;
-  margin: 0 0 6px;
-}
-.auth-card > p {
-  margin: 0 0 22px;
+  margin: 0 0 16px;
 }
 .auth-tabs {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
   display: grid;
   grid-template-columns: 1fr 1fr;
   padding: 4px;
@@ -898,18 +904,6 @@ kbd {
 }
 .auth-form {
   display: grid;
-  gap: 14px;
-}
-.auth-card--registration {
-  padding: 26px;
-}
-.auth-card--registration > p {
-  margin-bottom: 14px;
-}
-.auth-card--registration .auth-tabs {
-  margin-bottom: 14px;
-}
-.auth-card--registration .auth-form {
   gap: 10px;
 }
 .password-field {
@@ -972,6 +966,7 @@ kbd {
   text-align: left;
   cursor: pointer;
   color: var(--text);
+  text-decoration: none;
 }
 .journal-code {
   font:
@@ -1026,6 +1021,9 @@ kbd {
   }
 }
 @media (max-width: 1099px) {
+  .dashboard-grid {
+    grid-auto-flow: row;
+  }
   .dashboard-situation,
   .dashboard-chart,
   .dashboard-recent,
@@ -1148,7 +1146,7 @@ kbd {
     padding: 20px 24px;
     gap: 12px;
   }
-  .auth-copy h1 {
+  .auth-copy h2 {
     font-size: clamp(22px, 5.5vw, 28px);
     margin: 8px 0;
   }
@@ -1177,6 +1175,13 @@ kbd {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .journal-card:hover {
+    transform: none;
+  }
+  .spotlight {
+    --mx: 50% !important;
+    --my: 50% !important;
+  }
   .aurora span {
     animation: none !important;
   }

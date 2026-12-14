@@ -14,7 +14,8 @@ export default function Liste() {
   const d = useData();
   const { periode } = usePeriod();
   const [params, setParams] = useSearchParams();
-  const code = params.get("journal");
+  const requestedCode = params.get("journal");
+  const code = d.journaux.some((journal) => journal.codeJournal === requestedCode) ? requestedCode : null;
   const [q, setQ] = useState("");
   const status = ["draft", "validated"].includes(params.get("statut")) ? params.get("statut") : "all";
   const statusLabel = { all: "Toutes", draft: "Brouillons", validated: "Validées" }[status];
@@ -51,16 +52,17 @@ export default function Liste() {
       <PageHeader titre="Écritures"
         description={`${rows.length} écriture${rows.length === 1 ? "" : "s"} · ${periodLabel(periode)} · ${statusLabel}`}
       />
+      {requestedCode && !code && <p className="muted" role="status">Journal inconnu : aucun filtre de journal appliqué.</p>}
       <div className="filters">
         <input className="input" aria-label="Rechercher une écriture"
           placeholder="Libellé, pièce, numéro, ID de brouillon ou compte…" value={q}
           onChange={(e) => setQ(e.target.value)} />
-        <div className="chips" aria-label="Statut des écritures">
+        <div className="chips" role="group" aria-label="Statut des écritures">
           {[["all", "Toutes"], ["draft", "Brouillons"], ["validated", "Validées"]].map(([value, label]) => (
             <button key={value} aria-pressed={status === value} onClick={() => setStatusFilter(value)}>{label}</button>
           ))}
         </div>
-        <div className="chips" aria-label="Filtrer par journal">
+        <div className="chips" role="group" aria-label="Filtrer par journal">
           <button aria-pressed={!code} onClick={() => setJournalFilter(null)}>Tous les journaux</button>
           {d.journaux.map((j) => (
             <button key={j.id} aria-pressed={code === j.codeJournal}

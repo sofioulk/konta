@@ -35,6 +35,7 @@ const todayCasablanca = () => new Intl.DateTimeFormat("sv-SE", {
 export function EntryForm({ existing, currentEntry, mode }) {
   const formRef = useRef(null);
   const focusValidation = useRef(false);
+  const lineToFocus = useRef(null);
   const actionInFlight = useRef(false);
   const mounted = useRef(true);
   const generation = useRef(currentSessionGeneration()).current;
@@ -431,7 +432,12 @@ export function EntryForm({ existing, currentEntry, mode }) {
             <fieldset disabled={linked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div className="entry-lines">
               {lignesSaisie.map((l, i) => (
-                <div className="entry-line" key={l.id}>
+                <div className="entry-line" key={l.id} ref={(element) => {
+                  if (element && lineToFocus.current === l.id) {
+                    element.querySelector('[role="combobox"]')?.focus();
+                    lineToFocus.current = null;
+                  }
+                }}>
                   <span className="line-number mono muted">{i + 1}</span>
                   <AccountCombobox
                     comptes={d.comptes}
@@ -443,6 +449,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
                   />
                   {["debit", "credit"].map((k) => (
                     <div className={"entry-amount-field " + k} key={k}>
+                      <span className="entry-amount-label muted" aria-hidden="true">{k === "debit" ? "Débit" : "Crédit"}</span>
                       <input
                         className="input mono amount-input"
                         inputMode="decimal"
@@ -483,6 +490,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
                     disabled={lignesSaisie.length <= 2}
                     aria-label={"Supprimer ligne " + (i + 1)}
                     onClick={() => {
+                      lineToFocus.current = (lignesSaisie[i + 1] ?? lignesSaisie[i - 1]).id;
                       setLignesSaisie((ls) => ls.filter((x) => x.id !== l.id));
                       setFieldErrors({});
                     }}
@@ -504,12 +512,17 @@ export function EntryForm({ existing, currentEntry, mode }) {
             <footer className="entry-lines-footer row-between">
               {!linked && <Button
                 type="button"
-                onClick={() => setLignesSaisie((ls) => [...ls, empty()])}
+                onClick={() => {
+                  const line = empty();
+                  lineToFocus.current = line.id;
+                  setLignesSaisie((ls) => [...ls, line]);
+                }}
               >
                 <Plus size={15} />
                 Ajouter une ligne
               </Button>}
               <div className="mono">
+                {montantsInvalides && <small className="muted">Totaux provisoires · certaines lignes sont exclues</small>}
                 <span>
                   <span className="muted">Débit </span>
                   {formatAmount(totauxSaisie.debitCentimes)}
@@ -540,11 +553,11 @@ export function EntryForm({ existing, currentEntry, mode }) {
             <MagneticButton
               type="submit"
               variant="primary"
-              aria-label={reversing ? "Créer le brouillon de contrepassation" : "Enregistrer l’écriture"}
+              aria-label={reversing ? "Créer le brouillon de contrepassation" : "Enregistrer le brouillon"}
               disabled={locked}
             >
               <Check size={16} />
-              {busy ? "Enregistrement…" : reversing ? "Créer le brouillon de contrepassation" : "Enregistrer"}
+              {busy ? "Enregistrement…" : reversing ? "Créer le brouillon de contrepassation" : "Enregistrer le brouillon"}
             </MagneticButton>
           </div>
         </div>
@@ -554,10 +567,11 @@ export function EntryForm({ existing, currentEntry, mode }) {
             <span className="muted">Débit = Crédit</span>
           </header>
           <BalanceRing etat={{ ...etatBalance, equilibree: validationErrors.length === 0,
-            incomplete: etatBalance.equilibree && validationErrors.length > 0 }} large />
+            incomplete: montantsInvalides || (etatBalance.equilibree && validationErrors.length > 0),
+            vide: montantsInvalides || etatBalance.vide }} large />
           {montantsInvalides && (
             <p className="rose" aria-live="polite">
-              Un montant est invalide.
+              Certaines lignes sont invalides ou hors limite. Totaux provisoires : l’équilibre ne peut pas être confirmé.
             </p>
           )}
           <p className="muted" role="status">
@@ -572,11 +586,11 @@ export function EntryForm({ existing, currentEntry, mode }) {
           </p>
           <div className="tax-pair">
             <div>
-              <span className="muted">Débit</span>
+              <span className="muted">Débit{montantsInvalides ? " provisoire" : ""}</span>
               <p className="mono">{formatMoney(totauxSaisie.debitCentimes)}</p>
             </div>
             <div>
-              <span className="muted">Crédit</span>
+              <span className="muted">Crédit{montantsInvalides ? " provisoire" : ""}</span>
               <p className="mono">{formatMoney(totauxSaisie.creditCentimes)}</p>
             </div>
           </div>

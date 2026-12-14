@@ -132,7 +132,7 @@ export default function Comptes() {
     if (!active() || !peutEnregistrer || actionInFlight.current || pendingClosure.current || actionsLocked) return;
     const champs = {};
     if (!typeDerive) champs.numeroCompte = "Numéro requis : 4 à 10 chiffres, commençant par 1 à 8.";
-    if (!selected.libelleCompte.trim() || selected.libelleCompte.trim().length > 255)
+    if (!selected.libelleCompte.trim() || [...selected.libelleCompte.trim()].length > 255)
       champs.libelleCompte = "Libellé requis (255 caractères maximum).";
     if (Object.keys(champs).length) {
       setFieldErrors(champs);
@@ -206,7 +206,7 @@ export default function Comptes() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <div className="chips">
+        <div className="chips" role="group" aria-label="Filtrer par catégorie comptable">
           {["Tous", ...typesCompte].map((t) => (
             <button
               aria-pressed={t === type}
@@ -257,7 +257,8 @@ export default function Comptes() {
                   {protections.get(c.id).lignes > 0 ? (
                     <span className="inline-flex items-center gap-2">
                       <Lock size={13} />
-                      Utilisé dans {protections.get(c.id).lignes} ligne{protections.get(c.id).lignes > 1 ? "s" : ""}
+                      {protections.get(c.id).valide ? "Utilisé dans des écritures validées" : "Utilisé uniquement dans des brouillons"}
+                      {" · "}{protections.get(c.id).lignes} ligne{protections.get(c.id).lignes > 1 ? "s" : ""}
                     </span>
                   ) : (
                     protections.get(c.id).racineTva ? "Compte TVA protégé" : "Non utilisé"
@@ -323,6 +324,7 @@ export default function Comptes() {
               <input
                 className="input"
                 aria-label="Numéro de compte"
+                inputMode="numeric"
                 value={selected.numeroCompte}
                 disabled={numeroVerrouille || actionsLocked}
                 aria-invalid={Boolean(fieldErrors.numeroCompte)}
@@ -354,7 +356,7 @@ export default function Comptes() {
                 disabled={libelleVerrouille || actionsLocked}
                 aria-invalid={Boolean(fieldErrors.libelleCompte)}
                 aria-describedby={
-                  fieldErrors.libelleCompte ? "account-label-error" : undefined
+                  fieldErrors.libelleCompte ? "account-label-help account-label-error" : "account-label-help"
                 }
                 onChange={(e) => {
                   if (actionInFlight.current || pendingClosure.current || actionsLocked) return;
@@ -366,6 +368,7 @@ export default function Comptes() {
                   }));
                 }}
               />
+              <small id="account-label-help" className="muted">255 caractères maximum.</small>
               {fieldErrors.libelleCompte && (
                 <small id="account-label-error" className="field-error">
                   {fieldErrors.libelleCompte}
@@ -374,9 +377,9 @@ export default function Comptes() {
             </label>
             <label className="label">
               Catégorie comptable
-              <span className="input" aria-label="Catégorie comptable">
+              <output className="input" aria-label="Catégorie comptable">
                 {typeDerive ?? "Saisissez un numéro valide"}
-              </span>
+              </output>
             </label>
             {selected.id && (numeroVerrouille || libelleVerrouille || !original) && (
               <p className="muted">

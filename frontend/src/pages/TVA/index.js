@@ -10,50 +10,99 @@ import { useAuth } from "@/context/AuthContext";
 import { useRapports } from "@/hooks/useRapports";
 import { currentSessionGeneration } from "@/services/api/httpClient";
 import { traduireErreur } from "@/services/errors";
-import { formatMoney } from "@/utils/money";
+import { formatAmount, formatMoney } from "@/utils/money";
 import { formatDate, periodLabel } from "@/utils/dates";
 
 const notice =
-  "Calcul fondé sur les écritures validées. Vérifiez les montants avant toute déclaration fiscale.";
+  "Calcul indicatif basé sur les écritures validées de la période, hors reports et ajustements fiscaux.";
 
-function Amounts({ snapshot }) {
+function Amounts({ snapshot, print = false }) {
+  const rows = [
+    ["TVA facturée nette", snapshot.tvaCollecteeCentimes],
+    ["TVA récupérable nette", snapshot.tvaDeductibleCentimes],
+    ["Solde net de TVA", snapshot.montantNetCentimes],
+  ];
   return (
-    <dl className="tva-amounts">
-      {[
-        ["TVA facturée nette", snapshot.tvaCollecteeCentimes],
-        ["TVA récupérable nette", snapshot.tvaDeductibleCentimes],
-        ["Solde net de TVA", snapshot.montantNetCentimes],
-      ].map(([label, amount]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd className="mono">{formatMoney(amount)}</dd>
+    <>
+      {print ? (
+        <div className="glass table-wrap">
+          <table aria-label="Montants du récapitulatif TVA">
+            <thead>
+              <tr>
+                <th scope="col">Libellé</th>
+                <th scope="col">Montant en DH</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice(0, 2).map(([label, amount]) => (
+                <tr key={label}>
+                  <td>{label}</td>
+                  <td className="mono">{formatAmount(amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Solde net de TVA</th>
+                <th className="mono">{formatAmount(snapshot.montantNetCentimes)}</th>
+              </tr>
+            </tfoot>
+          </table>
         </div>
-      ))}
-    </dl>
+      ) : (
+        <dl className="tva-amounts">
+          {rows.map(([label, amount]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className="mono">{label === "Solde net de TVA" ? <strong>{formatMoney(amount)}</strong> : formatMoney(amount)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <p className="muted">{snapshot.montantNetCentimes > 0
+        ? "TVA facturée nette supérieure à la TVA récupérable nette."
+        : snapshot.montantNetCentimes < 0
+          ? "TVA récupérable nette supérieure à la TVA facturée nette."
+          : "TVA facturée nette et TVA récupérable nette égales."}
+        {(snapshot.tvaCollecteeCentimes < 0 || snapshot.tvaDeductibleCentimes < 0) &&
+          " Un montant négatif indique un mouvement net de sens opposé, sans impliquer nécessairement une contrepassation."}
+      </p>
+    </>
   );
 }
 
-function StoredSnapshot({ snapshot, company }) {
+function StoredSnapshot({ snapshot, company, print = false }) {
   return (
     <article>
-      <h2>Récapitulatif TVA</h2>
-      <p className={company ? undefined : "print-only"}>{company || "Entreprise non renseignée"}</p>
-      <p>
-        Du {formatDate(snapshot.periodeDebut)} au{" "}
-        {formatDate(snapshot.periodeFin)}
-      </p>
-      <p>
-        Généré le{" "}
-        {new Intl.DateTimeFormat("fr-FR", {
-          dateStyle: "short",
-          timeStyle: "short",
-          timeZone: "Africa/Casablanca",
-        }).format(new Date(snapshot.dateGeneration))}{" "}
-        (heure de Casablanca)
-      </p>
-      <p>Devise : dirham marocain (MAD)</p>
-      <p className="print-only">Imprimé le <time data-print-time /></p>
-      <Amounts snapshot={snapshot} />
+      <header className={print ? "print-heading" : undefined}>
+        {print ? "KONTA — Récapitulatif TVA" : <h2>Récapitulatif TVA</h2>}
+        {print ? (
+          <p>
+            {company || "Entreprise non renseignée"} · Du {formatDate(snapshot.periodeDebut)} au{" "}
+            {formatDate(snapshot.periodeFin)} · MAD (DH) · Document comptable
+          </p>
+        ) : (
+          <>
+            <p className={company ? undefined : "print-only"}>{company || "Entreprise non renseignée"}</p>
+            <p>
+              Du {formatDate(snapshot.periodeDebut)} au{" "}
+              {formatDate(snapshot.periodeFin)}
+            </p>
+          </>
+        )}
+        <p>
+          Généré le{" "}
+          {new Intl.DateTimeFormat("fr-FR", {
+            dateStyle: "short",
+            timeStyle: "short",
+            timeZone: "Africa/Casablanca",
+          }).format(new Date(snapshot.dateGeneration))}{" "}
+          (heure de Casablanca)
+        </p>
+        {!print && <p>Devise : dirham marocain (MAD)</p>}
+        <p className="print-only">Imprimé le <time data-print-time /></p>
+      </header>
+      <Amounts snapshot={snapshot} print={print} />
       <p className="muted">Récapitulatif comptable — ne vaut pas déclaration fiscale.</p>
     </article>
   );
@@ -340,10 +389,10 @@ function TvaSession({ utilisateur, generation }) {
         </div>
       )}
       <section className="glass card" data-noprint>
-        <h2 className="row-between">
-          <span className="history-title">
+        <header className="row-between">
+          <h2 className="history-title">
             <History size={17} /> Historique TVA
-          </span>
+          </h2>
           <Button
             disabled={history.state === "loading" || busy || recovering}
             onClick={() => {
@@ -353,7 +402,7 @@ function TvaSession({ utilisateur, generation }) {
           >
             Actualiser l’historique
           </Button>
-        </h2>
+        </header>
         {history.state === "loading" && (
           <p role="status">Chargement de l’historique…</p>
         )}
@@ -375,7 +424,9 @@ function TvaSession({ utilisateur, generation }) {
                 {formatDate(h.periodeFin)}
               </strong>
               <p className="muted mono">
-                Enregistré le {formatDate(h.dateGeneration)}
+                Enregistré le {new Intl.DateTimeFormat("fr-FR", {
+                  dateStyle: "short", timeStyle: "medium", timeZone: "Africa/Casablanca",
+                }).format(new Date(h.dateGeneration))} (heure de Casablanca) · ID {h.id}
               </p>
             </div>
             <span className="mono">
@@ -383,7 +434,8 @@ function TvaSession({ utilisateur, generation }) {
               récupérable nette {formatMoney(h.tvaDeductibleCentimes)} · Solde
               net de TVA {formatMoney(h.montantNetCentimes)}
             </span>
-            <Button onClick={() => setSelected(h)}>Consulter</Button>
+            <Button aria-label={`Consulter le récapitulatif du ${formatDate(h.periodeDebut)} au ${formatDate(h.periodeFin)} · ID ${h.id}`}
+              onClick={() => setSelected(h)}>Consulter</Button>
           </div>
         ))}
         {history.state === "fresh" && !history.items.length && (
@@ -430,6 +482,7 @@ function TvaSession({ utilisateur, generation }) {
               <StoredSnapshot
                 snapshot={selected}
                 company={utilisateur.nomEntreprise}
+                print
               />
             </div>,
             document.body,

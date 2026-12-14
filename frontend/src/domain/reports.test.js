@@ -93,7 +93,11 @@ describe("présentation comptable", () => {
       });
       const html = markup(<Dashboard />);
       expect(html).toContain(`class="tax-gauge${neutral ? " tax-gauge--neutral" : ""}"`);
-      expect(html).toContain(`transform:scaleX(${share})`);
+      const scale = Number(html.match(/transform:scaleX\(([^)]+)\)/)?.[1]);
+      expect(Number.isFinite(scale)).toBe(true);
+      expect(scale).toBeGreaterThanOrEqual(0);
+      expect(scale).toBeLessThanOrEqual(1);
+      expect(scale).toBeCloseTo(share, 14);
       if (!neutral) expect(html).not.toContain("tax-gauge--neutral");
     }
   });
@@ -337,7 +341,7 @@ describe("corrections 4.3a", () => {
     expect(result.totaux).toBeUndefined();
     for (const page of [<Dashboard />, <Balance />, <GrandLivre />]) {
       const html = markup(page);
-      expect(html).toContain('role="alert"');
+      expect(html).toContain(`role="${result.etatRapport === "loading" ? "status" : "alert"}"`);
       expect(html).not.toContain("Imprimer");
       expect(html).not.toContain("3 220,00");
     }

@@ -21,11 +21,13 @@ export function LedgerLifeline({ values }) {
         <h2>Évolution du solde</h2>
         <span className="muted">↑ débiteur · ↓ créditeur</span>
       </header>
+      <p className="muted">Solde après chaque mouvement · espacement non proportionnel au temps</p>
       <p className="muted">Solde de clôture</p>
-      <strong className="ledger-closing">
-        {formatMoney(Math.abs(last))} {last > 0 ? "D" : last < 0 ? "C" : ""}
-      </strong>
-      <svg viewBox="0 0 300 190" role="img" aria-label="Évolution du solde">
+      <div>
+        <strong className="ledger-closing">{formatMoney(Math.abs(last))}</strong>{" "}
+        <span className="badge muted">{last > 0 ? "Débiteur" : last < 0 ? "Créditeur" : "Soldé"}</span>
+      </div>
+      <svg viewBox="0 0 300 190" role="img" aria-label={`Évolution du solde : ouverture ${formatMoney(values[0] ?? 0)}, clôture ${formatMoney(last)}. Solde positif : débiteur ; négatif : créditeur. Points dans l’ordre des mouvements.`}>
         <defs>
           <linearGradient id={id + "area"} x2="0" y2="1">
             <stop stopColor="var(--fx-violet)" stopOpacity=".4" />
@@ -44,6 +46,7 @@ export function LedgerLifeline({ values }) {
           stroke="var(--border-hi)"
           strokeDasharray="4 4"
         />
+        <text x="2" y={Math.max(12, y(0) - 4)} fill="var(--muted)" fontSize="10">0</text>
         {points.length > 0 && (
           <path
             d={

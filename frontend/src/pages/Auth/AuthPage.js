@@ -21,6 +21,7 @@ export function AuthPage({ inscription = false }) {
     [pwd, setPwd] = useState(""),
     [confirmation, setConfirmation] = useState(""),
     [show, setShow] = useState(false),
+    [showConfirmation, setShowConfirmation] = useState(false),
     [error, setError] = useState(""),
     [fieldErrors, setFieldErrors] = useState({}),
     [busy, setBusy] = useState(false),
@@ -116,7 +117,7 @@ export function AuthPage({ inscription = false }) {
         <Logo />
         <div className="auth-copy">
           <span>Comptabilité des PME · Maroc</span>
-          <h1>Une vision claire de votre comptabilité.</h1>
+          <h2>Une vision claire de votre comptabilité.</h2>
           <p>
             Gérez vos écritures, vos journaux et vos états comptables dans un espace dédié.
           </p>
@@ -132,15 +133,12 @@ export function AuthPage({ inscription = false }) {
           }
           onSubmit={submit}
         >
-          <h2>{inscription ? "Créez votre espace KONTA" : "Bienvenue sur KONTA"}</h2>
-          <p className="muted">
-            {inscription ? "Créez votre espace comptable." : "Connectez-vous à votre espace KONTA."}
-          </p>
+          <h1>{inscription ? "Créer un compte" : "Bienvenue sur KONTA"}</h1>
           <div className="segmented auth-tabs">
-            <Link className={!inscription ? "selected" : ""} to="/connexion">
+            <Link className={!inscription ? "selected" : ""} aria-current={!inscription ? "page" : undefined} to="/connexion">
               Connexion
             </Link>
-            <Link className={inscription ? "selected" : ""} to="/inscription">
+            <Link className={inscription ? "selected" : ""} aria-current={inscription ? "page" : undefined} to="/inscription">
               Inscription
             </Link>
           </div>
@@ -158,10 +156,8 @@ export function AuthPage({ inscription = false }) {
                     setFieldErrors((errors) => ({ ...errors, nom: undefined }));
                   }}
                   aria-invalid={Boolean(fieldErrors.nom)}
-                  aria-describedby={
-                    fieldErrors.nom ? "auth-nom-error" : undefined
-                  }
-                  placeholder="Votre nom"
+                  aria-describedby={fieldErrors.nom ? "auth-nom-error" : undefined}
+                  placeholder="Nom et prénom"
                   required
                 />
                 {fieldErrors.nom && (
@@ -189,7 +185,7 @@ export function AuthPage({ inscription = false }) {
                   fieldErrors.email ? "auth-email-error" : undefined
                 }
                 required
-                maxLength={inscription ? 255 : undefined}
+                maxLength={255}
               />
               {fieldErrors.email && (
                 <small id="auth-email-error" className="field-error">
@@ -215,7 +211,7 @@ export function AuthPage({ inscription = false }) {
                   }}
                   aria-invalid={Boolean(fieldErrors.pwd)}
                   aria-describedby={
-                    fieldErrors.pwd ? "auth-pwd-error" : undefined
+                    [inscription && "auth-password-policy", fieldErrors.pwd && "auth-pwd-error"].filter(Boolean).join(" ") || undefined
                   }
                   required
                 />
@@ -232,6 +228,11 @@ export function AuthPage({ inscription = false }) {
                   {show ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
+              {inscription && (
+                <small id="auth-password-policy" className="muted">
+                  15 à 128 caractères. Évitez les motifs répétés.
+                </small>
+              )}
               {fieldErrors.pwd && (
                 <small id="auth-pwd-error" className="field-error">
                   {fieldErrors.pwd}
@@ -241,31 +242,38 @@ export function AuthPage({ inscription = false }) {
             {inscription && (
               <label className="label">
                 Confirmer le mot de passe
-                <input
-                  className="input"
-                  aria-label="Confirmer le mot de passe"
-                  type={show ? "text" : "password"}
-                  autoComplete="new-password"
-                  value={confirmation}
-                  onChange={(e) => {
-                    setConfirmation(e.target.value);
-                    setFieldErrors((errors) => ({ ...errors, confirmation: undefined }));
-                  }}
-                  aria-invalid={Boolean(fieldErrors.confirmation)}
-                  aria-describedby={fieldErrors.confirmation ? "auth-confirmation-error" : undefined}
-                  required
-                />
+                <div className="password-field">
+                  <input
+                    className="input"
+                    aria-label="Confirmer le mot de passe"
+                    type={showConfirmation ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={confirmation}
+                    onChange={(e) => {
+                      setConfirmation(e.target.value);
+                      setFieldErrors((errors) => ({ ...errors, confirmation: undefined }));
+                    }}
+                    aria-invalid={Boolean(fieldErrors.confirmation)}
+                    aria-describedby={fieldErrors.confirmation ? "auth-confirmation-error" : undefined}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={showConfirmation
+                      ? "Masquer la confirmation du mot de passe"
+                      : "Afficher la confirmation du mot de passe"}
+                    onClick={() => setShowConfirmation((v) => !v)}
+                  >
+                    {showConfirmation ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
                 {fieldErrors.confirmation && (
                   <small id="auth-confirmation-error" className="field-error">
                     {fieldErrors.confirmation}
                   </small>
                 )}
               </label>
-            )}
-            {inscription && (
-              <small className="muted">
-                De 15 à 128 caractères. Privilégiez une phrase de passe et évitez les motifs répétés.
-              </small>
             )}
             {(error || auth.erreur) && !auth.deconnexionEnCours && (
               <div className="error" role="alert" tabIndex={-1}>
@@ -289,7 +297,7 @@ export function AuthPage({ inscription = false }) {
               {busy
                 ? inscription ? "Création…" : "Connexion…"
                 : inscription
-                  ? "Créer mon espace"
+                  ? "Créer mon compte"
                   : "Se connecter"}
               <ArrowRight size={16} />
             </MagneticButton>

@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { Printer, ChevronDown, CircleCheck } from "lucide-react";
+import { Printer, ChevronDown, ChevronsDown, ChevronsUp, CircleCheck } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ReportState } from "@/components/ui/StateView";
@@ -13,9 +13,10 @@ export default function JournalComptable() {
   const [closed, setClosed] = useState([]);
   const [journalId, setJournalId] = useState("");
   if (d.etatRapport !== "valid")
-    return <div className="page journal-book"><ReportState rapport={d} /></div>;
+    return <div className="page journal-book"><PageHeader titre="Journal comptable" /><ReportState rapport={d} /></div>;
   const journal = d.journaux.find((j) => j.id === journalId);
   const entries = journal ? d.entries.filter((e) => e.journalId === journal.id) : d.entries;
+  const displayedIds = new Set(entries.map((entry) => entry.id));
   const total = totaux(entries);
   const scope = journal ? `${journal.codeJournal} · ${journal.libelleJournal}` : "Tous les journaux";
   const validees = d.ecritures.filter((entry) => entry.validatedAt !== null);
@@ -31,7 +32,7 @@ export default function JournalComptable() {
           </Button>
         }
       />
-      <div className="filters" data-noprint>
+      <div className="filters row-between" data-noprint>
         <div className="chips" role="group" aria-label="Filtrer par journal">
           <button type="button" aria-pressed={!journal} onClick={() => setJournalId("")}>
             Tous les journaux
@@ -42,6 +43,18 @@ export default function JournalComptable() {
               {j.codeJournal} · {j.libelleJournal}
             </button>
           ))}
+        </div>
+        <div className="actions" role="group" aria-label="Affichage des écritures">
+          <button type="button" className="icon-btn" disabled={!entries.length}
+            aria-label="Tout déplier" title="Tout déplier"
+            onClick={() => setClosed((ids) => ids.filter((id) => !displayedIds.has(id)))}>
+            <ChevronsDown size={16} aria-hidden="true" />
+          </button>
+          <button type="button" className="icon-btn" disabled={!entries.length}
+            aria-label="Tout replier" title="Tout replier"
+            onClick={() => setClosed((ids) => [...new Set([...ids, ...displayedIds])])}>
+            <ChevronsUp size={16} aria-hidden="true" />
+          </button>
         </div>
       </div>
       <div className="glass table-wrap">

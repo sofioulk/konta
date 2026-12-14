@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { LayoutGrid, List, ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ReportState } from "@/components/ui/StateView";
@@ -9,7 +9,6 @@ import { periodLabel } from "@/utils/dates";
 import { journalColor } from "@/domain/selectors";
 export default function Journaux() {
   const d = useRapports();
-  const nav = useNavigate();
   const [cards, setCards] = useState(true);
   if (d.etatRapport !== "valid")
     return <div className="page"><ReportState rapport={d} /></div>;
@@ -39,10 +38,10 @@ export default function Journaux() {
       {cards ? (
         <div className="journal-grid">
           {activite.map(({ journal: j, nombre, montantCentimes }) => (
-            <button
+            <Link
               className="journal-card glass spotlight"
               key={j.id}
-              onClick={() => nav("/ecritures?journal=" + j.codeJournal + "&statut=validated")}
+              to={"/ecritures?journal=" + j.codeJournal + "&statut=validated"}
             >
               <div className="row-between">
                 <span
@@ -58,17 +57,17 @@ export default function Journaux() {
                 <span className="muted">
                   {nombre} écriture{nombre > 1 ? "s" : ""}
                 </span>
-                <span className="mono">{formatMoney(montantCentimes)}</span>
+                <span><span className="muted">Total débits </span><span className="mono">{formatMoney(montantCentimes)}</span></span>
               </div>
               <span className="journal-open">
                 Voir les écritures <ArrowRight size={14} />
               </span>
-            </button>
+            </Link>
           ))}
         </div>
       ) : (
         <div className="glass table-wrap">
-          <table>
+          <table className="journal-activity-table">
             <thead>
               <tr>
                 <th>Code</th>
@@ -82,17 +81,17 @@ export default function Journaux() {
               {activite.map(({ journal: j, nombre, montantCentimes }) => (
                 <tr key={j.id}>
                   <td>
-                    <button
+                    <Link
                       className="text-btn mono"
-                      onClick={() => nav("/ecritures?journal=" + j.codeJournal + "&statut=validated")}
+                      to={"/ecritures?journal=" + j.codeJournal + "&statut=validated"}
                     >
                       {j.codeJournal}
-                    </button>
+                    </Link>
                   </td>
                   <td>{j.libelleJournal}</td>
                   <td>{j.typeJournal}</td>
                   <td>{nombre}</td>
-                  <td>{formatMoney(montantCentimes)}</td>
+                  <td className="mono">{formatMoney(montantCentimes)}</td>
                 </tr>
               ))}
             </tbody>

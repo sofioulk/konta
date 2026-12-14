@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { journalColor } from "@/domain/selectors";
-import { formatAmount, additionnerCentimes } from "@/utils/money";
+import { formatAmount, formatMoney, additionnerCentimes } from "@/utils/money";
 export function JournalDonut({ data }) {
   const [amount, setAmount] = useState(false),
     total = data.reduce(
@@ -56,7 +56,7 @@ export function JournalDonut({ data }) {
                   fill="none"
                   stroke={journalColor(d.journal.codeJournal)}
                   strokeWidth="16"
-                  strokeDasharray={`${Math.max(0, part * 440 - (part > 0 && part < 1 ? 4 : 0))} 440`}
+                  strokeDasharray={`${part * 440 - (part > 0 && part < 1 ? Math.min(4, part * 440 * 0.1) : 0)} 440`}
                   strokeDashoffset={-start * 440}
                 />
               );
@@ -79,7 +79,8 @@ export function JournalDonut({ data }) {
                 />
                 <span className="mono">{d.journal.codeJournal}</span>
                 <span className="muted">{d.journal.libelleJournal}</span>
-                <span className="mono">
+                <span className="mono" title={`${d.nombre} écriture${d.nombre === 1 ? "" : "s"} · Total débits ${formatMoney(d.montantCentimes)}`}>
+                  <span className="sr-only">{d.nombre} écriture{d.nombre === 1 ? "" : "s"} · Total débits {formatMoney(d.montantCentimes)} · </span>
                   {(((amount ? d.montantCentimes : d.nombre) / total) * 100)
                     .toFixed(2)
                     .replace(".", ",")}{" "}
@@ -89,6 +90,7 @@ export function JournalDonut({ data }) {
             ))}
         </div>
       </div>
+      {total === 0 && <p className="muted">Aucune activité validée sur la période.</p>}
     </>
   );
 }

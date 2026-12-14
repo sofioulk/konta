@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 const api = process.env.API_URL;
+const company = "Entreprise fixture " + "É".repeat(230);
 const month = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Africa/Casablanca", year: "numeric", month: "2-digit",
 }).format(new Date());
@@ -33,7 +34,7 @@ const register = {
 
 test("report print metadata, hidden controls and long-page layout", async ({ page }) => {
   await page.route(`${api}/api/user`, (route) => route.fulfill({
-    json: { id: "8", nom: "Print fixture", email: "print@example.invalid", nomEntreprise: "Entreprise fixture" },
+    json: { id: "8", nom: "Print fixture", email: "print@example.invalid", nomEntreprise: company },
   }));
   await page.route(`${api}/api/registre`, (route) => route.fulfill({ json: register }));
   await page.route(`${api}/api/declarations-tva`, (route) => route.fulfill({ json: [snapshot] }));
@@ -44,12 +45,15 @@ test("report print metadata, hidden controls and long-page layout", async ({ pag
     ["/balance-generale", ".balance-page tbody tr:not(.zero-row)", "Balance générale"],
   ]) {
     await page.goto(path);
-    await expect(page.locator("main.content h1")).toHaveText(heading);
+    await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText(heading);
     await expect(page.locator(selector).first()).toBeVisible();
+    await page.setViewportSize({ width: 703, height: 1000 });
     await page.emulateMedia({ media: "print", reducedMotion: "reduce" });
     await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
     await expect(page.locator(".print-heading")).toContainText(`KONTA — ${heading}`);
     await expect(page.locator(".print-heading")).toContainText("Entreprise fixture");
+    expect(await page.locator(".print-heading p").first().evaluate((element) =>
+      element.scrollWidth <= element.clientWidth)).toBe(true);
     await expect(page.locator(".print-heading time[data-print-time]")).not.toBeEmpty();
     expect(await page.locator(".print-heading time").getAttribute("datetime")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     await expect(page.locator(".sidebar")).toBeHidden();
@@ -71,10 +75,11 @@ test("report print metadata, hidden controls and long-page layout", async ({ pag
     const pdf = await page.pdf({ format: "A4", printBackground: true });
     expect((pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).length).toBeGreaterThan(1);
     await page.emulateMedia({ media: "screen" });
+    await page.setViewportSize({ width: 1440, height: 1000 });
   }
 
   await page.goto("/tva");
-  await page.getByRole("button", { name: "Consulter", exact: true }).click();
+  await page.getByRole("button", { name: "Consulter le récapitulatif du 15/11/2025 au 28/02/2026 · ID 3", exact: true }).click();
   await page.emulateMedia({ media: "print", reducedMotion: "reduce" });
   await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
   const printed = page.locator(".tva-print-document");
@@ -86,4 +91,23 @@ test("report print metadata, hidden controls and long-page layout", async ({ pag
   await expect(printed.locator("time[data-print-time]")).not.toBeEmpty();
   expect(await printed.locator("time[data-print-time]").getAttribute("datetime")).not.toBe(snapshot.dateGeneration);
   expect((await page.pdf({ format: "A4", printBackground: true })).length).toBeGreaterThan(0);
+});
+
+test("native printing identifies unavailable accounting reports", async ({ page }) => {
+  await page.route(`${api}/api/user`, (route) => route.fulfill({
+    json: { id: "8", nom: "Print fixture", email: "print@example.invalid", nomEntreprise: company },
+  }));
+  await page.route(`${api}/api/registre`, (route) => route.fulfill({
+    status: 503, json: { message: "Registre indisponible." },
+  }));
+  for (const path of ["/journal-comptable", "/grand-livre", "/balance-generale"]) {
+    await page.goto(path);
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Imprimer", exact: true })).toHaveCount(0);
+    await page.emulateMedia({ media: "print" });
+    await expect(page.getByText("Rapport indisponible : les données comptables ne sont pas prêtes ou doivent être vérifiées.", { exact: true })).toBeVisible();
+    await expect(page.locator(".print-heading")).toBeHidden();
+    await expect(page.locator("tbody")).toHaveCount(0);
+    await page.emulateMedia({ media: "screen" });
+  }
 });

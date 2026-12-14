@@ -104,7 +104,7 @@ function EntryDetailSession({ entryId, fermer }) {
         </Button></p>}
       <p>{current.libelleEcriture}</p>
       {erreurTotaux ? <p className="error" role="alert">Totaux indisponibles : {erreurTotaux}</p> : <div className="table-wrap">
-        <table>
+        <table className="entry-detail-table">
           <thead>
             <tr>
               <th>Compte</th>
@@ -118,12 +118,12 @@ function EntryDetailSession({ entryId, fermer }) {
                 <td>
                   {(() => { const c = data.comptes.find((c) => c.id === l.compteId); return c ? `${c.numeroCompte} — ${c.libelleCompte}` : "Compte indisponible"; })()}
                 </td>
-                <td>{formatMoney(l.debitCentimes)}</td>
-                <td>{formatMoney(l.creditCentimes)}</td>
+                <td className="mono">{formatMoney(l.debitCentimes)}</td>
+                <td className="mono">{formatMoney(l.creditCentimes)}</td>
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><th>Total</th><th>{formatMoney(total.debitCentimes)}</th><th>{formatMoney(total.creditCentimes)}</th></tr></tfoot>
+          <tfoot><tr><th>Total</th><th className="mono">{formatMoney(total.debitCentimes)}</th><th className="mono">{formatMoney(total.creditCentimes)}</th></tr></tfoot>
         </table>
       </div>}
       {draft && missingDocument && (
@@ -152,16 +152,17 @@ function EntryDetailSession({ entryId, fermer }) {
               ? "Après validation, cette écriture recevra un numéro définitif et ne pourra plus être modifiée ni supprimée."
               : "Supprimer définitivement cette écriture ?"}</span>
             <Button
+              className={confirm === "delete" ? "rose" : undefined}
               disabled={!canAct || reviewedRevision !== current.revision || (confirm === "validate" && missingDocument)}
               onClick={submit}
             >
-              {confirm === "validate" ? "Confirmer la validation" : "Confirmer"}
+              {confirm === "validate" ? "Confirmer la validation" : "Confirmer la suppression"}
             </Button>
             <Button disabled={busy} onClick={() => { if (!inFlight.current) setConfirm(null); }}>Annuler</Button>
           </>
         ) : draft ? (
           <>
-            <Button disabled={!canAct} onClick={() => startConfirmation("delete")}>Supprimer</Button>
+            <Button className="rose" disabled={!canAct} onClick={() => startConfirmation("delete")}>Supprimer</Button>
             <Button
               variant="primary"
               disabled={!canAct}

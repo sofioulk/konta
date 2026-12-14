@@ -111,10 +111,11 @@ function ProfileSettings({ auth, generation }) {
               }}
               aria-invalid={Boolean(fieldErrors.nom)}
               aria-describedby={
-                fieldErrors.nom ? "profile-name-error" : undefined
+                fieldErrors.nom ? "profile-name-help profile-name-error" : "profile-name-help"
               }
               required
             />
+            <small id="profile-name-help" className="muted">De 2 à 255 caractères.</small>
             {fieldErrors.nom && (
               <small id="profile-name-error" className="field-error">
                 {fieldErrors.nom}
@@ -148,8 +149,9 @@ function ProfileSettings({ auth, generation }) {
                 setFieldErrors((errors) => ({ ...errors, nomEntreprise: undefined }));
               }}
               aria-invalid={Boolean(fieldErrors.nomEntreprise)}
-              aria-describedby={fieldErrors.nomEntreprise ? "profile-company-error" : undefined}
+              aria-describedby={fieldErrors.nomEntreprise ? "profile-company-help profile-company-error" : "profile-company-help"}
             />
+            <small id="profile-company-help" className="muted">255 caractères maximum.</small>
             {fieldErrors.nomEntreprise && (
               <small id="profile-company-error" className="field-error">
                 {fieldErrors.nomEntreprise}

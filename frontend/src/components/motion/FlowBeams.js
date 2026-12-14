@@ -11,7 +11,8 @@ export function FlowBeams({ reference, flux }) {
       <div className="flow-content">
         <header>
           <strong className="mono">{reference}</strong>
-          <p>Flux débit → crédit · {formatMoney(flux.totalCentimes)}</p>
+          <p>Flux illustratif débit → crédit · {formatMoney(flux.totalCentimes)}</p>
+          <small className="muted">Les liaisons n’indiquent pas une affectation entre comptes.</small>
         </header>
         <div
           className="flow-diagram"

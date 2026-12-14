@@ -22,6 +22,8 @@ const register = (id = "a") => ({
 
 it("shares the accounting write lock with TVA generation and validates its owner", async () => {
   const storage = new Map();
+  const marker = "12345678-1234-4123-8123-123456789abc";
+  const randomUUID = vi.spyOn(crypto, "randomUUID").mockReturnValue(marker);
   vi.stubGlobal("sessionStorage", {
     getItem: (key) => storage.get(key) ?? null,
     setItem: (key, value) => storage.set(key, value),
@@ -36,11 +38,12 @@ it("shares the accounting write lock with TVA generation and validates its owner
   await expect(data.creerDeclarationTva(request)).rejects.toMatchObject({ statut: 409 });
   await expect(data.creerEcriture({})).rejects.toMatchObject({ statut: 409 });
   expect(mock.service.creerDeclarationTva).toHaveBeenCalledExactlyOnceWith(request, "7");
-  expect(storage.get("konta-tva-pending:7")).toBe("pending");
+  expect(randomUUID).toHaveBeenCalledTimes(1);
+  expect(storage.get("konta-tva-pending:7")).toBe(marker);
   pending.resolve({ id: "saved" });
   await expect(creating).resolves.toEqual({ id: "saved" });
   expect(storage.has("konta-tva-pending:7")).toBe(false);
-  } finally { vi.unstubAllGlobals(); }
+  } finally { randomUUID.mockRestore(); vi.unstubAllGlobals(); }
 });
 const deferred = () => {
   let resolve, reject;

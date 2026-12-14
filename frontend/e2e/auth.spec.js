@@ -105,6 +105,15 @@ test("auth : Unicode, profil privé, changement d'onglet et reprise du logout", 
   expect((await updated).status()).toBe(200);
   await expect(page.getByText("Profil enregistré.")).toBeVisible();
   await expect(page.getByLabel("Nom de l’entreprise", { exact: false })).toHaveValue(company);
+  await expect(page.locator(".breadcrumbs > span").first()).toHaveAttribute("title", company);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await page.locator(".topbar").evaluate((bar) => {
+    const bounds = bar.getBoundingClientRect();
+    return [...bar.querySelector(".top-actions").children].every((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.left >= bounds.left && rect.right <= bounds.right;
+    });
+  })).toBe(true);
 
   const other = await context.newPage();
   await other.emulateMedia({ reducedMotion: "reduce" });

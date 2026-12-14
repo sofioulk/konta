@@ -9,9 +9,25 @@
   .print-only { display: block !important; }
   body:has(.tva-print-document) #root,
   body:has(.tva-print-document) dialog { display: none !important; }
-  .tva-print-document { display: block !important; color: #000; background: #fff; }
+  .tva-print-document { display: block !important; color: #000; background: #fff; page: tva-recap; }
+  @page tva-recap { size: A4; }
+  .tva-print-document .table-wrap { margin-bottom: 18px; break-inside: avoid; }
+  .tva-print-document th,
+  .tva-print-document td { padding: 7px; font-size: 10pt; }
+  .tva-print-document th:last-child,
+  .tva-print-document td:last-child { text-align: right; white-space: nowrap; }
+  .tva-print-document tfoot { background: var(--surface2); }
+  .tva-print-document tfoot th {
+    color: var(--text);
+    text-transform: none;
+    letter-spacing: normal;
+  }
   .balance-print-scope {
     display: block !important;
+  }
+  .print-heading p,
+  .tva-print-document article > p {
+    overflow-wrap: anywhere;
   }
   [data-noprint],
   .sidebar,

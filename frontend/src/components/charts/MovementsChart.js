@@ -60,7 +60,7 @@ export function MovementsChart({ data }) {
         role="group"
         tabIndex={0}
         aria-label="Volume cumulé des débits par jour"
-        aria-describedby={id + "description"}
+        aria-describedby={id + "instructions"}
         onFocus={() => setHover((index) => index < 0 && data.length ? 0 : index)}
         onBlur={() => { if (!pointerInside.current) setHover(-1); }}
         onKeyDown={(e) => {
@@ -93,11 +93,12 @@ export function MovementsChart({ data }) {
           if (document.activeElement !== chartRef.current) setHover(-1);
         }}
       >
-        <span id={id + "description"} className="sr-only" aria-live="polite">
+        <span className="sr-only" aria-live="polite">
           {h
-            ? `${formatDate(h.date)} : débit du jour ${formatMoney(h.jourCentimes)}, débit cumulé ${formatMoney(h.cumulCentimes)}. Flèches gauche et droite pour naviguer, Début et Fin pour les extrémités.`
-            : "Utilisez les flèches gauche et droite pour parcourir les jours, ou Début et Fin pour les extrémités."}
+            ? `${formatDate(h.date)} : débit du jour ${formatMoney(h.jourCentimes)}, débit cumulé ${formatMoney(h.cumulCentimes)}.`
+            : ""}
         </span>
+        <span id={id + "instructions"} className="sr-only">Utilisez les flèches gauche et droite pour parcourir les jours, ou Début et Fin pour les extrémités.</span>
         <svg
           viewBox="0 0 600 200"
           preserveAspectRatio="none"
@@ -177,6 +178,7 @@ export function MovementsChart({ data }) {
           <span key={i}>{formatDate(data[i].date).slice(0, 5)}</span>
         ))}
       </div>
+      <small className="muted">Courbe : débits cumulés (de 0 à {formatMoney(data.at(-1)?.cumulCentimes ?? 0)}). Barres : débits du jour (maximum {formatMoney(Math.max(...data.map((d) => d.jourCentimes), 0))}). Échelles indépendantes.</small>
     </>
   );
 }

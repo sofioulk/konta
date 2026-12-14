@@ -23,7 +23,7 @@ test("navigateur réel : inscription, écriture persistée, balance et TVA", asy
   await page.getByRole("button", { name: "Préremplir avec un exemple" }).click();
   await page.getByLabel("Référence de pièce", { exact: true }).fill("BQ-LIVE-BROWSER");
   await page.getByLabel("Date de pièce", { exact: true }).fill(await page.getByLabel("Date comptable", { exact: true }).inputValue());
-  await page.getByRole("button", { name: "Enregistrer l’écriture", exact: true }).click();
+  await page.getByRole("button", { name: "Enregistrer le brouillon", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: "BQ-LIVE-BROWSER" })).toBeVisible({ timeout: 20000 });
   await page.reload();
   const draft = page.getByRole("row").filter({ hasText: "BQ-LIVE-BROWSER" });
@@ -32,6 +32,7 @@ test("navigateur réel : inscription, écriture persistée, balance et TVA", asy
   await page.getByRole("dialog").getByRole("button", { name: "Valider l’écriture" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Confirmer la validation" }).click();
   await expect(page.getByRole("row").filter({ hasText: "BQ-LIVE-BROWSER" })).toContainText("Validée");
+  await page.getByRole("dialog").getByRole("button", { name: "Fermer", exact: true }).click();
   await page.getByRole("link", { name: "Balance", exact: true }).click();
   await page.emulateMedia({ media: "print" });
   try {
@@ -41,7 +42,7 @@ test("navigateur réel : inscription, écriture persistée, balance et TVA", asy
   }
   await expect(page.getByRole("row").filter({ hasText: "3421" })).toContainText("1 200,00");
   await page.getByRole("link", { name: "TVA", exact: true }).click();
-  await expect(page.getByText("Calcul fondé sur les écritures validées.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Calcul fondé sur les écritures validées de la période,", { exact: false })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -104,11 +105,11 @@ test("navigateur réel : CRUD, contrôles, rapports, récapitulatif et profil", 
   await page.getByLabel("Débit ligne 1").fill("1200");
   await page.getByLabel("Crédit ligne 2").fill("999");
   await page.getByLabel("Crédit ligne 3").fill("200");
-  await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   await page.getByLabel("Crédit ligne 2").fill("1000");
   await expect(page.locator(".balance-summary")).toContainText("Écriture équilibrée");
-  await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   await expect(page.getByRole("row").filter({ hasText: reference })).toBeVisible();
   await page.getByLabel("Rechercher une écriture").fill(reference);
   await expect(page.getByRole("row").filter({ hasText: reference })).toBeVisible();
@@ -117,7 +118,7 @@ test("navigateur réel : CRUD, contrôles, rapports, récapitulatif et profil", 
   await page.getByRole("button", { name: "Réinitialiser les filtres" }).click();
 
   await page.getByRole("link", { name: "Journaux", exact: true }).first().click();
-  await expect(page.getByRole("button", { name: /BQ.*0 écriture/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /BQ.*0 écriture/ })).toBeVisible();
   await page.getByRole("link", { name: "Journal comptable", exact: true }).first().click();
   await expect(page.getByText("Aucune écriture validée pour cette période.")).toBeVisible();
   await page.evaluate(() => {
@@ -133,7 +134,12 @@ test("navigateur réel : CRUD, contrôles, rapports, récapitulatif et profil", 
   await page.getByRole("combobox", { name: "Période" }).selectOption(currentPeriod);
   await expect(page.getByText("Aucune écriture validée pour cette période.")).toBeVisible();
   await page.getByRole("link", { name: "Balance", exact: true }).first().click();
-  await expect(page.getByText("aucune activité comptable ni solde initial", { exact: false })).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  try {
+    await expect(page.getByText("aucune activité comptable ni solde initial", { exact: false })).toBeVisible();
+  } finally {
+    await page.emulateMedia({ media: "screen" });
+  }
   await page.getByRole("link", { name: "Grand livre", exact: true }).first().click();
   await page.getByRole("combobox", { name: "Compte", exact: true }).selectOption({ label: "5141 — Banque" });
   await expect(page.getByText("Aucun mouvement pour ce compte sur la période.")).toBeVisible();
@@ -155,13 +161,13 @@ test("navigateur réel : CRUD, contrôles, rapports, récapitulatif et profil", 
   await page.getByLabel("Débit ligne 1").fill("1500");
   await page.getByLabel("Crédit ligne 2").fill("1300");
   await expect(page.getByLabel("Crédit ligne 3")).toHaveValue("200,00");
-  await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
   await expect(page.getByRole("row").filter({ hasText: reference })).toContainText("1 500,00");
   await page.reload();
   await expect(page.getByRole("row").filter({ hasText: reference })).toContainText("Encaissement modifié");
   await page.getByRole("row").filter({ hasText: reference }).getByRole("button").first().click();
   await page.getByRole("dialog").getByRole("button", { name: "Supprimer", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Confirmer" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirmer la suppression" }).click();
   await expect(page.getByRole("row").filter({ hasText: reference })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Paramètres" }).first().click();
@@ -179,6 +185,7 @@ test("navigateur réel : CRUD, contrôles, rapports, récapitulatif et profil", 
   await page.getByLabel("Mot de passe", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page.getByText("Profil Vérifié", { exact: true })).toBeVisible({ timeout: 20000 });
+  await page.getByRole("link", { name: "Paramètres", exact: true }).first().click();
   await expect(page.getByRole("radio", { name: "Clair" })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("link", { name: "TVA", exact: true }).first().click();
   await expect(page.locator(".snapshot-row")).toHaveCount(1);
@@ -204,7 +211,7 @@ test.describe("navigation mobile réelle", () => {
     await page.getByRole("button", { name: "Préremplir avec un exemple" }).click();
     const reference = `BQ-MOBILE-${Date.now()}`;
     await page.getByLabel("Référence de pièce", { exact: true }).fill(reference);
-    await page.getByRole("button", { name: "Enregistrer l’écriture" }).click();
+    await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
     await expect(page.getByRole("row").filter({ hasText: reference })).toBeVisible();
     await page.getByRole("navigation", { name: "Navigation mobile" })
       .getByRole("button", { name: "Plus" }).click();

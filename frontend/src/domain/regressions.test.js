@@ -62,6 +62,44 @@ it.each([Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER, 123456, -123456, 0])
     }
   },
 );
+it.each([[1000, -500], [Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER], [-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]])(
+  "reprend le montant affiché pendant une transition de %s vers %s", (first, next) => {
+    let effect, frame, shown = 0;
+    const displayed = { current: 0 }, values = [], cancel = vi.fn();
+    vi.spyOn(React, "useRef").mockReturnValue(displayed);
+    vi.mocked(React.useEffect).mockImplementation((callback) => { effect = callback; });
+    vi.mocked(React.useState).mockImplementation(() => [shown, (amount) => {
+      shown = amount; values.push(amount);
+    }]);
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    vi.stubGlobal("requestAnimationFrame", (callback) => { frame = callback; return 1; });
+    vi.stubGlobal("cancelAnimationFrame", cancel);
+    try {
+      renderToStaticMarkup(<NumberTicker value={first} />);
+      const cleanup = effect();
+      frame(700);
+      const previous = shown;
+      cleanup();
+      now.mockReturnValue(700);
+      const html = renderToStaticMarkup(<NumberTicker value={next} />);
+      expect(html).toContain(`<span class="number-ticker-print" aria-hidden="true">${next}</span>`);
+      values.length = 0;
+      const stop = effect();
+      for (let time = 700; time <= 2100; time += 20) frame(time);
+      expect(values[0]).toBe(previous);
+      expect(values.at(-1)).toBe(next);
+      expect(values.every(Number.isSafeInteger)).toBe(true);
+      expect(values.every((amount) => amount >= Math.min(previous, next) && amount <= Math.max(previous, next))).toBe(true);
+      expect(values.every((amount, index) => index === 0 ||
+        (next >= previous ? amount >= values[index - 1] : amount <= values[index - 1]))).toBe(true);
+      stop();
+      expect(cancel).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  },
+);
 it.each([123456, -123456, 0])("affiche immédiatement %s sans animation en mouvement réduit", (value) => {
   let effect;
   const request = vi.fn();

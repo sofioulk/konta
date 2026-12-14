@@ -11,7 +11,7 @@ export default function Balance() {
   const [classe, setClasse] = useState("Toutes");
   const [hide, setHide] = useState(false);
   if (d.etatRapport !== "valid")
-    return <div className="page balance-page"><ReportState rapport={d} /></div>;
+    return <div className="page balance-page"><PageHeader titre="Balance générale" /><ReportState rapport={d} /></div>;
   const classes = [
     ...new Set(d.comptes.map((compte) => compte.numeroCompte[0])),
   ].sort();
@@ -58,7 +58,7 @@ export default function Balance() {
         Aucun mouvement sur la période. Les soldes d’ouverture sont reportés.
       </p>}
       <div className="filters">
-        <div className="chips">
+        <div className="chips" role="group" aria-label="Filtrer par classe comptable">
           {["Toutes", ...classes].map((c) => (
             <button
               key={c}

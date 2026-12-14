@@ -8,7 +8,6 @@ import {
   Receipt,
   Plus,
   ShieldCheck,
-  Command,
 } from "lucide-react";
 import { SpotlightCard } from "@/components/motion/SpotlightCard";
 import { NumberTicker } from "@/components/motion/NumberTicker";
@@ -48,44 +47,34 @@ export default function Dashboard() {
         <div>
           <h1>Bonjour, {auth.utilisateur?.nom.split(" ")[0]}</h1>
           <p>
-            Situation de {auth.utilisateur?.nomEntreprise || "mon espace comptable"} · {periodLabel(d.periode)}
+            {auth.utilisateur?.nomEntreprise || "Mon espace comptable"} · {periodLabel(d.periode)}
           </p>
         </div>
-        <button
-          className="btn hide-mobile"
-          data-noprint
-          onClick={() => dispatchEvent(new Event("konta-command"))}
-        >
-          <Command size={15} />
-          Recherche rapide
-        </button>
       </header>
         <div className="dashboard-grid">
           <SpotlightCard className="dashboard-situation">
             <div className="row-between">
-              <h2>Situation de la période</h2>
-              {(d.entries.length > 0 || !d.balance.equilibree) && (
+              <h2>Synthèse comptable</h2>
+              {!d.balance.equilibree && (
                 <span
-                  className={d.balance.equilibree ? "badge integrity" : "error"}
+                  className="error"
                   role="status"
                 >
                   <ShieldCheck size={14} />
-                  {d.balance.equilibree
-                    ? "Débit = Crédit"
-                    : "Anomalie comptable"}
+                  Anomalie comptable
                 </span>
               )}
             </div>
             <div className="situation-kpis">
               {[
                 {
-                  label: "Total débits",
+                  label: "Total des débits",
                   v: d.totaux.debitCentimes,
                   values: d.mouvements.map((m) => m.cumulCentimes),
                   color: "var(--fx-violet)",
                 },
                 {
-                  label: "Total crédits",
+                  label: "Total des crédits",
                   v: d.totaux.creditCentimes,
                   values: d.mouvements.map((m) => m.cumulCentimes),
                   color: "var(--fx-cyan)",
@@ -112,7 +101,9 @@ export default function Dashboard() {
                         " lignes"}
                   </small>
                   {i === 2 && <small className="muted block">
-                    {draftCount} brouillon{draftCount === 1 ? "" : "s"} sur la période
+                    {draftCount > 0 ? <button className="text-btn" onClick={() => nav("/ecritures?statut=draft")}>
+                      {draftCount} brouillon{draftCount === 1 ? "" : "s"} sur la période
+                    </button> : "Aucun brouillon sur la période"}
                   </small>}
                   <Sparkline values={m.values} color={m.color} />
                 </div>
@@ -160,7 +151,7 @@ export default function Dashboard() {
                 ].map(([label, v]) => (
                   <div key={label}>
                     <span className="muted">{label}</span>
-                    <p className="mono">{formatAmount(Number(v))}</p>
+                    <p className="mono">{formatMoney(v)}</p>
                   </div>
                 ))}
               </div>
@@ -168,7 +159,7 @@ export default function Dashboard() {
           </SpotlightCard>
           <SpotlightCard className="dashboard-chart">
             <div className="row-between">
-              <h2>Évolution des mouvements (débits)</h2>
+              <h2>Évolution des débits</h2>
               <small className="muted">Volume cumulé des débits · DH</small>
             </div>
             {d.entries.length ? (
@@ -182,8 +173,8 @@ export default function Dashboard() {
           </SpotlightCard>
           <SpotlightCard className="dashboard-recent">
             <div className="row-between">
-              <h2>Dernières écritures validées de la période</h2>
-              <button className="text-btn" data-noprint onClick={() => nav("/ecritures")}>
+              <h2>Dernières écritures validées</h2>
+              <button className="text-btn" data-noprint onClick={() => nav("/ecritures?statut=validated")}>
                 Tout voir
                 <ArrowRight size={14} />
               </button>

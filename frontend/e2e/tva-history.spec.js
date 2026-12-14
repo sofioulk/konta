@@ -140,7 +140,7 @@ test("TVA history displays the exact stored period and signed amounts", async ({
     /Solde net de TVA\s+-7,00/,
   );
   await expect(generateButton(page)).toBeEnabled();
-  await page.getByRole("button", { name: "Consulter", exact: true }).click();
+  await page.getByRole("button", { name: "Consulter le récapitulatif du 15/11/2025 au 28/02/2026 · ID 1", exact: true }).click();
   const detail = page.getByRole("dialog");
   await expect(detail).toContainText("Du 15/11/2025 au 28/02/2026");
   await expect(detail).toContainText("Société fixture");

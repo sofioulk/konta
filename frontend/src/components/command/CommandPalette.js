@@ -70,6 +70,7 @@ export function CommandPalette({ fermer }) {
           aria-label="Rechercher une commande"
           aria-expanded="true"
           aria-controls="command-results"
+          aria-describedby="command-instructions"
           aria-activedescendant={items[i] ? "command-" + i : undefined}
           value={q}
           placeholder="Rechercher un compte, une écriture, un écran…"
@@ -80,7 +81,7 @@ export function CommandPalette({ fermer }) {
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") {
               e.preventDefault();
-              setI((v) => Math.min(items.length - 1, v + 1));
+              setI((v) => items.length ? Math.min(items.length - 1, v + 1) : 0);
             }
             if (e.key === "ArrowUp") {
               e.preventDefault();
@@ -113,9 +114,9 @@ export function CommandPalette({ fermer }) {
             {label}
           </button>
         ))}
-        {!items.length && <p className="empty">Aucun résultat.</p>}
       </div>
-      <small className="muted">
+      {!items.length && <p className="empty" role="status">Aucun résultat.</p>}
+      <small id="command-instructions" className="muted">
         ↑/↓ : naviguer · Entrée : ouvrir · Échap : fermer
       </small>
     </Dialog>
