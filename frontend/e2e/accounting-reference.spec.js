@@ -89,7 +89,7 @@ test("reference sale and purchase reconcile reports, periods, reversal and immut
   expect(await cents(amounts.nth(0))).toBe(20000);
   expect(await cents(amounts.nth(1))).toBe(10000);
   expect(await cents(amounts.nth(2))).toBe(10000);
-  await page.getByRole("button", { name: "Enregistrer un récapitulatif TVA" }).click();
+  await page.getByRole("button", { name: "Enregistrer le récapitulatif" }).click();
   const saved = page.waitForResponse(r => r.url().endsWith("/api/declarations-tva") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Confirmer et enregistrer" }).click();
   const response = await saved;

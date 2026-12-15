@@ -1,0 +1,45 @@
+.ledger-page > .page-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.ledger-page > .page-head > div {
+  min-width: 0;
+}
+
+.ledger-page > .page-head > .actions {
+  justify-self: end;
+  flex-wrap: nowrap;
+}
+
+.ledger-page > .page-head .btn {
+  white-space: nowrap;
+}
+
+.ledger-page .ledger-account-row {
+  min-width: 0;
+}
+
+.ledger-page .ledger-selector {
+  display: block;
+  width: min(100%, 42rem);
+  min-width: 0;
+}
+
+.ledger-page .ledger-selector .select {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media print {
+  .ledger-page .ledger-account-print {
+    margin: 0 0 16px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

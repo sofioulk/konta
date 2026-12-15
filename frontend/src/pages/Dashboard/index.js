@@ -1,7 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
-  ArrowUpRight,
   BookOpen,
   BookText,
   Scale,
@@ -14,8 +13,10 @@ import { NumberTicker } from "@/components/motion/NumberTicker";
 import { BalanceRing } from "@/components/motion/BalanceRing";
 import { MagneticButton } from "@/components/motion/MagneticButton";
 import { ReportState } from "@/components/ui/StateView";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { MovementsChart, Sparkline } from "@/components/charts/MovementsChart";
 import { JournalDonut } from "@/components/charts/JournalDonut";
+import { TvaCard } from "./TvaCard";
 import { useRapports } from "@/hooks/useRapports";
 import { useAuth } from "@/context/AuthContext";
 import { etatEquilibre, journalColor, numeroDefinitif, totaux } from "@/domain/selectors";
@@ -30,27 +31,12 @@ export default function Dashboard() {
   const etat = etatEquilibre(d.totaux.debitCentimes, d.totaux.creditCentimes);
   const draftCount = d.ecritures.filter((entry) => entry.validatedAt === null &&
     entry.dateEcriture >= d.bornes.debut && entry.dateEcriture <= d.bornes.fin).length;
-  const billed = d.tva?.tvaCollecteeCentimes ?? 0;
-  const recoverable = d.tva?.tvaDeductibleCentimes ?? 0;
-  const comparableTva = billed >= 0 && recoverable >= 0 && (billed > 0 || recoverable > 0);
-  // Normalize before adding: the sum of two safe monetary amounts can exceed MAX_SAFE_INTEGER.
-  const largestTva = Math.max(billed, recoverable);
-  const recoverableShare = comparableTva
-    ? (recoverable / largestTva) / (billed / largestTva + recoverable / largestTva)
-    : 0.5;
-  const tvaBarLabel = comparableTva
-    ? "Répartition de la TVA facturée nette et de la TVA récupérable nette."
-    : "Barre neutre : proportions non représentées pour des montants nuls ou signés négatifs.";
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>Bonjour, {auth.utilisateur?.nom.split(" ")[0]}</h1>
-          <p>
-            {auth.utilisateur?.nomEntreprise || "Mon espace comptable"} · {periodLabel(d.periode)}
-          </p>
-        </div>
-      </header>
+      <PageHeader
+        titre={`Bonjour, ${auth.utilisateur?.nom.split(" ")[0] ?? ""}`}
+        description={`${auth.utilisateur?.nomEntreprise || "Mon espace comptable"} · ${periodLabel(d.periode)}`}
+      />
         <div className="dashboard-grid">
           <SpotlightCard className="dashboard-situation">
             <div className="row-between">
@@ -111,62 +97,9 @@ export default function Dashboard() {
               <BalanceRing etat={etat} />
             </div>
           </SpotlightCard>
-          <SpotlightCard className="dashboard-tva">
-            <div className="row-between">
-              <h2>TVA de la période</h2>
-              <button className="text-btn" data-noprint onClick={() => nav("/tva")}>
-                Voir la TVA
-                <ArrowUpRight size={14} />
-              </button>
-            </div>
-            {!d.tva && <p className="error" role="alert">TVA indisponible : {d.erreurTva}</p>}
-            {d.tva && (
-              <div>
-                <p className="muted">
-                  Solde net de TVA
-                </p>
-                <div className="kpi">
-                  <NumberTicker
-                    value={d.tva.montantNetCentimes}
-                    format={formatAmount}
-                  />
-                  <small className="muted"> DH</small>
-                </div>
-              </div>
-            )}
-            {d.tva && (
-              <div className={"tax-gauge" + (billed === 0 && recoverable === 0 ? " tax-gauge--neutral" : "")} role="img" aria-label={tvaBarLabel} title={tvaBarLabel}>
-                <span
-                  style={{
-                    transform: `scaleX(${recoverableShare})`,
-                  }}
-                />
-              </div>
-            )}
-            {d.tva && (
-              <div className="tax-pair">
-                {[
-                  ["TVA facturée nette", d.tva.tvaCollecteeCentimes],
-                  ["TVA récupérable nette", d.tva.tvaDeductibleCentimes],
-                ].map(([label, v]) => (
-                  <div key={label}>
-                    <span className="muted">{label}</span>
-                    <p className="mono">{formatMoney(v)}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </SpotlightCard>
+          <TvaCard tva={d.tva} error={d.erreurTva} onOpen={() => nav("/tva")} />
           <SpotlightCard className="dashboard-chart">
-            <div className="row-between">
-              <h2>Évolution des débits</h2>
-              <small className="muted">Volume cumulé des débits · DH</small>
-            </div>
-            {d.entries.length ? (
-              <MovementsChart data={d.mouvements} />
-            ) : (
-              <div className="empty">Aucune écriture validée sur la période.</div>
-            )}
+            <MovementsChart data={d.mouvements} />
           </SpotlightCard>
           <SpotlightCard className="dashboard-donut">
             <JournalDonut data={d.activite} />

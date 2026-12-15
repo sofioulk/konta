@@ -172,7 +172,7 @@ export default function Comptes() {
     <div className="page accounts-page">
       <PageHeader
         titre="Plan comptable"
-        description={`${rows.length} compte${rows.length === 1 ? "" : "s"} affiché${rows.length === 1 ? "" : "s"} sur ${d.comptes.length}`}
+        description={`${rows.length} compte${rows.length === 1 ? "" : "s"}${type !== "Tous" || search ? ` affiché${rows.length === 1 ? "" : "s"} sur ${d.comptes.length}` : ""}`}
         actions={
           <Button
             variant="primary"
@@ -202,7 +202,7 @@ export default function Comptes() {
         <input
           className="input"
           aria-label="Rechercher un compte"
-          placeholder="Numéro ou libellé…"
+          placeholder="Rechercher par numéro ou libellé…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -213,7 +213,7 @@ export default function Comptes() {
               key={t}
               onClick={() => setType(t)}
             >
-              {t}
+              {t === "Tous" ? "Toutes les catégories" : t}
             </button>
           ))}
         </div>
@@ -254,14 +254,17 @@ export default function Comptes() {
                   </span>
                 </td>
                 <td className="muted">
+                  {protections.get(c.id).racineTva && (
+                    <span className="block">Compte TVA protégé</span>
+                  )}
                   {protections.get(c.id).lignes > 0 ? (
                     <span className="inline-flex items-center gap-2">
                       <Lock size={13} />
-                      {protections.get(c.id).valide ? "Utilisé dans des écritures validées" : "Utilisé uniquement dans des brouillons"}
+                      {protections.get(c.id).valide ? "Écritures validées" : "Utilisé uniquement dans des brouillons"}
                       {" · "}{protections.get(c.id).lignes} ligne{protections.get(c.id).lignes > 1 ? "s" : ""}
                     </span>
                   ) : (
-                    protections.get(c.id).racineTva ? "Compte TVA protégé" : "Non utilisé"
+                    "Non utilisé"
                   )}
                 </td>
                 <td>

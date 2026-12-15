@@ -1,0 +1,241 @@
+.tva-page > .page-head .btn {
+  white-space: nowrap;
+}
+
+.tva-calculation,
+.tva-dialog {
+  container: tva-summary / inline-size;
+}
+
+.tva-summary-grid.tva-amounts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 0;
+}
+
+.tva-summary-grid.tva-amounts > .tva-summary-card {
+  display: block;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface2);
+}
+
+.tva-summary-card dt {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.tva-summary-card dd {
+  margin: 6px 0 0;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.tva-summary-grid.tva-amounts > .tva-net-card {
+  grid-column: 1 / -1;
+  background: var(--surface);
+}
+
+.tva-net-card dd > strong {
+  display: block;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.tva-position-label {
+  display: block;
+  margin-top: 4px;
+  font-family: Geist, Inter, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+  line-height: 1.5;
+}
+
+[data-vat-state="payable"] > .tva-position-label,
+[data-vat-state="payable"] dd > .tva-position-label {
+  color: var(--muted);
+}
+
+[data-vat-state="credit"] > .tva-position-label,
+[data-vat-state="credit"] dd > .tva-position-label {
+  color: var(--cyan);
+}
+
+[data-vat-state="zero"] .tva-position-label {
+  color: var(--muted);
+}
+
+.tva-calculation-detail {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.tva-page .tva-info-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.tva-info-notice > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.tva-history-header {
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tva-history-header > div {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.tva-history-header .tva-history-refresh {
+  padding: 0;
+}
+
+.tva-history-description {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.tva-history-timezone {
+  margin: 12px 0 8px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.tva-history-table-wrap {
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.tva-history-table {
+  min-width: 720px;
+}
+
+.tva-history-table th,
+.tva-history-table td {
+  padding: 9px 12px;
+  vertical-align: middle;
+}
+
+.tva-history-table thead {
+  background: var(--surface2);
+}
+
+.tva-history-table tbody th,
+.tva-history-table td {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.tva-history-table .tva-history-period {
+  color: var(--text);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.tva-history-reference {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.tva-history-table .tva-history-amount {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tva-history-date {
+  white-space: nowrap;
+}
+
+.tva-history-table .tva-position-label {
+  margin: 0;
+  font-size: 12px;
+}
+
+.tva-history-table .tva-history-action {
+  text-align: right;
+}
+
+.tva-history-table .btn {
+  height: 32px;
+  padding-inline: 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tva-history-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.tva-stored-snapshot > header {
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.tva-stored-snapshot > header p {
+  margin: 4px 0;
+}
+
+@container tva-summary (min-width: 760px) {
+  .tva-summary-grid.tva-amounts {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: stretch;
+  }
+
+  .tva-summary-grid.tva-amounts > .tva-net-card {
+    grid-column: auto;
+  }
+}
+
+@container tva-summary (max-width: 380px) {
+  .tva-summary-grid.tva-amounts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  .tva-page > .page-head .btn {
+    white-space: normal;
+    height: auto;
+    min-height: 40px;
+    text-align: left;
+  }
+}
+
+@media print {
+  .tva-calculation {
+    container-type: normal;
+  }
+
+  .tva-summary-grid {
+    break-inside: avoid;
+  }
+}

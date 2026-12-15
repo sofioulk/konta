@@ -219,14 +219,14 @@ export function AppShell() {
                     : loc.pathname.endsWith("contrepasser")
                       ? "Contrepasser l’écriture"
                     : loc.pathname === "/tva"
-                      ? "Récapitulatifs TVA"
+                      ? "Suivi de TVA"
                       : loc.pathname === "/balance-generale"
                         ? "Balance générale"
                         : (current?.label ?? "Paramètres")}
               </strong>
             </nav>
             <div className="top-actions">
-              <label
+              {!settingsPage && <label
                 className={"period-select" + (erreurPeriode ? " invalid" : "")}
               >
                 <Calendar size={15} />
@@ -262,7 +262,7 @@ export function AppShell() {
                     );
                   })}
                 </select>
-              </label>
+              </label>}
               <button
                 className="btn search-trigger"
                 aria-label="Rechercher (Ctrl+K ou Commande+K)"

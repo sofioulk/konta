@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useBlocker, useLocation, useNavigate } from "react-router-dom";
-import { Plus, Trash2, Sparkles, Check } from "lucide-react";
+import { Plus, Trash2, Check } from "lucide-react";
 import { AccountCombobox } from "@/components/accounting/AccountCombobox";
 import { MagneticButton } from "@/components/motion/MagneticButton";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -23,6 +23,7 @@ import {
 import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { currentSessionGeneration } from "@/services/api/httpClient";
+import "./entry-form.css";
 const empty = () => ({
   id: crypto.randomUUID(),
   compteId: "",
@@ -218,38 +219,8 @@ export function EntryForm({ existing, currentEntry, mode }) {
       if (active()) setBusy(false);
     }
   };
-  const example = () => {
-    if (!active() || actionInFlight.current || locked) return;
-    const hasDraft = Boolean(
-      existing || dirty,
-    );
-    if (
-      hasDraft &&
-      !window.confirm("Remplacer la saisie actuelle par un exemple ?")
-    )
-      return;
-    const client = d.comptes.find((c) => c.numeroCompte === "3421"),
-      sales = d.comptes.find((c) => c.numeroCompte === "7111"),
-      vat = d.comptes.find((c) => c.numeroCompte === "4455"),
-      salesJournal = d.journaux.find((j) => j.codeJournal === "VE");
-    if (!client || !sales || !vat || !salesJournal) {
-      setErrors(["Exemple indisponible : comptes ou journal de vente manquants."]);
-      return;
-    }
-    setJournal(salesJournal.id);
-    setReference("");
-    setDocumentDate("");
-    setLabel("Vente de marchandises à crédit — TVA 20 %");
-    setLignesSaisie([
-      { ...empty(), compteId: client.id, debit: centimesToDhInput(120000) },
-      { ...empty(), compteId: sales.id, credit: centimesToDhInput(100000) },
-      { ...empty(), compteId: vat.id, credit: centimesToDhInput(20000) },
-    ]);
-    setErrors([]);
-    setFieldErrors({});
-  };
   return (
-    <form ref={formRef} className="page" onSubmit={submit} noValidate>
+    <form ref={formRef} className="page entry-form-page" onSubmit={submit} noValidate>
       {mode === "edit" && (entryMissing || entryReadOnly || revisionChanged) && (
         <div role="alert" className="error">
           {entryMissing ? "Ce brouillon a été supprimé. Votre saisie reste visible, mais ne peut plus être enregistrée." :
@@ -287,12 +258,6 @@ export function EntryForm({ existing, currentEntry, mode }) {
           ? "Une écriture de contrepassation distincte sera créée. L’écriture d’origine restera validée et inchangée."
           : linked ? "Brouillon de contrepassation : seuls le journal, les dates, le libellé et la pièce sont modifiables."
             : "Brouillon non comptabilisé. Saisissez un débit ou un crédit par ligne."}
-        actions={
-          !linked && !reversing && <Button type="button" disabled={locked} onClick={example}>
-            <Sparkles size={16} />
-            Préremplir avec un exemple
-          </Button>
-        }
       />
       {original && <p className="muted">Écriture d’origine : <Link to={`/ecritures?detail=${original.id}`}>
         {numeroDefinitif(original, originalJournal)}
@@ -300,7 +265,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
       <div className="form-grid">
         <div className="form-main">
           <fieldset disabled={locked} className="entry-editable" data-review-version={reviewVersion}>
-          <div className="glass card">
+          <div className="glass card entry-information">
             <div className="entry-fields">
               <label className="label">
                 Journal
@@ -362,7 +327,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
                   value={reference}
                   aria-invalid={Boolean(fieldErrors.referencePiece)}
                   aria-describedby={fieldErrors.referencePiece
-                    ? "entry-reference-help entry-reference-error" : "entry-reference-help"}
+                    ? "entry-document-help entry-reference-error" : "entry-document-help"}
                   onChange={(e) => {
                     setReference(e.target.value);
                     setFieldErrors((errors) => ({
@@ -371,7 +336,6 @@ export function EntryForm({ existing, currentEntry, mode }) {
                     }));
                   }}
                 />
-                <small id="entry-reference-help" className="muted">Facultative pour le brouillon, requise pour la validation.</small>
                 {fieldErrors.referencePiece && (
                   <small id="entry-reference-error" className="field-error">
                     {fieldErrors.referencePiece}
@@ -383,7 +347,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
                 <DateInput
                   label="Date de pièce"
                   calendarLabel="Choisir la date de pièce dans le calendrier"
-                  descriptionId="entry-document-date-help"
+                  descriptionId="entry-document-help"
                   value={documentDate}
                   invalid={Boolean(fieldErrors.datePiece)}
                   errorId="entry-document-date-error"
@@ -392,12 +356,14 @@ export function EntryForm({ existing, currentEntry, mode }) {
                     setFieldErrors((errors) => ({ ...errors, datePiece: undefined }));
                   }}
                 />
-                <small id="entry-document-date-help" className="muted">Facultative pour le brouillon, requise pour la validation.</small>
                 {fieldErrors.datePiece && (
                   <small id="entry-document-date-error" className="field-error">{fieldErrors.datePiece}</small>
                 )}
               </label>
             </div>
+            <p id="entry-document-help" className="muted entry-document-help">
+              La référence et la date de pièce sont facultatives pour le brouillon, requises pour la validation.
+            </p>
             <label className="label" style={{ marginTop: 14 }}>
               Libellé
               <input
@@ -424,12 +390,15 @@ export function EntryForm({ existing, currentEntry, mode }) {
               )}
             </label>
           </div>
-          {!reversing && <div className="glass card">
+          {!reversing && <div className="glass card entry-lines-card">
             <header className="row-between entry-lines-header">
               <h2>Lignes</h2>
               <span className="muted">{linked ? "Lignes de contrepassation · non modifiables" : "Montants en DH · format 1 200,00"}</span>
             </header>
             <fieldset disabled={linked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+            <div className="entry-column-headings muted" aria-hidden="true">
+              <span /> <span>Compte</span> <span>Débit</span> <span>Crédit</span> <span />
+            </div>
             <div className="entry-lines">
               {lignesSaisie.map((l, i) => (
                 <div className="entry-line" key={l.id} ref={(element) => {
@@ -446,6 +415,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
                     label={"Compte ligne " + (i + 1)}
                     error={fieldErrors[`lignes.${i}.compteId`]}
                     errorId={`entry-line-${i}-account-error`}
+                    disabled={Boolean(locked || linked)}
                   />
                   {["debit", "credit"].map((k) => (
                     <div className={"entry-amount-field " + k} key={k}>
@@ -471,6 +441,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
                               : undefined
                         }
                         value={l[k]}
+                        title={l[k] || undefined}
                         onChange={(e) => change(i, k, e.target.value)}
                         placeholder={k === "debit" ? "Débit" : "Crédit"}
                       />
@@ -568,16 +539,11 @@ export function EntryForm({ existing, currentEntry, mode }) {
           </header>
           <BalanceRing etat={{ ...etatBalance, equilibree: validationErrors.length === 0,
             incomplete: montantsInvalides || (etatBalance.equilibree && validationErrors.length > 0),
-            vide: montantsInvalides || etatBalance.vide }} large />
-          {montantsInvalides && (
-            <p className="rose" aria-live="polite">
-              Certaines lignes sont invalides ou hors limite. Totaux provisoires : l’équilibre ne peut pas être confirmé.
-            </p>
-          )}
-          <p className="muted" role="status">
+            vide: montantsInvalides || etatBalance.vide }} large showStatusText={false} />
+          <p className={montantsInvalides ? "rose" : "muted"} role="status">
             {lignesSaisie.every((line) => !line.compteId && !line.debit && !line.credit) && !label.trim()
               ? "Formulaire vide"
-              : montantsInvalides ? "Montants invalides"
+              : montantsInvalides ? "Certaines lignes sont invalides ou hors limite. Totaux provisoires : l’équilibre ne peut pas être confirmé."
                 : lignesSaisie.some((line) => !line.compteId || (!line.debit && !line.credit))
                   ? "Certaines lignes sont incomplètes"
                   : !etatBalance.equilibree ? "Écriture déséquilibrée"

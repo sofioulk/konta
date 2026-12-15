@@ -1,0 +1,131 @@
+.dashboard-tva {
+  min-width: 0;
+  container: dashboard-tva / inline-size;
+}
+
+.dashboard-tva__header {
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.dashboard-tva__header h2 {
+  min-width: 0;
+}
+
+.dashboard-tva__link {
+  flex-shrink: 0;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.dashboard-tva__net {
+  min-width: 0;
+  padding-block: 4px;
+}
+
+.dashboard-tva .dashboard-tva__net-label {
+  margin: 0 0 7px;
+  font-size: 12.5px;
+}
+
+.dashboard-tva__net-amount {
+  display: block;
+  font-size: clamp(22px, 8cqi, 32px);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-tva__position {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.dashboard-tva__net[data-vat-state="credit"] .dashboard-tva__position {
+  color: var(--cyan);
+}
+
+.dashboard-tva__comparison {
+  display: flex;
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface3);
+}
+
+.dashboard-tva__billed {
+  flex: none;
+  background: var(--amber);
+}
+
+.dashboard-tva__recoverable {
+  flex: 1;
+  background: var(--green);
+}
+
+.dashboard-tva__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.dashboard-tva__pair > div {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface2);
+}
+
+.dashboard-tva__pair dt {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.dashboard-tva__pair dt::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 2px;
+  background: var(--amber);
+}
+
+.dashboard-tva__pair > div:nth-child(2) dt::before {
+  background: var(--green);
+}
+
+.dashboard-tva__pair dd {
+  margin: 7px 0 0;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-tva .dashboard-tva__note {
+  margin: auto 0 0;
+  padding-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+@container dashboard-tva (max-width: 280px) {
+  .dashboard-tva__pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

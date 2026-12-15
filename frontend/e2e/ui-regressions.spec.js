@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { fillSalesEntry } from "./helpers/entry-form.js";
 
 const password = "KontaSecure2026!";
 
@@ -46,7 +47,7 @@ test("server validation focuses the first field and retains registration input",
 test("nested entry errors focus the account and retain entered amounts", async ({ page }) => {
   await register(page);
   await page.goto("/ecritures/nouvelle");
-  await page.getByRole("button", { name: "Préremplir avec un exemple" }).click();
+  await fillSalesEntry(page);
   await page.getByLabel("Référence de pièce").fill("UI-VALIDATION");
   const account = page.getByRole("combobox", { name: "Compte ligne 1" });
   const debit = page.getByLabel("Débit ligne 1");
@@ -278,14 +279,14 @@ test("primary labels and balance ring viewports preserve their visual contracts"
     await expect(small.locator("circle").first()).toHaveAttribute("stroke-width", "9");
   }
   await page.goto("/ecritures/nouvelle");
-  await page.getByRole("button", { name: "Préremplir avec un exemple" }).click();
+  await fillSalesEntry(page);
   const large = page.locator(".ring-large .ring-svg > svg");
   await expect(large.locator(".ring-ok")).toBeAttached();
   await expect(large).toHaveCSS("overflow", "visible");
   await expect(large).toHaveAttribute("viewBox", "0 0 120 120");
   await expect(large.locator("circle").first()).toHaveAttribute("r", "50");
   await expect(large.locator("circle").first()).toHaveAttribute("stroke-width", "7");
-  for (const [width, size] of [[1440, "240px"], [1024, "160px"]]) {
+  for (const [width, size] of [[1440, "180px"], [1024, "160px"]]) {
     await page.setViewportSize({ width, height: 1000 });
     await expect(large).toHaveCSS("width", size);
     await expect(large).toHaveCSS("height", size);

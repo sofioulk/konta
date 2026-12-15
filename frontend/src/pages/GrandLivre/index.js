@@ -10,6 +10,7 @@ import { LedgerLifeline } from "@/components/charts/LedgerLifeline";
 import { formatDate, periodLabel } from "@/utils/dates";
 import { formatMoney, formatAmount } from "@/utils/money";
 import { numeroDefinitif } from "@/domain/selectors";
+import "./header.css";
 export default function GrandLivre() {
   const d = useRapports();
   const [params, setParams] = useSearchParams();
@@ -25,39 +26,41 @@ export default function GrandLivre() {
     <div className="page ledger-page">
       <PageHeader
         titre="Grand livre"
-        description={
-          (compte
-            ? compte.numeroCompte + " — " + compte.libelleCompte + " · "
-            : "") + periodLabel(d.periode) + " · montants en DH · D : débiteur · C : créditeur"
-        }
+        description={periodLabel(d.periode) + " · D : débiteur · C : créditeur"}
         actions={
-          <>
-            <label className="ledger-selector">
-              <span className="sr-only">Compte</span>
-              <select
-                className="select"
-                value={compte?.id ?? ""}
-                onChange={(e) => setParams({ compte: e.target.value })}
-              >
-                {!compte && <option value="" disabled>
-                  {d.comptes.length ? "Choisir un compte" : "Aucun compte disponible"}
-                </option>}
-                {[...d.comptes]
-                  .sort((a, b) => a.numeroCompte.localeCompare(b.numeroCompte))
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.numeroCompte} — {c.libelleCompte}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <Button disabled={!gl} onClick={() => print()}>
-              <Printer size={16} />
-              Imprimer
-            </Button>
-          </>
+          <Button disabled={!gl} onClick={() => print()}>
+            <Printer size={16} />
+            Imprimer
+          </Button>
         }
       />
+      <div className="ledger-account-row" data-noprint>
+        <label className="ledger-selector">
+          <span className="sr-only">Compte</span>
+          <select
+            className="select"
+            value={compte?.id ?? ""}
+            title={compte ? `${compte.numeroCompte} — ${compte.libelleCompte}` : undefined}
+            onChange={(e) => setParams({ compte: e.target.value })}
+          >
+            {!compte && <option value="" disabled>
+              {d.comptes.length ? "Choisir un compte" : "Aucun compte disponible"}
+            </option>}
+            {[...d.comptes]
+              .sort((a, b) => a.numeroCompte.localeCompare(b.numeroCompte))
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.numeroCompte} — {c.libelleCompte}
+                </option>
+              ))}
+          </select>
+        </label>
+      </div>
+      {compte && (
+        <p className="ledger-account-print print-only">
+          Compte : {compte.numeroCompte} — {compte.libelleCompte}
+        </p>
+      )}
 
       {!compte && (
         <div className="error" role="alert">
@@ -79,12 +82,12 @@ export default function GrandLivre() {
             <table>
               <thead>
                 <tr>
-                  <th>Date</th>
+                  <th>Date comptable</th>
                   <th>N° d’écriture / Pièce</th>
                   <th>Libellé</th>
-                  <th>Débit</th>
-                  <th>Crédit</th>
-                  <th>Solde courant</th>
+                  <th>Débit (DH)</th>
+                  <th>Crédit (DH)</th>
+                  <th>Solde courant (DH)</th>
                 </tr>
               </thead>
               <tbody>
@@ -133,7 +136,7 @@ export default function GrandLivre() {
               </tbody>
               <tfoot>
                 <tr>
-                  <th colSpan={3}>Mouvements débiteurs / créditeurs</th>
+                  <th colSpan={3}>Totaux des mouvements</th>
                   <th className="mono">{formatMoney(gl.totalDebitCentimes)}</th>
                   <th className="mono">{formatMoney(gl.totalCreditCentimes)}</th>
                   <td />
@@ -160,10 +163,10 @@ export default function GrandLivre() {
             )}
           </div>
           <LedgerLifeline
-            values={gl.lignes.length ? [
-              gl.soldeOuvertureCentimes,
-              ...gl.lignes.map((l) => l.soldeCentimes),
-            ] : [gl.soldeOuvertureCentimes, gl.soldeClotureCentimes]}
+            ledger={gl}
+            journals={d.journaux}
+            periodStart={d.bornes.debut}
+            periodEnd={d.bornes.fin}
           />
         </div>
       )}

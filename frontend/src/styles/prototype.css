@@ -34,20 +34,22 @@ p {
   gap: 10px;
   flex-wrap: wrap;
 }
-.page {
-  gap: 20px;
-}
-.page-head h1 {
+.page-head h1,
+.auth-card h1 {
   font:
-    600 30px/1.15 Geist,
+    600 28px/1.25 Geist,
     Inter,
     sans-serif;
   letter-spacing: -0.025em;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 .page-head p {
-  font-size: 14px;
-  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
 }
 .card {
   padding: 22px;
@@ -887,9 +889,7 @@ kbd {
   min-width: 0;
 }
 .auth-card h1 {
-  font: 600 24px Geist;
-  letter-spacing: -0.02em;
-  margin: 0 0 16px;
+  margin-bottom: 14px;
 }
 .auth-tabs {
   margin-bottom: 16px;
@@ -1082,7 +1082,8 @@ kbd {
   .content {
     padding: 18px 14px 130px;
   }
-  .page-head h1 {
+  .page-head h1,
+  .auth-card h1 {
     font-size: 24px;
   }
   .dashboard-grid {

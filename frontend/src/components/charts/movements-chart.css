@@ -1,0 +1,25 @@
+.dashboard-chart { min-width: 0; align-self: start; }
+.debits-chart-header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 10px 16px; }
+.debits-chart-header > div:first-child { min-width: 0; }
+.debits-chart-header h2 { margin: 0; }
+.debits-chart-header p { margin: 5px 0 0; font-size: 12px; line-height: 1.5; }
+.debits-chart-header .segmented { margin-left: auto; flex-shrink: 0; }
+.dashboard-chart .debits-chart { height: 216px; margin-top: 10px; min-width: 0; }
+.debits-chart .debits-gridline { stroke: color-mix(in srgb, var(--muted) 35%, var(--surface)); }
+.debits-chart-tip {
+  position: absolute; z-index: 2; inset: 32px 0 auto auto;
+  display: grid; gap: 7px; width: max-content; max-width: 100%;
+  padding: 10px 12px; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border-hi); border-radius: 10px; box-shadow: var(--shadow);
+  font-size: 12px; line-height: 1.5; overflow-wrap: anywhere;
+  max-height: min(180px, 60vh); overflow-y: auto;
+}
+.debits-tip-controls { display: flex; align-items: center; gap: 4px; }
+.debits-tip-controls > strong { flex: 1; text-align: center; font-weight: 500; }
+.debits-tip-controls .icon-btn { width: 26px; height: 26px; flex-shrink: 0; }
+.debits-chart-tip dl { display: grid; gap: 6px; margin: 0; }
+.debits-chart-tip dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; }
+.debits-chart-tip dt { color: var(--muted); }
+.debits-chart-tip dd { margin: 0; font-family: "Geist Mono", monospace; }
+.debits-future-note { margin: 6px 0 0; font-size: 11.5px; line-height: 1.5; }
+@media print { .debits-chart-tip { display: none; } }

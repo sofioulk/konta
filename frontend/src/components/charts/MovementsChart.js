@@ -1,6 +1,9 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { formatMoney } from "@/utils/money";
 import { formatDate } from "@/utils/dates";
+import { MOVEMENTS_CHART_HEIGHT, movementsChartGeometry, movementDayAtPointer } from "./movementsChartGeometry";
+import "./movements-chart.css";
 export const smooth = (pts) =>
   pts
     .map((p, i) => {
@@ -36,149 +39,113 @@ export function Sparkline({ values, color }) {
   );
 }
 export function MovementsChart({ data }) {
-  const id = useId(),
-    chartRef = useRef(null),
-    pointerInside = useRef(false),
-    [hover, setHover] = useState(-1),
-    max = Math.max(...data.map((d) => d.cumulCentimes), 1),
-    daily = Math.max(...data.map((d) => d.jourCentimes), 1),
-    points = data.map((d, i) => [
-      (i / (data.length - 1)) * 600,
-      186 - (d.cumulCentimes / max) * 166,
-    ]),
-    line = smooth(points),
-    h = data[hover],
-    dataKey = data.map((d) => `${d.date}:${d.jourCentimes}:${d.cumulCentimes}`).join("|");
+  const id = useId(), chartRef = useRef(null);
+  const [mode, setMode] = useState("cumulative"), [width, setWidth] = useState(600), [hover, setHover] = useState(-1);
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Casablanca" }).format(new Date());
+  const chart = useMemo(() => movementsChartGeometry(data, width, mode, today), [data, width, mode, today]);
+  const daily = mode === "daily";
+  const subtitle = daily ? "Volume quotidien des débits · DH" : "Volume cumulé des débits · DH";
+  const index = hover < 0 ? -1 : Math.min(hover, chart.points.length - 1);
+  const selected = chart.points[index];
+  const dataKey = data.map((day) => `${day.date}:${day.jourCentimes}:${day.cumulCentimes}:${day.nombre}`).join("|");
+  const detail = selected ? `${formatDate(selected.date)} : ${daily ? "débits du jour" : "cumul des débits"} ${formatMoney(daily ? selected.jourCentimes : selected.cumulCentimes)}${daily ? "" : `, débits du jour ${formatMoney(selected.jourCentimes)}`}.${selected.future ? " Écritures à date future déjà validées, sans projection." : ""}` : "";
+  const dismiss = () => { chartRef.current?.focus(); setHover(-1); };
+  const selectAtPointer = (event) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setHover(movementDayAtPointer(chart, (event.clientX - rect.left) * width / rect.width));
+  };
   useEffect(() => {
-    setHover(document.activeElement === chartRef.current && data.length ? 0 : -1);
-  }, [dataKey, data.length]);
+    const element = chartRef.current;
+    if (!element) return;
+    const update = () => {
+      const next = element.getBoundingClientRect().width;
+      if (next > 0) setWidth(Math.max(180, next));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [chart.hasEntries]);
+  useEffect(() => { setHover(-1); }, [dataKey, mode]);
   return (
     <>
-      <div
-        ref={chartRef}
-        className="movements-chart"
-        role="group"
-        tabIndex={0}
-        aria-label="Volume cumulé des débits par jour"
-        aria-describedby={id + "instructions"}
-        onFocus={() => setHover((index) => index < 0 && data.length ? 0 : index)}
-        onBlur={() => { if (!pointerInside.current) setHover(-1); }}
-        onKeyDown={(e) => {
-          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key) || !data.length) return;
-          e.preventDefault();
-          setHover((index) => {
-            if (e.key === "Home") return 0;
-            if (e.key === "End") return data.length - 1;
-            return Math.max(0, Math.min(data.length - 1,
-              (index < 0 ? 0 : index) + (e.key === "ArrowRight" ? 1 : -1)));
-          });
-        }}
-        onMouseEnter={() => { pointerInside.current = true; }}
-        onMouseMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setHover(
-            Math.max(
-              0,
-              Math.min(
-                data.length - 1,
-                Math.round(
-                  ((e.clientX - r.left) / r.width) * (data.length - 1),
-                ),
-              ),
-            ),
-          );
-        }}
-        onMouseLeave={() => {
-          pointerInside.current = false;
-          if (document.activeElement !== chartRef.current) setHover(-1);
-        }}
-      >
-        <span className="sr-only" aria-live="polite">
-          {h
-            ? `${formatDate(h.date)} : débit du jour ${formatMoney(h.jourCentimes)}, débit cumulé ${formatMoney(h.cumulCentimes)}.`
-            : ""}
-        </span>
-        <span id={id + "instructions"} className="sr-only">Utilisez les flèches gauche et droite pour parcourir les jours, ou Début et Fin pour les extrémités.</span>
-        <svg
-          viewBox="0 0 600 200"
-          preserveAspectRatio="none"
-          role="img"
-          aria-label="Volume cumulé des débits"
-        >
-          <defs>
-            <linearGradient id={id + "area"} x2="0" y2="1">
-              <stop stopColor="var(--fx-violet)" stopOpacity=".45" />
-              <stop offset="1" stopColor="var(--fx-cyan)" stopOpacity="0" />
-            </linearGradient>
-            <linearGradient id={id + "line"}>
-              <stop stopColor="var(--fx-violet)" />
-              <stop offset="1" stopColor="var(--fx-cyan)" />
-            </linearGradient>
-          </defs>
-          {[50, 100, 150].map((y) => (
-            <line
-              key={y}
-              x1="0"
-              y1={y}
-              x2="600"
-              y2={y}
-              stroke="var(--border)"
-            />
-          ))}
-          {data.map((d, i) => (
-            <rect
-              key={d.date}
-              x={(i / (data.length - 1)) * 600 - 4}
-              y={200 - (d.jourCentimes / daily) * 56}
-              width="8"
-              height={(d.jourCentimes / daily) * 56}
-              rx="2"
-              fill="var(--violet)"
-              opacity=".22"
-            />
-          ))}
-          <path d={line + " L600 200 L0 200 Z"} fill={`url(#${id}area)`} />
-          <path
-            d={line}
-            fill="none"
-            stroke={`url(#${id}line)`}
-            strokeWidth="2.5"
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-        {h && (
-          <div
-            className="chart-tip"
-            style={{
-              left: `${(hover / (data.length - 1)) * 100}%`,
-              transform:
-                hover > data.length * 0.7
-                  ? "translateX(-108%)"
-                  : "translateX(8%)",
-            }}
-          >
-            <span className="muted">{formatDate(h.date)}</span>
-            <p>
-              Cumul des débits <span className="mono">{formatMoney(h.cumulCentimes)}</span>
-            </p>
-            <p className="muted">
-              Débits du jour <span className="mono">{formatMoney(h.jourCentimes)}</span>
-            </p>
-          </div>
-        )}
+      <div className="debits-chart-header">
+        <div><h2>Évolution des débits</h2><p className="muted">{subtitle}</p></div>
+        <div className="segmented" role="group" aria-label="Visualisation des débits">
+          <button type="button" aria-pressed={!daily} onClick={() => setMode("cumulative")}>Cumulés</button>
+          <button type="button" aria-pressed={daily} onClick={() => setMode("daily")}>Quotidiens</button>
+        </div>
       </div>
-      <div className="chart-ticks">
-        {[
-          0,
-          Math.round(data.length / 4) - 1,
-          Math.round(data.length / 2) - 1,
-          Math.round((data.length * 3) / 4) - 1,
-          data.length - 1,
-        ].map((i) => (
-          <span key={i}>{formatDate(data[i].date).slice(0, 5)}</span>
-        ))}
-      </div>
-      <small className="muted">Courbe : débits cumulés (de 0 à {formatMoney(data.at(-1)?.cumulCentimes ?? 0)}). Barres : débits du jour (maximum {formatMoney(Math.max(...data.map((d) => d.jourCentimes), 0))}). Échelles indépendantes.</small>
+      {!chart.hasEntries ? <div className="empty">Aucune écriture validée sur la période.</div> : <>
+        <div ref={chartRef} className="movements-chart debits-chart" tabIndex={0} role="group"
+          aria-label={subtitle} aria-describedby={`${id}-instructions ${id}-selection ${id}-scope`}
+          onFocus={() => setHover((value) => value < 0 && chart.points.length ? 0 : value)}
+          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHover(-1); }}
+          onPointerLeave={(event) => {
+            if (event.pointerType !== "touch" && !event.currentTarget.contains(document.activeElement)) setHover(-1);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") { dismiss(); return; }
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) || !chart.points.length) return;
+            event.preventDefault();
+            setHover((value) => event.key === "Home" ? 0 : event.key === "End" ? chart.points.length - 1
+              : Math.max(0, Math.min(chart.points.length - 1, Math.max(0, value) + (event.key === "ArrowLeft" ? -1 : 1))));
+          }}>
+          <span id={`${id}-instructions`} className="sr-only">Utilisez les flèches gauche et droite, Début et Fin, ou les boutons précédent et suivant pour parcourir les dates. Touchez le graphique pour consulter une journée. Échap ferme le détail.</span>
+          <span id={`${id}-selection`} className="sr-only" aria-live="polite">{detail}</span>
+          <span id={`${id}-scope`} className="sr-only">Débits des écritures validées de la période, selon leur date comptable. Total : {formatMoney(chart.total)}. Les contrepassations suivent le traitement comptable existant. Ce volume ne représente ni le chiffre d’affaires, ni les dépenses, ni la trésorerie, ni le bénéfice.
+            {chart.hasFutureDates && " Dates futures, sans projection. Seules les journées futures comportant des écritures déjà validées sont représentées."}
+          </span>
+          <svg viewBox={`0 0 ${width} ${MOVEMENTS_CHART_HEIGHT}`} role="img" aria-label={subtitle}
+            aria-describedby={`${id}-scope`} onPointerMove={selectAtPointer} onPointerDown={selectAtPointer}>
+            <defs>
+              <linearGradient id={`${id}-area`} x2="0" y2="1"><stop stopColor="var(--fx-violet)" stopOpacity=".22" /><stop offset="1" stopColor="var(--fx-cyan)" stopOpacity="0" /></linearGradient>
+              <linearGradient id={`${id}-line`}><stop stopColor="var(--fx-violet)" /><stop offset="1" stopColor="var(--fx-cyan)" /></linearGradient>
+              <clipPath id={`${id}-recorded`}><rect x={chart.left} y={chart.top - 2} width={chart.recordedX - chart.left} height={chart.bottom - chart.top + 4} /></clipPath>
+              <clipPath id={`${id}-future`}><rect x={chart.recordedX} y={chart.top - 2} width={chart.right - chart.recordedX} height={chart.bottom - chart.top + 4} /></clipPath>
+            </defs>
+            {chart.hasFutureDates && <rect x={chart.recordedX} y={chart.top} width={chart.right - chart.recordedX} height={chart.bottom - chart.top} fill="var(--surface2)"><title>Dates futures, sans projection</title></rect>}
+            <text x={chart.left} y="13" fill="var(--muted)" fontSize="11">Débits (DH)</text>
+            {chart.ticks.map((tick) => <g key={tick.value}>
+              <line className={tick.value === 0 ? "debits-zero-line" : "debits-gridline"} x1={chart.left} x2={chart.right} y1={tick.y} y2={tick.y} stroke={tick.value === 0 ? "var(--muted)" : "var(--border)"} />
+              <text x={chart.left - 8} y={tick.y + 3.5} textAnchor="end" fill="var(--muted)" fontSize="10.5">{tick.label}</text>
+            </g>)}
+            {daily ? <g className="debits-daily-bars">{chart.points.map((point) => point.jourCentimes > 0 && <rect key={point.date}
+              x={point.x - chart.barWidth / 2} y={point.y} width={chart.barWidth} height={chart.bottom - point.y} rx="1.5"
+              fill={point.future ? "var(--surface2)" : `url(#${id}-line)`} stroke={point.future ? "var(--violet-t)" : "none"} strokeWidth="1.5" strokeDasharray={point.future ? "3 2" : undefined} />)}</g> : <>
+              <path d={chart.area} fill={`url(#${id}-area)`} clipPath={`url(#${id}-recorded)`} />
+              <path className="debits-cumulative-line" d={chart.path} fill="none" stroke={`url(#${id}-line)`} strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" clipPath={`url(#${id}-recorded)`} />
+              {chart.hasFutureMovements && <path className="debits-future-line" d={chart.path} fill="none" stroke="var(--violet-t)" strokeWidth="2" strokeDasharray="4 4" clipPath={`url(#${id}-future)`} />}
+            </>}
+            {chart.currentBoundary && <g className="debits-current-boundary">
+              <line x1={chart.recordedX} x2={chart.recordedX} y1={chart.top} y2={chart.bottom} stroke="var(--muted)" strokeDasharray="2 4" />
+              <text x={chart.recordedX < chart.left + 65 ? chart.left + 4 : chart.recordedX > chart.right - 65 ? chart.right - 4 : chart.recordedX} y="27" fontSize="10.5" fill="var(--muted)"
+                textAnchor={chart.recordedX < chart.left + 65 ? "start" : chart.recordedX > chart.right - 65 ? "end" : "middle"}>
+                <title>{`Aujourd’hui : ${formatDate(today)} — heure de Casablanca`}</title>{`Aujourd’hui · ${formatDate(today).slice(0, 5)}`}
+              </text>
+            </g>}
+            {selected && <g className="debits-selection" pointerEvents="none">
+              <line x1={selected.x} x2={selected.x} y1={chart.top} y2={chart.bottom} stroke="var(--muted)" strokeDasharray="2 4" />
+              <circle cx={selected.x} cy={selected.y} r="4" fill="var(--surface)" stroke="var(--violet-t)" strokeWidth="2" />
+            </g>}
+            {chart.xTicks.map((tick, i) => <text key={tick.date} x={tick.x} y="185" fill="var(--muted)" fontSize="10.5"
+              textAnchor={i === 0 ? "start" : i === chart.xTicks.length - 1 ? "end" : "middle"}>{tick.label}</text>)}
+            <text x={(chart.left + chart.right) / 2} y="210" textAnchor="middle" fill="var(--muted)" fontSize="11">Date comptable</text>
+          </svg>
+          {selected && <div className="debits-chart-tip" role="region" aria-label="Détail des débits">
+            <div className="debits-tip-controls">
+              <button type="button" className="icon-btn" aria-label="Journée précédente" disabled={index === 0} onClick={() => setHover(index - 1)}><ChevronLeft size={15} aria-hidden="true" /></button>
+              <strong>{formatDate(selected.date)}</strong>
+              <button type="button" className="icon-btn" aria-label="Journée suivante" disabled={index === chart.points.length - 1} onClick={() => setHover(index + 1)}><ChevronRight size={15} aria-hidden="true" /></button>
+              <button type="button" className="icon-btn" aria-label="Fermer le détail" onClick={dismiss}><X size={15} aria-hidden="true" /></button>
+            </div>
+            <dl>{!daily && <div><dt>Cumul des débits</dt><dd>{formatMoney(selected.cumulCentimes)}</dd></div>}
+              <div><dt>Débits du jour</dt><dd>{formatMoney(selected.jourCentimes)}</dd></div></dl>
+            {selected.future && <span className="muted">Écritures à date future déjà validées</span>}
+          </div>}
+        </div>
+        {chart.hasFutureDates && <p className="debits-future-note muted">Dates futures, sans projection{chart.hasFutureMovements ? " · Pointillés : écritures déjà validées" : ""}</p>}
+      </>}
     </>
   );
 }

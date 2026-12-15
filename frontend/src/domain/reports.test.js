@@ -14,7 +14,7 @@ import { calculerTva } from "./tva";
 import { calculerGrandLivre } from "./ledger";
 import { verifierIntegrite } from "./entryValidation";
 import { comparerEcrituresComptables } from "./selectors";
-import { MonetaryLimitError } from "@/utils/money";
+import { MonetaryLimitError, formatMoney } from "@/utils/money";
 
 const contexte = vi.hoisted(() => ({ data: null }));
 vi.mock("@/context/DataContext", () => ({ useData: () => contexte.data }));
@@ -69,7 +69,7 @@ describe("présentation comptable", () => {
     expect(report(contexte.data.ecritures, decembre, "2026-12").entries).toEqual([]);
   });
 
-  it("réserve la jauge neutre à zéro activité et conserve les proportions non nulles et signées", () => {
+  it("affiche les mêmes montants et situations TVA que le rapport, sans proportions fictives", () => {
     const sale = ecrituresReference[2];
     const purchase = { ...ecrituresReference[1], dateEcriture: "2026-12-02", datePiece: "2026-12-02" };
     const offsettingPurchase = { ...purchase, lignes: purchase.lignes.map((line) => ({
@@ -78,27 +78,35 @@ describe("présentation comptable", () => {
     const negativeSale = { ...sale, lignes: sale.lignes.map((line) => ({
       ...line, debitCentimes: line.creditCentimes, creditCentimes: line.debitCentimes,
     })) };
-    for (const [entries, billed, recoverable, share, neutral] of [
-      [[], 0, 0, 0.5, true],
-      [[sale], 20000, 0, 0, false],
-      [[purchase], 0, 12000, 1, false],
-      [[sale, purchase], 20000, 12000, 0.375, false],
-      [[sale, offsettingPurchase], 20000, 20000, 0.5, false],
-      [[negativeSale], -20000, 0, 0.5, false],
-      [[negativeSale, purchase], -20000, 12000, 0.5, false],
+    const negativePurchase = { ...purchase, lignes: purchase.lignes.map((line) => ({
+      ...line, debitCentimes: line.creditCentimes, creditCentimes: line.debitCentimes,
+    })) };
+    for (const [entries, billed, recoverable, billedPercent] of [
+      [[], 0, 0, null],
+      [[sale], 20000, 0, 100],
+      [[purchase], 0, 12000, 0],
+      [[sale, purchase], 20000, 12000, 62.5],
+      [[sale, offsettingPurchase], 20000, 20000, 50],
+      [[negativeSale], -20000, 0, null],
+      [[negativeSale, purchase], -20000, 12000, null],
+      [[negativePurchase], 0, -12000, null],
+      [[negativeSale, negativePurchase], -20000, -12000, null],
     ]) {
       contexte.data.ecritures = entries;
-      expect(report(entries, decembre, "2026-12").tva).toMatchObject({
+      const tva = report(entries, decembre, "2026-12").tva;
+      expect(tva).toMatchObject({
         tvaCollecteeCentimes: billed, tvaDeductibleCentimes: recoverable,
       });
       const html = markup(<Dashboard />);
-      expect(html).toContain(`class="tax-gauge${neutral ? " tax-gauge--neutral" : ""}"`);
-      const scale = Number(html.match(/transform:scaleX\(([^)]+)\)/)?.[1]);
-      expect(Number.isFinite(scale)).toBe(true);
-      expect(scale).toBeGreaterThanOrEqual(0);
-      expect(scale).toBeLessThanOrEqual(1);
-      expect(scale).toBeCloseTo(share, 14);
-      if (!neutral) expect(html).not.toContain("tax-gauge--neutral");
+      expect(html).toContain(`<strong class="mono dashboard-tva__net-amount">${formatMoney(tva.montantNetCentimes)}</strong>`);
+      expect(html).toContain(`<dd class="mono">${formatMoney(billed)}</dd>`);
+      expect(html).toContain(`<dd class="mono">${formatMoney(recoverable)}</dd>`);
+      if (tva.montantNetCentimes > 0) expect(html).toContain("TVA à payer — indicative");
+      else if (tva.montantNetCentimes < 0) expect(html).toContain("Crédit de TVA — indicatif");
+      else expect(html).toContain("Solde nul");
+      expect(html.includes('class="dashboard-tva__comparison"')).toBe(billedPercent !== null);
+      if (billedPercent !== null)
+        expect(html).toContain(`class="dashboard-tva__billed" style="width:${billedPercent}%"`);
     }
   });
 });

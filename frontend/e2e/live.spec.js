@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { requireIsolatedLiveTestTarget } from "../scripts/live-test-safety.mjs";
+import { fillSalesEntry } from "./helpers/entry-form.js";
 
 test.beforeEach(async ({}, testInfo) => {
   const { frontendUrl } = await requireIsolatedLiveTestTarget();
@@ -20,7 +21,7 @@ test("navigateur réel : inscription, écriture persistée, balance et TVA", asy
   await expect(page.getByRole("heading", { name: "Bonjour, Intégration" })).toBeVisible({ timeout: 20000 });
   await page.getByRole("link", { name: "Écritures", exact: true }).first().click();
   await page.locator(".topbar").getByRole("button", { name: "Nouvelle écriture", exact: true }).click();
-  await page.getByRole("button", { name: "Préremplir avec un exemple" }).click();
+  await fillSalesEntry(page);
   await page.getByLabel("Référence de pièce", { exact: true }).fill("BQ-LIVE-BROWSER");
   await page.getByLabel("Date de pièce", { exact: true }).fill(await page.getByLabel("Date comptable", { exact: true }).inputValue());
   await page.getByRole("button", { name: "Enregistrer le brouillon", exact: true }).click();
@@ -145,12 +146,12 @@ test("navigateur réel : CRUD, contrôles, rapports, récapitulatif et profil", 
   await expect(page.getByText("Aucun mouvement pour ce compte sur la période.")).toBeVisible();
 
   await page.getByRole("link", { name: "TVA", exact: true }).first().click();
-  await page.getByRole("button", { name: "Enregistrer un récapitulatif TVA" }).click();
+  await page.getByRole("button", { name: "Enregistrer le récapitulatif" }).click();
   await page.getByRole("button", { name: "Confirmer et enregistrer" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Fermer" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Récapitulatif TVA enregistré." })).toBeVisible();
   await page.reload();
-  await expect(page.locator(".snapshot-row")).toHaveCount(1);
+  await expect(page.locator(".tva-history-table tbody tr")).toHaveCount(1);
 
   await page.getByRole("link", { name: "Écritures", exact: true }).first().click();
   const draftId = await page.getByRole("row").filter({ hasText: reference })
@@ -188,7 +189,7 @@ test("navigateur réel : CRUD, contrôles, rapports, récapitulatif et profil", 
   await page.getByRole("link", { name: "Paramètres", exact: true }).first().click();
   await expect(page.getByRole("radio", { name: "Clair" })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("link", { name: "TVA", exact: true }).first().click();
-  await expect(page.locator(".snapshot-row")).toHaveCount(1);
+  await expect(page.locator(".tva-history-table tbody tr")).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 
@@ -208,7 +209,7 @@ test.describe("navigation mobile réelle", () => {
     await expect(page.getByRole("heading", { name: "Bonjour, Mobile" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Navigation mobile" })).toBeVisible();
     await page.locator(".mobile-fab").click();
-    await page.getByRole("button", { name: "Préremplir avec un exemple" }).click();
+    await fillSalesEntry(page);
     const reference = `BQ-MOBILE-${Date.now()}`;
     await page.getByLabel("Référence de pièce", { exact: true }).fill(reference);
     await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();

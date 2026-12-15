@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Sparkles, Printer, History, Lock, Info } from "lucide-react";
+import { Save, Printer, History, Info, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -10,72 +10,19 @@ import { useAuth } from "@/context/AuthContext";
 import { useRapports } from "@/hooks/useRapports";
 import { currentSessionGeneration } from "@/services/api/httpClient";
 import { traduireErreur } from "@/services/errors";
-import { formatAmount, formatMoney } from "@/utils/money";
 import { formatDate, periodLabel } from "@/utils/dates";
+import { Amounts } from "./Amounts";
+import { HistoryTable } from "./HistoryTable";
+import "./tva.css";
 
 const notice =
   "Calcul indicatif basé sur les écritures validées de la période, hors reports et ajustements fiscaux.";
 
-function Amounts({ snapshot, print = false }) {
-  const rows = [
-    ["TVA facturée nette", snapshot.tvaCollecteeCentimes],
-    ["TVA récupérable nette", snapshot.tvaDeductibleCentimes],
-    ["Solde net de TVA", snapshot.montantNetCentimes],
-  ];
-  return (
-    <>
-      {print ? (
-        <div className="glass table-wrap">
-          <table aria-label="Montants du récapitulatif TVA">
-            <thead>
-              <tr>
-                <th scope="col">Libellé</th>
-                <th scope="col">Montant en DH</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.slice(0, 2).map(([label, amount]) => (
-                <tr key={label}>
-                  <td>{label}</td>
-                  <td className="mono">{formatAmount(amount)}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row">Solde net de TVA</th>
-                <th className="mono">{formatAmount(snapshot.montantNetCentimes)}</th>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      ) : (
-        <dl className="tva-amounts">
-          {rows.map(([label, amount]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd className="mono">{label === "Solde net de TVA" ? <strong>{formatMoney(amount)}</strong> : formatMoney(amount)}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      <p className="muted">{snapshot.montantNetCentimes > 0
-        ? "TVA facturée nette supérieure à la TVA récupérable nette."
-        : snapshot.montantNetCentimes < 0
-          ? "TVA récupérable nette supérieure à la TVA facturée nette."
-          : "TVA facturée nette et TVA récupérable nette égales."}
-        {(snapshot.tvaCollecteeCentimes < 0 || snapshot.tvaDeductibleCentimes < 0) &&
-          " Un montant négatif indique un mouvement net de sens opposé, sans impliquer nécessairement une contrepassation."}
-      </p>
-    </>
-  );
-}
-
 function StoredSnapshot({ snapshot, company, print = false }) {
   return (
-    <article>
+    <article className={print ? undefined : "tva-stored-snapshot"}>
       <header className={print ? "print-heading" : undefined}>
-        {print ? "KONTA — Récapitulatif TVA" : <h2>Récapitulatif TVA</h2>}
+        {print && "KONTA — Récapitulatif TVA"}
         {print ? (
           <p>
             {company || "Entreprise non renseignée"} · Du {formatDate(snapshot.periodeDebut)} au{" "}
@@ -99,7 +46,7 @@ function StoredSnapshot({ snapshot, company, print = false }) {
           }).format(new Date(snapshot.dateGeneration))}{" "}
           (heure de Casablanca)
         </p>
-        {!print && <p>Devise : dirham marocain (MAD)</p>}
+        {!print && <p>Montants en DH (MAD)</p>}
         <p className="print-only">Imprimé le <time data-print-time /></p>
       </header>
       <Amounts snapshot={snapshot} print={print} />
@@ -310,8 +257,8 @@ function TvaSession({ utilisateur, generation }) {
   return (
     <div className="page tva-page">
       <PageHeader
-        titre="Récapitulatifs TVA"
-        description={`TVA de ${periodLabel(periode)}`}
+        titre="Suivi de TVA"
+        description={periodLabel(periode)}
         actions={
           <Button
             variant="primary"
@@ -330,20 +277,16 @@ function TvaSession({ utilisateur, generation }) {
               });
             }}
           >
-            <Sparkles size={16} />
-            {busy ? "Enregistrement en cours…" : "Enregistrer un récapitulatif TVA"}
+            <Save size={16} aria-hidden="true" />
+            {busy ? "Enregistrement en cours…" : "Enregistrer le récapitulatif"}
           </Button>
         }
       />
-      <div className="tax-notice">
-        <Info size={16} />
-        <span>{notice}</span>
-      </div>
       <section
-        className="glass card"
+        className="glass card tva-calculation"
         aria-label="Aperçu du calcul TVA"
       >
-        <h2>Aperçu du calcul TVA · {periodLabel(periode)}</h2>
+        <h2>Calcul de la période</h2>
         {erreurPeriode ? (
           <p id="tva-period-error" role="alert">{erreurPeriode}</p>
         ) : d.etatRapport !== "valid" ? (
@@ -360,6 +303,10 @@ function TvaSession({ utilisateur, generation }) {
             )}
           </>
         )}
+        <p className="tva-info-notice">
+          <Info size={15} aria-hidden="true" />
+          <span>{notice} Ce suivi ne vaut pas déclaration fiscale.</span>
+        </p>
       </section>
       {message && <p role="status">{message}</p>}
       {recoveryRequired && (
@@ -388,19 +335,26 @@ function TvaSession({ utilisateur, generation }) {
           </Button>
         </div>
       )}
-      <section className="glass card" data-noprint>
-        <header className="row-between">
-          <h2 className="history-title">
-            <History size={17} /> Historique TVA
-          </h2>
+      <section className="glass card tva-history" aria-labelledby="tva-history-heading" data-noprint>
+        <header className="row-between tva-history-header">
+          <div>
+            <h2 className="history-title" id="tva-history-heading">
+              <History size={17} aria-hidden="true" /> Récapitulatifs enregistrés
+            </h2>
+            <p className="muted tva-history-description">Les récapitulatifs enregistrés sont non modifiables.</p>
+          </div>
           <Button
+            type="button"
+            className="icon-btn tva-history-refresh"
+            aria-label="Actualiser l’historique"
+            title="Actualiser l’historique"
             disabled={history.state === "loading" || busy || recovering}
             onClick={() => {
               if (active() && !submitting.current && !recoveryInFlight.current)
                 void loadHistory();
             }}
           >
-            Actualiser l’historique
+            <RefreshCw size={16} aria-hidden="true" />
           </Button>
         </header>
         {history.state === "loading" && (
@@ -415,35 +369,14 @@ function TvaSession({ utilisateur, generation }) {
         {history.state === "unavailable" && (
           <p role="alert">Impossible de charger l’historique TVA. {history.error}</p>
         )}
-        {history.items.map((h) => (
-          <div className="snapshot-row" key={h.id}>
-            <Lock size={16} />
-            <div>
-              <strong>
-                Récapitulatif du {formatDate(h.periodeDebut)} au{" "}
-                {formatDate(h.periodeFin)}
-              </strong>
-              <p className="muted mono">
-                Enregistré le {new Intl.DateTimeFormat("fr-FR", {
-                  dateStyle: "short", timeStyle: "medium", timeZone: "Africa/Casablanca",
-                }).format(new Date(h.dateGeneration))} (heure de Casablanca) · ID {h.id}
-              </p>
-            </div>
-            <span className="mono">
-              TVA facturée nette {formatMoney(h.tvaCollecteeCentimes)} · TVA
-              récupérable nette {formatMoney(h.tvaDeductibleCentimes)} · Solde
-              net de TVA {formatMoney(h.montantNetCentimes)}
-            </span>
-            <Button aria-label={`Consulter le récapitulatif du ${formatDate(h.periodeDebut)} au ${formatDate(h.periodeFin)} · ID ${h.id}`}
-              onClick={() => setSelected(h)}>Consulter</Button>
-          </div>
-        ))}
+        {history.items.length > 0 && <HistoryTable items={history.items} onConsult={setSelected} />}
         {history.state === "fresh" && !history.items.length && (
           <p className="muted">Aucun récapitulatif enregistré.</p>
         )}
       </section>
       {confirmation && matches(confirmation) && !busy && (
         <Dialog
+          className="tva-dialog"
           titre="Confirmer l’enregistrement du récapitulatif"
           fermer={() => setConfirmation(null)}
         >
@@ -465,7 +398,8 @@ function TvaSession({ utilisateur, generation }) {
       {selected && (
         <>
           <Dialog
-            titre="Consulter le récapitulatif TVA"
+            className="tva-dialog"
+            titre="Récapitulatif TVA"
             fermer={() => setSelected(null)}
           >
             <StoredSnapshot
@@ -474,7 +408,7 @@ function TvaSession({ utilisateur, generation }) {
             />
             <Button onClick={() => window.print()}>
               <Printer size={16} />
-              Imprimer le récapitulatif
+              Imprimer
             </Button>
           </Dialog>
           {createPortal(

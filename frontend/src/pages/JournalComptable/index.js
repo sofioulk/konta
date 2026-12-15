@@ -24,7 +24,7 @@ export default function JournalComptable() {
     <div className="page journal-book">
       <PageHeader
         titre="Journal comptable"
-        description={`Ordre chronologique · ${periodLabel(d.periode)} · ${scope} · montants en DH`}
+        description={`Ordre chronologique · ${periodLabel(d.periode)} · ${scope}`}
         actions={
           <Button onClick={() => print()}>
             <Printer size={15} />
@@ -61,10 +61,10 @@ export default function JournalComptable() {
         <table>
           <thead>
             <tr>
-              <th>Compte</th>
+              <th>N° de compte</th>
               <th>Libellé</th>
-              <th>Débit</th>
-              <th>Crédit</th>
+              <th>Débit (DH)</th>
+              <th>Crédit (DH)</th>
             </tr>
           </thead>
           <tbody>
@@ -142,7 +142,7 @@ export default function JournalComptable() {
                     }
                   >
                     <td />
-                    <td>Total écriture</td>
+                    <td>Total de l’écriture</td>
                     <td className="mono">{formatAmount(t.debitCentimes)}</td>
                     <td className="mono">{formatAmount(t.creditCentimes)}</td>
                   </tr>

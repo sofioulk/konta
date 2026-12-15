@@ -17,11 +17,7 @@ export default function Journaux() {
     <div className="page">
       <PageHeader
         titre="Journaux"
-        description={
-          "Activité de " +
-          periodLabel(d.periode) +
-          " · écritures validées"
-        }
+        description={periodLabel(d.periode) + " · Écritures validées"}
         actions={
           <div className="segmented" role="group" aria-label="Présentation">
             <button aria-pressed={cards} onClick={() => setCards(true)}>
@@ -55,9 +51,9 @@ export default function Journaux() {
               <h2>{j.libelleJournal}</h2>
               <div className="row-between">
                 <span className="muted">
-                  {nombre} écriture{nombre > 1 ? "s" : ""}
+                  {nombre === 0 ? "Aucune écriture" : `${nombre} écriture${nombre > 1 ? "s" : ""}`}
                 </span>
-                <span><span className="muted">Total débits </span><span className="mono">{formatMoney(montantCentimes)}</span></span>
+                <span><span className="muted">Total des débits </span><span className="mono">{formatMoney(montantCentimes)}</span></span>
               </div>
               <span className="journal-open">
                 Voir les écritures <ArrowRight size={14} />
@@ -74,7 +70,7 @@ export default function Journaux() {
                 <th>Journal</th>
                 <th>Type</th>
                 <th>Écritures</th>
-                <th>Débits (DH)</th>
+                <th>Total des débits (DH)</th>
               </tr>
             </thead>
             <tbody>
@@ -90,7 +86,7 @@ export default function Journaux() {
                   </td>
                   <td>{j.libelleJournal}</td>
                   <td>{j.typeJournal}</td>
-                  <td>{nombre}</td>
+                  <td>{nombre === 0 ? "Aucune" : nombre}</td>
                   <td className="mono">{formatMoney(montantCentimes)}</td>
                 </tr>
               ))}

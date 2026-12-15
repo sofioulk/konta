@@ -1,0 +1,75 @@
+.balance-page .filters.balance-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.balance-page .balance-filters > .chips {
+  flex: 0 1 auto;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.balance-page .balance-filters .chips button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.balance-page .balance-empty-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  flex: 0 0 auto;
+}
+
+.balance-page .balance-empty-info {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.balance-page .balance-empty-info-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: help;
+}
+
+.balance-page .balance-empty-info-button:hover,
+.balance-page .balance-empty-info-button:focus-visible {
+  color: var(--text);
+}
+
+.balance-page .balance-empty-tooltip {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  right: 0;
+  width: 280px;
+  max-width: 100%;
+  padding-top: 6px;
+}
+
+.balance-page .balance-empty-tooltip-content {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--border-hi);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 15%);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}

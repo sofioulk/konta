@@ -1,15 +1,58 @@
-import { useState } from "react";
-import { Printer } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { Info, Printer } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ReportState } from "@/components/ui/StateView";
 import { useRapports } from "@/hooks/useRapports";
 import { formatAmount, additionnerCentimes } from "@/utils/money";
 import { periodLabel } from "@/utils/dates";
+import "./filters.css";
+
+function EmptyAccountsInfo({ id }) {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [open]);
+
+  return (
+    <span
+      className="balance-empty-info"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={(event) => {
+        if (!event.currentTarget.contains(document.activeElement)) setOpen(false);
+      }}
+      onFocus={() => setOpen(true)}
+      onBlur={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        className="balance-empty-info-button"
+        aria-label="À propos des comptes vides"
+        aria-describedby={id}
+        onClick={() => setOpen(true)}
+      >
+        <Info size={15} aria-hidden="true" />
+      </button>
+      <span id={id} role="tooltip" className="balance-empty-tooltip" hidden={!open}>
+        <span className="balance-empty-tooltip-content">
+          Masque les comptes sans solde ni mouvement sur la période sélectionnée.
+        </span>
+      </span>
+    </span>
+  );
+}
+
 export default function Balance() {
   const d = useRapports();
   const [classe, setClasse] = useState("Toutes");
   const [hide, setHide] = useState(false);
+  const emptyAccountsInfoId = useId();
   if (d.etatRapport !== "valid")
     return <div className="page balance-page"><PageHeader titre="Balance générale" /><ReportState rapport={d} /></div>;
   const classes = [
@@ -19,7 +62,7 @@ export default function Balance() {
   const hasMovements = d.balance.totalDebitCentimes !== 0 || d.balance.totalCreditCentimes !== 0;
   const hasActivity = hasOpening || hasMovements;
   const globalStatus = !d.balance.equilibree ? "anomalie comptable" :
-    hasActivity ? "équilibré" : "aucune activité comptable ni solde initial";
+    hasActivity ? "débits = crédits" : "aucune activité comptable ni solde initial";
   const rows = d.balance.lignes
     .filter(
       (ligne) =>
@@ -52,12 +95,12 @@ export default function Balance() {
           ? " · comptes sans solde ni mouvement masqués"
           : " · tous les comptes"}
         . Équilibre global : {globalStatus}.
-        Les sous-totaux filtrés ne permettent pas de vérifier l’équilibre général.
+        {(classe !== "Toutes" || hide) && " Les sous-totaux filtrés ne permettent pas de vérifier l’équilibre général."}
       </p>
       {hasOpening && !hasMovements && <p className="muted" role="status">
         Aucun mouvement sur la période. Les soldes d’ouverture sont reportés.
       </p>}
-      <div className="filters">
+      <div className="filters balance-filters">
         <div className="chips" role="group" aria-label="Filtrer par classe comptable">
           {["Toutes", ...classes].map((c) => (
             <button
@@ -69,21 +112,25 @@ export default function Balance() {
             </button>
           ))}
         </div>
-        <label className="zero-toggle">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={hide}
-            onChange={(e) => setHide(e.target.checked)}
-          />{" "}
-          Masquer les comptes sans solde ni mouvement
-        </label>
+        <div className="balance-empty-filter">
+          <label className="zero-toggle">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-describedby={emptyAccountsInfoId}
+              checked={hide}
+              onChange={(e) => setHide(e.target.checked)}
+            />{" "}
+            Masquer les comptes vides
+          </label>
+          <EmptyAccountsInfo id={emptyAccountsInfoId} />
+        </div>
       </div>
       <div className="glass table-wrap">
         <table>
           <thead>
             <tr>
-              <th rowSpan={2} scope="col">Numéro</th>
+              <th rowSpan={2} scope="col">N° de compte</th>
               <th rowSpan={2} scope="col">Libellé</th>
               <th colSpan={2} scope="colgroup">Solde initial</th>
               <th colSpan={2} scope="colgroup">Mouvements</th>

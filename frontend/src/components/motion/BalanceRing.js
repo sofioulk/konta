@@ -1,6 +1,6 @@
 import { formatMoney } from "@/utils/money";
 import { Check } from "lucide-react";
-export function BalanceRing({ etat, large = false }) {
+export function BalanceRing({ etat, large = false, showStatusText = true }) {
   return (
     <div
       className={"ring-block " + (large ? "ring-large" : "")}
@@ -68,7 +68,7 @@ export function BalanceRing({ etat, large = false }) {
               )}
             </>
           ) : large ? etat.incomplete ? (
-            <span className="muted ring-hint">Champs à compléter</span>
+            showStatusText && <span className="muted ring-hint">Champs à compléter</span>
           ) : (
             <>
               <span
@@ -76,14 +76,14 @@ export function BalanceRing({ etat, large = false }) {
               >
                 {formatMoney(etat.ecartCentimes)}
               </span>
-              <span className="muted ring-hint">
+              {(!etat.vide || showStatusText) && <span className="muted ring-hint">
                 {etat.vide ? "Saisissez les montants" : "Écart débit / crédit"}
-              </span>
+              </span>}
             </>
           ) : null}
         </div>
       </div>
-      <span className={large && etat.equilibree ? "badge integrity" : "muted"}>
+      {showStatusText && <span className={large && etat.equilibree ? "badge integrity" : "muted"}>
         {etat.equilibree
           ? large
             ? "Écriture équilibrée"
@@ -93,7 +93,7 @@ export function BalanceRing({ etat, large = false }) {
           : etat.vide
             ? "Aucun montant"
             : "Déséquilibrée"}
-      </span>
+      </span>}
     </div>
   );
 }

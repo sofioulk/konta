@@ -521,11 +521,6 @@ body {
   align-items: center;
   justify-content: center;
 }
-@container (min-width: 1120px) {
-  .ledger-page .ledger-grid {
-    grid-template-columns: minmax(0, 1fr) 300px;
-  }
-}
 @media print {
   .collapsed-line {
     display: table-row !important;
@@ -589,10 +584,6 @@ body {
 .entries-page {
   gap: 14px;
 }
-.accounts-page .page-head,
-.entries-page .page-head {
-  margin-bottom: 6px;
-}
 .accounts-page th,
 .entries-page th {
   padding: 12px 16px;
@@ -645,6 +636,16 @@ body {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+  .entries-page td:nth-child(3) {
+    min-width: 150px;
+    overflow-wrap: anywhere;
+  }
+  .entries-page th:nth-child(5),
+  .entries-page td:nth-child(5) {
+    width: 30%;
+    min-width: 260px;
+    overflow-wrap: anywhere;
+  }
 }
 .entries-page .entry-actions-column {
   width: 100px;
@@ -663,9 +664,7 @@ body {
   text-align: right;
   white-space: nowrap;
 }
-.entries-page td:nth-child(5),
 .entries-page td:nth-child(6),
-.entries-page th:nth-child(5),
 .entries-page th:nth-child(6) {
   text-align: right;
 }
@@ -704,8 +703,9 @@ body {
   background: var(--surface2);
 }
 .ledger-grid td:nth-child(3) {
-  max-width: 230px;
+  max-width: none;
   white-space: normal;
+  word-break: normal;
 }
 .ledger-page .table-wrap {
   min-width: 0;
@@ -721,6 +721,28 @@ body {
 .ledger-page td:nth-child(2),
 .ledger-page td:nth-child(3) {
   overflow-wrap: anywhere;
+}
+.ledger-page tbody td {
+  vertical-align: top;
+}
+@media screen {
+  .ledger-page table {
+    min-width: 960px;
+  }
+  .ledger-page thead th:first-child,
+  .ledger-page tbody td:first-child:not([colspan]) {
+    width: 1%;
+    white-space: nowrap;
+  }
+  .ledger-page thead th:nth-child(2),
+  .ledger-page tbody td:nth-child(2):not(:last-child) {
+    width: 13rem;
+    min-width: 11rem;
+  }
+  .ledger-page thead th:nth-child(3),
+  .ledger-page tbody td:nth-child(3) {
+    min-width: 18rem;
+  }
 }
 .journal-book table {
   min-width: 620px;

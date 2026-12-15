@@ -1,0 +1,161 @@
+.entry-form-page {
+  container: entry-form / inline-size;
+}
+
+.entry-form-page .form-grid {
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 16px;
+}
+
+.entry-form-page .entry-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.entry-form-page .entry-fields .label {
+  min-width: 0;
+}
+
+.entry-form-page .entry-document-help {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.entry-form-page .entry-lines-card {
+  container: entry-lines / inline-size;
+}
+
+.entry-form-page .entry-line,
+.entry-form-page .entry-column-headings {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 2.3fr) minmax(110px, 1fr) minmax(110px, 1fr) 28px;
+  gap: 8px;
+  align-items: start;
+}
+
+.entry-form-page .entry-column-headings {
+  padding-bottom: 8px;
+  font-size: 12px;
+}
+
+.entry-form-page .entry-column-headings > :nth-child(3),
+.entry-form-page .entry-column-headings > :nth-child(4) {
+  text-align: right;
+}
+
+.entry-form-page .entry-line .account-combobox,
+.entry-form-page .entry-line .debit,
+.entry-form-page .entry-line .credit,
+.entry-form-page .entry-line .icon-btn {
+  grid-column: auto;
+  grid-row: auto;
+}
+
+.entry-form-page .entry-line .line-number,
+.entry-form-page .entry-line > .icon-btn {
+  margin-top: 10px;
+}
+
+.entry-form-page .entry-amount-label {
+  display: none;
+}
+
+.entry-form-page .balance-summary {
+  min-width: 0;
+  padding: 18px;
+  gap: 12px;
+  order: 0;
+}
+
+.entry-form-page .balance-summary .ring-large .ring-svg {
+  width: 180px;
+  height: 180px;
+}
+
+.entry-form-page .balance-summary .ring-center {
+  padding: 22px;
+}
+
+.entry-form-page .balance-summary .ring-value {
+  font-size: 16px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.entry-form-page .balance-summary > p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.entry-form-page .balance-summary .tax-pair {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.entry-form-page .balance-summary .tax-pair > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.entry-form-page .balance-summary .tax-pair p {
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+@container entry-form (max-width: 960px) {
+  .entry-form-page .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .entry-form-page .balance-summary {
+    position: static;
+  }
+
+  .entry-form-page .balance-summary .ring-large .ring-svg {
+    width: 160px;
+    height: 160px;
+  }
+}
+
+@container entry-lines (max-width: 560px) {
+  .entry-form-page .entry-column-headings {
+    display: none;
+  }
+
+  .entry-form-page .entry-line {
+    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 28px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .entry-form-page .entry-line .account-combobox {
+    grid-column: 2 / 4;
+    grid-row: 1;
+  }
+
+  .entry-form-page .entry-line .debit { grid-column: 2; grid-row: 2; }
+  .entry-form-page .entry-line .credit { grid-column: 3; grid-row: 2; }
+  .entry-form-page .entry-line > .icon-btn { grid-column: 4; grid-row: 1; }
+  .entry-form-page .entry-line .entry-amount-label,
+  .entry-form-page .entry-line .entry-account-label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+  }
+}
+
+@container entry-form (max-width: 440px) {
+  .entry-form-page .entry-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

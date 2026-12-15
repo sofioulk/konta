@@ -18,7 +18,7 @@ export default function Liste() {
   const code = d.journaux.some((journal) => journal.codeJournal === requestedCode) ? requestedCode : null;
   const [q, setQ] = useState("");
   const status = ["draft", "validated"].includes(params.get("statut")) ? params.get("statut") : "all";
-  const statusLabel = { all: "Toutes", draft: "Brouillons", validated: "Validées" }[status];
+  const statusLabel = { all: "Tous les statuts", draft: "Brouillons", validated: "Validées" }[status];
   const detailId = params.get("detail");
   const detail = d.ecritures.find((entry) => entry.id === detailId);
   const bounds = periodeVersBornes(periode);
@@ -55,7 +55,7 @@ export default function Liste() {
       {requestedCode && !code && <p className="muted" role="status">Journal inconnu : aucun filtre de journal appliqué.</p>}
       <div className="filters">
         <input className="input" aria-label="Rechercher une écriture"
-          placeholder="Libellé, pièce, numéro, ID de brouillon ou compte…" value={q}
+          placeholder="Rechercher une écriture…" value={q}
           onChange={(e) => setQ(e.target.value)} />
         <div className="chips" role="group" aria-label="Statut des écritures">
           {[["all", "Toutes"], ["draft", "Brouillons"], ["validated", "Validées"]].map(([value, label]) => (
@@ -72,7 +72,7 @@ export default function Liste() {
       </div>
       <div className="glass table-wrap">
         <table>
-          <thead><tr><th>Date comptable</th><th>Identification</th><th>Pièce</th><th>Journal</th><th>Libellé</th><th>Statut</th><th>Débit</th><th>Crédit</th><th scope="col" className="entry-actions-column" data-noprint>Actions</th></tr></thead>
+          <thead><tr><th>Date comptable</th><th>Identification</th><th>Pièce</th><th>Journal</th><th>Libellé</th><th>Statut</th><th>Débit (DH)</th><th>Crédit (DH)</th><th scope="col" className="entry-actions-column" data-noprint>Actions</th></tr></thead>
           <tbody>{rows.map((e) => {
             const j = d.journaux.find((x) => x.id === e.journalId);
             let t, erreurTotaux;

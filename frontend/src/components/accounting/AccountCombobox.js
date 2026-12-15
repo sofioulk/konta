@@ -1,5 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { normaliserRecherche } from "@/utils/search";
+import { accountDropdownPosition } from "./accountDropdownPosition";
+import "./account-combobox.css";
 export function AccountCombobox({
   comptes,
   value,
@@ -7,12 +10,45 @@ export function AccountCombobox({
   label,
   error,
   errorId,
+  disabled = false,
 }) {
   const id = useId(),
     listRef = useRef(null),
     [open, setOpen] = useState(false),
     [query, setQuery] = useState(""),
     [active, setActive] = useState(0);
+  const inputRef = useRef(null);
+  const [position, setPosition] = useState(null);
+  const menuReady = open && position !== null && !disabled;
+  useLayoutEffect(() => {
+    if (!open || disabled) return;
+    const update = () => {
+      const viewport = window.visualViewport;
+      setPosition(accountDropdownPosition(inputRef.current.getBoundingClientRect(), {
+        width: viewport?.width ?? document.documentElement.clientWidth,
+        height: viewport?.height ?? window.innerHeight,
+        left: viewport?.offsetLeft ?? 0,
+        top: viewport?.offsetTop ?? 0,
+      }));
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    window.visualViewport?.addEventListener("resize", update);
+    window.visualViewport?.addEventListener("scroll", update);
+    const observer = new ResizeObserver(update);
+    observer.observe(inputRef.current);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+      window.visualViewport?.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, [open, disabled]);
+  useEffect(() => {
+    if (disabled) { setOpen(false); setPosition(null); }
+  }, [disabled]);
   const selected = comptes.find((c) => c.id === value);
   const selectedLabel = selected
     ? selected.numeroCompte + " — " + selected.libelleCompte
@@ -25,12 +61,13 @@ export function AccountCombobox({
     )
     .sort((a, b) => a.numeroCompte.localeCompare(b.numeroCompte));
   useEffect(() => {
-    if (open)
+    if (menuReady)
       listRef.current
         ?.querySelector('[aria-selected="true"]')
         ?.scrollIntoView({ block: "nearest" });
-  }, [open, active, options.length]);
+  }, [menuReady, active, options.length]);
   const pick = (c) => {
+    if (disabled) return;
     onChange(c.id);
     setOpen(false);
     setQuery("");
@@ -38,17 +75,20 @@ export function AccountCombobox({
   };
   return (
     <div className="account-combobox">
+      <span className="entry-account-label muted" aria-hidden="true">Compte</span>
       <input
+        ref={inputRef}
         className="input"
         role="combobox"
+        disabled={disabled}
         aria-label={label}
         aria-invalid={Boolean(error)}
         aria-describedby={[id + "-instructions", error ? errorId : null].filter(Boolean).join(" ")}
-        aria-expanded={open}
-        aria-controls={id}
+        aria-expanded={open && !disabled}
+        aria-controls={open && position && !disabled ? id : undefined}
         aria-autocomplete="list"
         aria-activedescendant={
-          open && options[active] ? id + "-" + active : undefined
+          open && position && !disabled && options[active] ? id + "-" + active : undefined
         }
         value={open ? query : selectedLabel}
         title={selectedLabel}
@@ -101,13 +141,14 @@ export function AccountCombobox({
           {error}
         </small>
       )}
-      {open && (
+      {open && position && !disabled && createPortal(
         <div
           ref={listRef}
           id={id}
           role="listbox"
           aria-label={label}
-          className="account-options glass"
+          className="entry-account-options"
+          style={position}
         >
           {options.length ? (
             options.map((c, i) => (
@@ -118,21 +159,24 @@ export function AccountCombobox({
                 aria-selected={i === active}
                 key={c.id}
                 tabIndex={-1}
+                disabled={disabled}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(c)}
                 onMouseEnter={() => setActive(i)}
               >
                 <strong className="mono">{c.numeroCompte}</strong>
-                <span>{c.libelleCompte}</span>
-                <small className="muted">{c.typeCompte}</small>
+                <span className="account-option-details">
+                  <span className="account-option-name">{c.libelleCompte}</span>
+                  <small className="muted">{c.typeCompte}</small>
+                </span>
               </button>
             ))
           ) : (
             <p className="muted" aria-hidden="true">Aucun compte trouvé.</p>
           )}
-        </div>
+        </div>, document.body
       )}
-      {open && !options.length && <span role="status" className="sr-only">Aucun compte trouvé.</span>}
+      {open && !disabled && !options.length && <span role="status" className="sr-only">Aucun compte trouvé.</span>}
     </div>
   );
 }
