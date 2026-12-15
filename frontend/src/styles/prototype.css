@@ -429,20 +429,6 @@ kbd {
 .dashboard-actions {
   grid-column: span 5;
 }
-.situation-kpis {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) 128px;
-  gap: 20px;
-  align-items: center;
-  margin-top: 18px;
-}
-.situation-kpis > div {
-  min-width: 0;
-}
-.situation-kpis p {
-  font-size: 12.5px;
-  margin: 0 0 6px;
-}
 .kpi {
   font:
     600 32px/1 Geist,
@@ -454,9 +440,6 @@ kbd {
 }
 .kpi small {
   font-size: 15px;
-}
-.situation-kpis small {
-  font-size: 12px;
 }
 .sparkline {
   width: 100%;
@@ -521,10 +504,7 @@ kbd {
 .dashboard-tva {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-}
-.dashboard-tva .kpi {
-  font-size: 30px;
+  gap: 10px;
 }
 .dashboard-tva p {
   font-size: 12.5px;
@@ -1091,9 +1071,6 @@ kbd {
   }
   .dashboard-grid > .card {
     grid-column: auto;
-  }
-  .situation-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .kpi {
     font-size: 24px;

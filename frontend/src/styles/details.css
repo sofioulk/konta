@@ -316,14 +316,7 @@ body {
 .dashboard-tva p {
   margin: 0;
 }
-.dashboard-tva .kpi {
-  margin-top: 4px;
-}
 .tax-pair p {
-  margin-top: 4px;
-}
-.situation-kpis small {
-  display: block;
   margin-top: 4px;
 }
 .donut circle {
@@ -1043,10 +1036,6 @@ html[data-theme-transition]::view-transition-new(root) {
 }
 html[data-theme-transition]::view-transition-new(root) {
   clip-path: url(#konta-theme-reveal);
-}
-.dashboard-situation .sparkline {
-  width: 122px;
-  max-width: 100%;
 }
 .tax-pair .muted {
   display: flex;

@@ -7,7 +7,7 @@ import { TvaCard, tvaComparison } from "./TvaCard";
 vi.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => true }));
 
 describe("dashboard TVA card", () => {
-  it("keeps very large exact amounts and scales the comparison without adding unsafe centimes", () => {
+  it("keeps very large exact amounts and scales both bars against the larger component", () => {
     const billed = Number.MAX_SAFE_INTEGER - 10;
     const recoverable = Number.MAX_SAFE_INTEGER - 20;
     const tva = {
@@ -19,8 +19,23 @@ describe("dashboard TVA card", () => {
     expect(html).toContain(formatMoney(billed));
     expect(html).toContain(formatMoney(recoverable));
     expect(html).toContain(`<strong class="mono dashboard-tva__net-amount">${formatMoney(10)}</strong>`);
-    expect(tvaComparison(billed, recoverable).billedPercent).toBeCloseTo(50, 3);
-    expect(html).toContain('class="dashboard-tva__comparison"');
+    expect(tvaComparison(billed, recoverable).billedPercent).toBe(100);
+    expect(tvaComparison(billed, recoverable).recoverablePercent).toBeCloseTo(100, 3);
+    expect(html.match(/class="dashboard-tva__comparison"/g)).toHaveLength(2);
+  });
+
+  it("uses a shared maximum for a readable 100 % / 49.66 % comparison", () => {
+    const comparison = tvaComparison(612000, 303898);
+    expect(comparison.billedPercent).toBe(100);
+    expect(comparison.recoverablePercent).toBeCloseTo(49.66, 2);
+    const html = renderToStaticMarkup(createElement(TvaCard, { tva: {
+      tvaCollecteeCentimes: 612000, tvaDeductibleCentimes: 303898,
+      montantNetCentimes: 308102,
+    } }));
+    expect(html).toContain('class="dashboard-tva__billed" style="width:100%"');
+    expect(html).toContain(`class="dashboard-tva__recoverable" style="width:${comparison.recoverablePercent}%"`);
+    expect(html).toContain("TVA à payer — indicative");
+    expect(html).toContain("Calcul indicatif basé sur les écritures validées de la période.");
   });
 
   it("shows signed values and status without a comparison for negative components", () => {
@@ -36,6 +51,7 @@ describe("dashboard TVA card", () => {
     expect(html).not.toContain('class="dashboard-tva__comparison"');
     expect(tvaComparison(0, 0)).toBeNull();
     expect(tvaComparison(-1, -2)).toBeNull();
+    expect(tvaComparison(0, 12000)).toEqual({ billedPercent: 0, recoverablePercent: 100 });
   });
 
   it("shows a calculation error without showing an invented zero balance", () => {

@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Info } from "lucide-react";
 import { SpotlightCard } from "@/components/motion/SpotlightCard";
 import { vatPosition } from "@/pages/TVA/Amounts";
 import { formatMoney } from "@/utils/money";
@@ -8,9 +8,10 @@ import "./tva-card.css";
 export function tvaComparison(billed, recoverable) {
   if (billed < 0 || recoverable < 0 || (billed === 0 && recoverable === 0))
     return null;
-  const total = BigInt(billed) + BigInt(recoverable);
+  const maximum = BigInt(Math.max(billed, recoverable));
   return {
-    billedPercent: Number(BigInt(billed) * 1_000_000n / total) / 10_000,
+    billedPercent: Number(BigInt(billed) * 1_000_000n / maximum) / 10_000,
+    recoverablePercent: Number(BigInt(recoverable) * 1_000_000n / maximum) / 10_000,
   };
 }
 
@@ -36,27 +37,25 @@ export function TvaCard({ tva, error, onOpen }) {
             <strong className="mono dashboard-tva__net-amount">{formatMoney(tva.montantNetCentimes)}</strong>
             <span className="dashboard-tva__position">{position.label}</span>
           </div>
-          {comparison && (
-            <div
-              className="dashboard-tva__comparison"
-              role="img"
-              aria-label={`Comparaison des composantes : TVA facturée nette ${formatMoney(tva.tvaCollecteeCentimes)} ; TVA récupérable nette ${formatMoney(tva.tvaDeductibleCentimes)}.`}
-            >
-              <span className="dashboard-tva__billed" style={{ width: `${comparison.billedPercent}%` }} />
-              <span className="dashboard-tva__recoverable" />
-            </div>
-          )}
-          <dl className="dashboard-tva__pair">
-            <div>
-              <dt>TVA facturée nette</dt>
-              <dd className="mono">{formatMoney(tva.tvaCollecteeCentimes)}</dd>
-            </div>
-            <div>
-              <dt>TVA récupérable nette</dt>
-              <dd className="mono">{formatMoney(tva.tvaDeductibleCentimes)}</dd>
-            </div>
-          </dl>
+          <div className="dashboard-tva__components">
+            {[
+              ["TVA facturée nette", tva.tvaCollecteeCentimes, "dashboard-tva__billed", comparison?.billedPercent],
+              ["TVA récupérable nette", tva.tvaDeductibleCentimes, "dashboard-tva__recoverable", comparison?.recoverablePercent],
+            ].map(([label, amount, barClass, percent]) => (
+              <div className="dashboard-tva__component" key={label}>
+                <div className="dashboard-tva__component-head">
+                  <span className="dashboard-tva__component-label">{label}</span>
+                  <strong className="mono dashboard-tva__component-amount">{formatMoney(amount)}</strong>
+                </div>
+                {comparison && <div className="dashboard-tva__comparison" role="img"
+                  aria-label={`${label} : ${Math.round(percent)} % du montant le plus élevé.`}>
+                  <span className={barClass} style={{ width: `${percent}%` }} />
+                </div>}
+              </div>
+            ))}
+          </div>
           <p className="muted dashboard-tva__note">
+            <Info size={13} aria-hidden="true" />
             Calcul indicatif basé sur les écritures validées de la période.
           </p>
         </>

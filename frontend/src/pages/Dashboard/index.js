@@ -6,21 +6,19 @@ import {
   Scale,
   Receipt,
   Plus,
-  ShieldCheck,
 } from "lucide-react";
 import { SpotlightCard } from "@/components/motion/SpotlightCard";
-import { NumberTicker } from "@/components/motion/NumberTicker";
-import { BalanceRing } from "@/components/motion/BalanceRing";
 import { MagneticButton } from "@/components/motion/MagneticButton";
 import { ReportState } from "@/components/ui/StateView";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { MovementsChart, Sparkline } from "@/components/charts/MovementsChart";
+import { MovementsChart } from "@/components/charts/MovementsChart";
 import { JournalDonut } from "@/components/charts/JournalDonut";
+import { AccountingSummaryCard } from "./AccountingSummaryCard";
 import { TvaCard } from "./TvaCard";
 import { useRapports } from "@/hooks/useRapports";
 import { useAuth } from "@/context/AuthContext";
-import { etatEquilibre, journalColor, numeroDefinitif, totaux } from "@/domain/selectors";
-import { formatAmount, formatMoney } from "@/utils/money";
+import { journalColor, numeroDefinitif, totaux } from "@/domain/selectors";
+import { formatMoney } from "@/utils/money";
 import { formatDate, periodLabel } from "@/utils/dates";
 export default function Dashboard() {
   const d = useRapports(),
@@ -28,9 +26,6 @@ export default function Dashboard() {
     nav = useNavigate();
   if (d.etatRapport !== "valid")
     return <div className="page"><ReportState rapport={d} /></div>;
-  const etat = etatEquilibre(d.totaux.debitCentimes, d.totaux.creditCentimes);
-  const draftCount = d.ecritures.filter((entry) => entry.validatedAt === null &&
-    entry.dateEcriture >= d.bornes.debut && entry.dateEcriture <= d.bornes.fin).length;
   return (
     <div className="page">
       <PageHeader
@@ -38,65 +33,7 @@ export default function Dashboard() {
         description={`${auth.utilisateur?.nomEntreprise || "Mon espace comptable"} · ${periodLabel(d.periode)}`}
       />
         <div className="dashboard-grid">
-          <SpotlightCard className="dashboard-situation">
-            <div className="row-between">
-              <h2>Synthèse comptable</h2>
-              {!d.balance.equilibree && (
-                <span
-                  className="error"
-                  role="status"
-                >
-                  <ShieldCheck size={14} />
-                  Anomalie comptable
-                </span>
-              )}
-            </div>
-            <div className="situation-kpis">
-              {[
-                {
-                  label: "Total des débits",
-                  v: d.totaux.debitCentimes,
-                  values: d.mouvements.map((m) => m.cumulCentimes),
-                  color: "var(--fx-violet)",
-                },
-                {
-                  label: "Total des crédits",
-                  v: d.totaux.creditCentimes,
-                  values: d.mouvements.map((m) => m.cumulCentimes),
-                  color: "var(--fx-cyan)",
-                },
-                {
-                  label: "Écritures validées",
-                  v: d.entries.length,
-                  values: d.mouvements.map((m) => m.nombre),
-                  color: "var(--green)",
-                },
-              ].map((m, i) => (
-                <div key={m.label}>
-                  <p className="muted">{m.label}</p>
-                  <div className="kpi">
-                    <NumberTicker
-                      value={m.v}
-                      format={i < 2 ? formatAmount : undefined}
-                    />
-                  </div>
-                  <small className="muted">
-                    {i < 2
-                      ? "DH"
-                      : d.entries.reduce((s, e) => s + e.lignes.length, 0) +
-                        " lignes"}
-                  </small>
-                  {i === 2 && <small className="muted block">
-                    {draftCount > 0 ? <button className="text-btn" onClick={() => nav("/ecritures?statut=draft")}>
-                      {draftCount} brouillon{draftCount === 1 ? "" : "s"} sur la période
-                    </button> : "Aucun brouillon sur la période"}
-                  </small>}
-                  <Sparkline values={m.values} color={m.color} />
-                </div>
-              ))}
-              <BalanceRing etat={etat} />
-            </div>
-          </SpotlightCard>
+          <AccountingSummaryCard report={d} onDrafts={() => nav("/ecritures?statut=draft")} />
           <TvaCard tva={d.tva} error={d.erreurTva} onOpen={() => nav("/tva")} />
           <SpotlightCard className="dashboard-chart">
             <MovementsChart data={d.mouvements} />

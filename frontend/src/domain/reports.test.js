@@ -81,16 +81,16 @@ describe("présentation comptable", () => {
     const negativePurchase = { ...purchase, lignes: purchase.lignes.map((line) => ({
       ...line, debitCentimes: line.creditCentimes, creditCentimes: line.debitCentimes,
     })) };
-    for (const [entries, billed, recoverable, billedPercent] of [
-      [[], 0, 0, null],
-      [[sale], 20000, 0, 100],
-      [[purchase], 0, 12000, 0],
-      [[sale, purchase], 20000, 12000, 62.5],
-      [[sale, offsettingPurchase], 20000, 20000, 50],
-      [[negativeSale], -20000, 0, null],
-      [[negativeSale, purchase], -20000, 12000, null],
-      [[negativePurchase], 0, -12000, null],
-      [[negativeSale, negativePurchase], -20000, -12000, null],
+    for (const [entries, billed, recoverable, billedPercent, recoverablePercent] of [
+      [[], 0, 0, null, null],
+      [[sale], 20000, 0, 100, 0],
+      [[purchase], 0, 12000, 0, 100],
+      [[sale, purchase], 20000, 12000, 100, 60],
+      [[sale, offsettingPurchase], 20000, 20000, 100, 100],
+      [[negativeSale], -20000, 0, null, null],
+      [[negativeSale, purchase], -20000, 12000, null, null],
+      [[negativePurchase], 0, -12000, null, null],
+      [[negativeSale, negativePurchase], -20000, -12000, null, null],
     ]) {
       contexte.data.ecritures = entries;
       const tva = report(entries, decembre, "2026-12").tva;
@@ -99,14 +99,16 @@ describe("présentation comptable", () => {
       });
       const html = markup(<Dashboard />);
       expect(html).toContain(`<strong class="mono dashboard-tva__net-amount">${formatMoney(tva.montantNetCentimes)}</strong>`);
-      expect(html).toContain(`<dd class="mono">${formatMoney(billed)}</dd>`);
-      expect(html).toContain(`<dd class="mono">${formatMoney(recoverable)}</dd>`);
+      expect(html).toContain(`<strong class="mono dashboard-tva__component-amount">${formatMoney(billed)}</strong>`);
+      expect(html).toContain(`<strong class="mono dashboard-tva__component-amount">${formatMoney(recoverable)}</strong>`);
       if (tva.montantNetCentimes > 0) expect(html).toContain("TVA à payer — indicative");
       else if (tva.montantNetCentimes < 0) expect(html).toContain("Crédit de TVA — indicatif");
       else expect(html).toContain("Solde nul");
       expect(html.includes('class="dashboard-tva__comparison"')).toBe(billedPercent !== null);
       if (billedPercent !== null)
         expect(html).toContain(`class="dashboard-tva__billed" style="width:${billedPercent}%"`);
+      if (recoverablePercent !== null)
+        expect(html).toContain(`class="dashboard-tva__recoverable" style="width:${recoverablePercent}%"`);
     }
   });
 });
