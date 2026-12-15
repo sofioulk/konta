@@ -328,12 +328,11 @@ body {
 }
 .donut-legend .muted {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 .dashboard-grid {
   margin-top: 2px;
-}
-.quick-actions > .btn-primary {
-  height: 52px;
 }
 .quick-actions .btn:nth-child(2) svg {
   color: var(--violet-t);

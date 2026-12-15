@@ -1,10 +1,11 @@
-.dashboard-chart { min-width: 0; align-self: start; }
+.dashboard-chart { display: flex; flex-direction: column; min-width: 0; }
 .debits-chart-header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 10px 16px; }
 .debits-chart-header > div:first-child { min-width: 0; }
 .debits-chart-header h2 { margin: 0; }
 .debits-chart-header p { margin: 5px 0 0; font-size: 12px; line-height: 1.5; }
 .debits-chart-header .segmented { margin-left: auto; flex-shrink: 0; }
-.dashboard-chart .debits-chart { height: 216px; margin-top: 10px; min-width: 0; }
+.dashboard-chart .debits-chart { flex: 1; height: auto; min-height: 216px; margin-top: 10px; min-width: 0; }
+.dashboard-chart > .empty { flex: 1; display: grid; place-items: center; }
 .debits-chart .debits-gridline { stroke: color-mix(in srgb, var(--muted) 35%, var(--surface)); }
 .debits-chart-tip {
   position: absolute; z-index: 2; inset: 32px 0 auto auto;

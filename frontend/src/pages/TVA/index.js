@@ -303,10 +303,17 @@ function TvaSession({ utilisateur, generation }) {
             )}
           </>
         )}
-        <p className="tva-info-notice">
-          <Info size={15} aria-hidden="true" />
-          <span>{notice} Ce suivi ne vaut pas déclaration fiscale.</span>
-        </p>
+        <div className="tva-calculation-notes">
+          {valid && (
+            <p className="tva-calculation-formula">
+              TVA facturée nette − TVA récupérable nette = Solde net de TVA
+            </p>
+          )}
+          <p className="tva-info-notice">
+            <Info size={15} aria-hidden="true" />
+            <span>{notice} Ce suivi ne vaut pas déclaration fiscale.</span>
+          </p>
+        </div>
       </section>
       {message && <p role="status">{message}</p>}
       {recoveryRequired && (

@@ -40,9 +40,10 @@ export function Sparkline({ values, color }) {
 }
 export function MovementsChart({ data }) {
   const id = useId(), chartRef = useRef(null);
-  const [mode, setMode] = useState("cumulative"), [width, setWidth] = useState(600), [hover, setHover] = useState(-1);
+  const [mode, setMode] = useState("cumulative"), [width, setWidth] = useState(600),
+    [height, setHeight] = useState(MOVEMENTS_CHART_HEIGHT), [hover, setHover] = useState(-1);
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Casablanca" }).format(new Date());
-  const chart = useMemo(() => movementsChartGeometry(data, width, mode, today), [data, width, mode, today]);
+  const chart = useMemo(() => movementsChartGeometry(data, width, mode, today, height), [data, width, mode, today, height]);
   const daily = mode === "daily";
   const subtitle = daily ? "Volume quotidien des débits · DH" : "Volume cumulé des débits · DH";
   const index = hover < 0 ? -1 : Math.min(hover, chart.points.length - 1);
@@ -58,8 +59,9 @@ export function MovementsChart({ data }) {
     const element = chartRef.current;
     if (!element) return;
     const update = () => {
-      const next = element.getBoundingClientRect().width;
-      if (next > 0) setWidth(Math.max(180, next));
+      const rect = element.getBoundingClientRect();
+      if (rect.width > 0) setWidth(Math.max(180, rect.width));
+      if (rect.height > 0) setHeight(Math.max(MOVEMENTS_CHART_HEIGHT, Math.round(rect.height)));
     };
     update();
     const observer = new ResizeObserver(update);
@@ -96,7 +98,7 @@ export function MovementsChart({ data }) {
           <span id={`${id}-scope`} className="sr-only">Débits des écritures validées de la période, selon leur date comptable. Total : {formatMoney(chart.total)}. Les contrepassations suivent le traitement comptable existant. Ce volume ne représente ni le chiffre d’affaires, ni les dépenses, ni la trésorerie, ni le bénéfice.
             {chart.hasFutureDates && " Dates futures, sans projection. Seules les journées futures comportant des écritures déjà validées sont représentées."}
           </span>
-          <svg viewBox={`0 0 ${width} ${MOVEMENTS_CHART_HEIGHT}`} role="img" aria-label={subtitle}
+          <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={subtitle}
             aria-describedby={`${id}-scope`} onPointerMove={selectAtPointer} onPointerDown={selectAtPointer}>
             <defs>
               <linearGradient id={`${id}-area`} x2="0" y2="1"><stop stopColor="var(--fx-violet)" stopOpacity=".22" /><stop offset="1" stopColor="var(--fx-cyan)" stopOpacity="0" /></linearGradient>
@@ -128,9 +130,9 @@ export function MovementsChart({ data }) {
               <line x1={selected.x} x2={selected.x} y1={chart.top} y2={chart.bottom} stroke="var(--muted)" strokeDasharray="2 4" />
               <circle cx={selected.x} cy={selected.y} r="4" fill="var(--surface)" stroke="var(--violet-t)" strokeWidth="2" />
             </g>}
-            {chart.xTicks.map((tick, i) => <text key={tick.date} x={tick.x} y="185" fill="var(--muted)" fontSize="10.5"
+            {chart.xTicks.map((tick, i) => <text key={tick.date} x={tick.x} y={chart.bottom + 21} fill="var(--muted)" fontSize="10.5"
               textAnchor={i === 0 ? "start" : i === chart.xTicks.length - 1 ? "end" : "middle"}>{tick.label}</text>)}
-            <text x={(chart.left + chart.right) / 2} y="210" textAnchor="middle" fill="var(--muted)" fontSize="11">Date comptable</text>
+            <text x={(chart.left + chart.right) / 2} y={chart.bottom + 46} textAnchor="middle" fill="var(--muted)" fontSize="11">Date comptable</text>
           </svg>
           {selected && <div className="debits-chart-tip" role="region" aria-label="Détail des débits">
             <div className="debits-tip-controls">

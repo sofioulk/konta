@@ -52,6 +52,16 @@ describe("debit chart geometry", () => {
       chart.ticks.slice(1).forEach((tick, i) => expect(tick.value - chart.ticks[i].value).toBe(chart.step));
     }
   });
+  it("uses additional card height for the plotted values while retaining the same accounting series", () => {
+    const data = days("2026-12", [[3, 10000], [10, 5000]]);
+    const compact = movementsChartGeometry(data, 600, "cumulative", "2027-01-01");
+    const expanded = movementsChartGeometry(data, 600, "cumulative", "2027-01-01", 300);
+    expect(expanded.bottom).toBe(248);
+    expect(expanded.bottom - expanded.top).toBeGreaterThan(compact.bottom - compact.top);
+    expect(expanded.points.map((point) => point.cumulCentimes)).toEqual(compact.points.map((point) => point.cumulCentimes));
+    expect(expanded.points.map((point) => point.x)).toEqual(compact.points.map((point) => point.x));
+    expect(expanded.points.at(-1).y).toBeLessThan(expanded.bottom);
+  });
   it.each([["2026-02", 28], ["2028-02", 29], ["2026-04", 30], ["2026-12", 31]])("uses calendar dates for %s (%s days)", (month, count) => {
     const chart = geometry(days(month, [[1, 100], [count, 200]]), "cumulative", "2030-01-01");
     expect(chart.points).toHaveLength(count);

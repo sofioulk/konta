@@ -59,6 +59,7 @@ export default function Dashboard() {
                   <button
                     key={e.id}
                     className="recent-entry"
+                    title={e.libelleEcriture}
                     onClick={() => nav(`/ecritures?detail=${encodeURIComponent(e.id)}`)}
                   >
                     <span

@@ -10,8 +10,8 @@ export function vatPosition(net) {
 
 export function Amounts({ snapshot, print = false }) {
   const rows = [
-    ["TVA facturée nette", snapshot.tvaCollecteeCentimes],
-    ["TVA récupérable nette", snapshot.tvaDeductibleCentimes],
+    ["TVA facturée nette", snapshot.tvaCollecteeCentimes, "billed"],
+    ["TVA récupérable nette", snapshot.tvaDeductibleCentimes, "recoverable"],
   ];
   const position = vatPosition(snapshot.montantNetCentimes);
   return (
@@ -43,8 +43,8 @@ export function Amounts({ snapshot, print = false }) {
         </div>
       ) : (
         <dl className="tva-amounts tva-summary-grid">
-          {rows.map(([label, amount]) => (
-            <div className="tva-summary-card" key={label}>
+          {rows.map(([label, amount, tone]) => (
+            <div className={`tva-summary-card tva-summary-${tone}`} key={label}>
               <dt>{label}</dt>
               <dd className="mono">{formatMoney(amount)}</dd>
             </div>

@@ -4,7 +4,7 @@ export const MOVEMENTS_CHART_HEIGHT = 216;
 const time = (date) => Date.parse(`${date}T00:00:00Z`);
 
 // Presentation only: daily amounts and cumulative centimes come from useRapports.
-export function movementsChartGeometry(data, width, mode, today) {
+export function movementsChartGeometry(data, width, mode, today, height = MOVEMENTS_CHART_HEIGHT) {
   const first = data[0]?.date, last = data.at(-1)?.date;
   const recorded = data.map((day, index) => ({ ...day,
     hasMovement: day.jourCentimes > 0 || day.nombre > (data[index - 1]?.nombre ?? 0),
@@ -18,7 +18,8 @@ export function movementsChartGeometry(data, width, mode, today) {
   const ceiling = Math.max(step, Math.ceil(maximum / step) * step);
   const values = Array.from({ length: Math.round(ceiling / step) + 1 }, (_, i) => i * step);
   const left = Math.max(58, ...values.map((value) => ledgerAxisAmount(value).length * 6.4 + 12));
-  const right = Math.max(left + 32, width - 14), top = 34, bottom = 164;
+  const right = Math.max(left + 32, width - 14), top = 34;
+  const bottom = Math.max(MOVEMENTS_CHART_HEIGHT, height) - 52;
   const startX = left + 8, endX = right - 8;
   const x = (date) => startX + (time(date) - time(first)) / Math.max(1, time(last) - time(first)) * (endX - startX);
   const y = (value) => bottom - value / ceiling * (bottom - top);

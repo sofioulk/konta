@@ -414,6 +414,7 @@ kbd {
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 16px;
   grid-auto-flow: row dense;
+  container: dashboard-grid / inline-size;
 }
 .dashboard-situation,
 .dashboard-chart {
@@ -425,9 +426,17 @@ kbd {
 }
 .dashboard-recent {
   grid-column: span 7;
+  align-self: start;
 }
 .dashboard-actions {
   grid-column: span 5;
+  align-self: start;
+}
+@container dashboard-grid (max-width: 680px) {
+  .dashboard-grid > .dashboard-chart,
+  .dashboard-grid > .dashboard-donut {
+    grid-column: 1 / -1;
+  }
 }
 .kpi {
   font:
@@ -609,16 +618,22 @@ kbd {
 }
 .donut-content {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 18px;
-  flex-wrap: wrap;
+  gap: 10px;
   justify-content: center;
-  margin-top: 16px;
+  flex: 1;
+  margin-top: 12px;
+}
+.dashboard-donut {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 .donut {
   position: relative;
-  width: 170px;
-  height: 170px;
+  width: 156px;
+  height: 156px;
   flex-shrink: 0;
 }
 .donut svg {
@@ -648,9 +663,9 @@ kbd {
 .donut-legend {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-width: 140px;
-  flex: 1;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
   font-size: 12.5px;
 }
 .donut-legend i {
@@ -665,7 +680,7 @@ kbd {
   width: 100%;
   border: 0;
   border-radius: 12px;
-  padding: 12px 10px;
+  padding: 9px 10px;
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -697,14 +712,31 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.recent-entry:focus-visible .recent-label > span {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .recent-label small {
   font-size: 12px;
 }
+.dashboard-recent .recent-entry > .mono {
+  flex-shrink: 0;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .quick-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-top: 14px;
+}
+@container dashboard-grid (max-width: 330px) {
+  .quick-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .quick-actions > .btn-primary {
   grid-column: 1/-1;
@@ -1005,13 +1037,11 @@ kbd {
     grid-auto-flow: row;
   }
   .dashboard-situation,
-  .dashboard-chart,
   .dashboard-recent,
   .dashboard-actions {
     grid-column: span 12;
   }
-  .dashboard-tva,
-  .dashboard-donut {
+  .dashboard-tva {
     grid-column: span 6;
   }
   .form-grid {
@@ -1077,7 +1107,7 @@ kbd {
   }
   .recent-entry {
     gap: 8px;
-    padding: 12px 0;
+    padding: 9px 0;
   }
   .recent-entry > .mono {
     font-size: 11px;
