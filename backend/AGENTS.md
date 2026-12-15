@@ -1,8 +1,9 @@
-# KONTA V2 — consignes backend
+# KONTA — Consignes backend
 
-- Travailler dans `C:\Users\thinkpad\konta` sur `main`. Le worktree `konta-phase3-test` et la branche `konta-v2` sont des sauvegardes temporaires. Préserver les modifications existantes et les fichiers privés. Aucun commit/push/merge/reset sans instruction explicite.
-- Suivre [la procédure de référence](../V2_ISOLATION.md) et le périmètre demandé ; [le README backend](README.md) présente les sources. Les deux piles partagent les sources, jamais les bases/volumes/réseaux.
-- Protéger `konta_db`, la fixture legacy, les volumes et les fichiers privés. INT-4 a appliqué les quatre migrations approuvées ; tout upgrade futur nécessite une nouvelle autorisation. Le démarrage sert uniquement l'application, sans migrations ni installation.
-- Garder Artisan, TestCase, preflight et gardes live. Ne pas contourner un refus. Les tests MySQL écrivent uniquement dans la cible isolée vérifiée après autorisation ; jamais dans la fixture protégée.
-- Utiliser PHP/Composer dans Docker et les lockfiles existants. Préserver les réglages VS Code fonctionnels. Ne pas installer Boost ni mettre à jour les dépendances automatiquement. Aucun secret ou identifiant de session dans les sorties.
-- Limiter les vérifications au changement demandé, ne pas lancer de suite complète automatiquement et ne pas traiter un autre élément COR sans demande.
+- Respecter le périmètre demandé et préserver les modifications préexistantes. Aucun commit, push, merge ou reset sans instruction explicite.
+- Préserver `konta_db`, les bases de test et fixtures protégées, les volumes Docker, les fichiers privés et `APP_KEY`. Ne jamais publier de secret ou d'identifiant de session.
+- Le démarrage normal sert uniquement l'application : aucune installation, migration, génération de clé ou remise à zéro automatique. Une migration d'une base existante exige une opération séparée et explicitement autorisée, avec sauvegarde restaurable et cible vérifiée.
+- Conserver les gardes Artisan, PHPUnit, preflight et tests navigateur. Ne pas contourner un refus ; les tests MySQL écrivent uniquement dans la cible isolée vérifiée et autorisée.
+- Utiliser PHP et Composer dans le conteneur prévu, ainsi que les lockfiles existants. Ne pas mettre à jour les dépendances ou installer des outils supplémentaires automatiquement.
+- Limiter les vérifications au changement demandé. Ne pas lancer de suite complète ou d'opérations destructives par défaut.
+- Consulter le [README du projet](../README.md), le [README backend](README.md) et la [procédure de test isolé](../docs/TESTING.md).

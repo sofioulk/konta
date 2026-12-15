@@ -1,10 +1,23 @@
-# KONTA V2
+# KONTA
 
-Application universitaire de comptabilité simplifiée : React/Vite, Laravel, MySQL et Docker. Montants en centimes entiers ; TVA indicative, sans déclaration fiscale officielle.
+KONTA est un mini-projet universitaire de **programmation web dynamique**, réalisé individuellement en filière Ingénierie Logicielle. Cette application de comptabilité simplifiée permet à une entreprise de gérer ses comptes, journaux et écritures, puis de consulter ses rapports. Les montants sont représentés en centimes entiers ; le suivi de TVA est **indicatif** et ne produit pas de déclaration fiscale officielle.
+
+## Fonctionnalités
+
+- Inscription, connexion et profil avec session protégée.
+- Gestion du plan comptable, consultation des journaux ; saisie, validation et contrepassation des écritures.
+- Tableau de bord, journal comptable, grand livre, balance générale et suivi de TVA.
+- Consultation et impression des rapports ; conservation des récapitulatifs de TVA enregistrés.
+
+## Technologies et architecture
+
+Le frontend utilise **React, JavaScript, Vite, React Router et Tailwind CSS**. Il communique avec une API **Laravel** authentifiée par **Sanctum**. **MySQL** conserve les données comptables ; **Docker Compose** fournit l'environnement local. Laravel valide les mutations et calcule les données de référence. React présente les états et rapports sans devenir la source de vérité comptable.
+
+Voir les documentations du [frontend](frontend/README.md), du [backend](backend/README.md) et des [tests isolés](docs/TESTING.md).
 
 ## Première installation sur un nouvel ordinateur
 
-Prérequis : Git et Docker avec Docker Compose (Docker Desktop sous Windows), en fonctionnement. PHP, Composer et Node sont exécutés dans les conteneurs ; aucune installation globale de ces outils n’est nécessaire. Les commandes suivantes utilisent PowerShell et se lancent à la racine du dépôt cloné, sur `main`.
+Prérequis : Git et Docker avec Docker Compose (Docker Desktop sous Windows). PHP, Composer et Node s'exécutent dans les conteneurs. Les commandes PowerShell suivantes se lancent à la racine du dépôt cloné :
 
 ```powershell
 git clone <URL_DU_DEPOT> konta
@@ -13,7 +26,7 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
 ```
 
-Renseigner en privé `KONTA_MYSQL_PASSWORD` et `KONTA_MYSQL_ROOT_PASSWORD` dans `.env`, avec deux mots de passe distincts et non vides. Le Compose fournit le mot de passe applicatif au backend ; aucun secret n’est à copier dans le code. Conserver toute clé `APP_KEY` et tout fichier privé déjà présents. Sur un clone neuf, laisser `APP_KEY=` vide dans `backend/.env` : l’installateur la générera une seule fois.
+Renseigner en privé `KONTA_MYSQL_PASSWORD` et `KONTA_MYSQL_ROOT_PASSWORD` dans `.env`, avec deux mots de passe distincts et non vides. Sur un clone neuf, laisser `APP_KEY=` vide dans `backend/.env` : l'installateur la générera une seule fois. Ne jamais remplacer une clé ou des fichiers privés déjà utilisés.
 
 ```powershell
 docker compose --env-file .env -f compose.yaml -p konta build backend
@@ -24,55 +37,18 @@ docker compose --env-file .env -f compose.yaml -p konta run --rm --no-deps backe
 docker compose --env-file .env -f compose.yaml -p konta up -d
 ```
 
-Composer et npm utilisent les lockfiles existants. Le contrôle de santé attend que MySQL accepte les connexions applicatives. `app:install konta_db` confirme la connexion, le nom réel de la base et le principal, puis exige une base sans table, vue, routine ni événement. Il conserve une clé existante ou génère la clé manquante, puis applique les dix migrations existantes, sans seed ni données fictives. Lancer cette commande constitue la demande explicite d’initialisation de cette base neuve ; elle n’autorise aucune évolution d’une base existante.
+Composer et npm utilisent leurs lockfiles. `app:install konta_db` vérifie l'identité de la connexion et exige une base **entièrement vide** avant d'appliquer les migrations existantes. Cette commande sert uniquement à initialiser une base neuve : elle refuse une installation existante ou partiellement migrée. Aucun compte de démonstration, seed de transactions ou solde fictif n'est installé. En cas d'échec, inspecter la cause avant toute nouvelle tentative ; les opérations DDL MySQL peuvent avoir été partiellement appliquées.
 
-L’application est accessible sur **http://localhost:5173**, l’API sur http://localhost:8000 et phpMyAdmin sur http://localhost:8080. Créer son compte depuis l’interface ; aucun compte de démonstration n’est installé.
+L'interface est accessible sur <http://localhost:5173>, l'API sur <http://localhost:8000> et phpMyAdmin sur <http://localhost:8080>. Créer un compte depuis l'interface.
 
-Une installation existante ou partiellement migrée est refusée, même si ses tables ne contiennent aucun enregistrement. Après un échec de migration, arrêter et inspecter la cause avant toute intervention : MySQL peut avoir déjà appliqué une partie du schéma. Ne pas supprimer un volume ni relancer une remise à zéro pour contourner ce refus.
-
-## Démarrage ordinaire d’une installation existante
+## Démarrage d'une installation existante
 
 ```powershell
 docker compose --env-file .env -f compose.yaml -p konta start
 ```
 
-Cette commande redémarre les conteneurs déjà créés, sans installation, migration, seed ou génération de clé. Pour les arrêter en conservant les données : `docker compose --env-file .env -f compose.yaml -p konta stop`. Si les conteneurs ont été supprimés, `up -d` les recrée avec leurs volumes existants ; vérifier auparavant les fichiers privés et le projet `konta`, sans remplacer les volumes.
+Cette commande redémarre les conteneurs déjà créés, sans migration, seed ni génération de clé. Pour les arrêter en conservant les données : `docker compose --env-file .env -f compose.yaml -p konta stop`. Si les conteneurs ont été supprimés, `up -d` peut les recréer avec les volumes existants, après vérification des fichiers privés et de l'identité du projet Docker.
 
-Les commandes d’information Artisan fonctionnent normalement, notamment :
+Ne pas utiliser `down -v` ni réinitialiser la base pour résoudre un problème de démarrage. Les variables d'initialisation MySQL ne changent pas les mots de passe d'un volume existant ; conserver les secrets associés aux comptes déjà créés. Les migrations d'une base existante demandent une opération de maintenance distincte et explicitement autorisée. Les tests utilisant MySQL disposent d'un environnement séparé décrit dans [docs/TESTING.md](docs/TESTING.md).
 
-```powershell
-docker compose --env-file .env -f compose.yaml -p konta exec backend php artisan
-docker compose --env-file .env -f compose.yaml -p konta exec backend php artisan --version
-docker compose --env-file .env -f compose.yaml -p konta exec backend php artisan migrate:status
-```
-
-`migrate:status` lit uniquement le registre. Les migrations, seeds, wipes et rollbacks ordinaires restent réservés aux cibles de test vérifiées ; `app:install` ne peut pas contourner cette protection pour une base existante. Les options de changement de cible `--database` et `--env` sont refusées pour ces opérations. Les abréviations sont résolues par Symfony avant les contrôles de sécurité.
-
-## Un seul projet, deux environnements
-
-Le développement courant utilise `main`. Les deux environnements peuvent partager le même dossier source ; leurs données et leurs secrets restent distincts.
-
-| | Application normale | Tests optionnels |
-|---|---|---|
-| Compose / projet | `compose.yaml` / `konta` | `compose.v2.yaml` / `konta-phase3-test` |
-| Interface / API | `http://localhost:5173` / `http://localhost:8000` | `http://127.0.0.1:15173` / `http://127.0.0.1:18000` |
-| Base / volume MySQL | `konta_db` / `konta_mysql_data` | `konta_phase3_test` / `konta-phase3-test_mysql_data` |
-| Secrets privés | `.env` racine et `backend/.env` | `.env.v2`, clé et identifiants distincts |
-
-Les deux configurations montent les mêmes sources dans le dossier actif. Elles conservent des serveurs, utilisateurs, volumes et réseaux distincts. Les noms techniques de test restent inchangés pour préserver les ressources existantes. Ne pas monter les dépendances de test sur les volumes normaux.
-
-**[V2_ISOLATION.md](V2_ISOLATION.md) documente les tests isolés et l’historique d’intégration.** Le démarrage sert uniquement l’application. Les données historiques de l’installation de développement ne constituent pas un jeu de données à importer sur un nouveau clone.
-
-Le Compose normal exige `KONTA_MYSQL_PASSWORD` et `KONTA_MYSQL_ROOT_PASSWORD` dans le fichier privé `.env` (modèle vide : [.env.example](.env.example)). Sur une installation existante, conserver les valeurs actuelles et `APP_KEY` : changer les variables d’initialisation MySQL ne change pas les comptes d’un volume existant.
-
-PHP/Composer restent dans Docker, avec les volumes de dépendances existants et les lockfiles. Le graphe verrouillé exige PHP **>= 8.4.1 et < 8.7** ; le PHP Windows 8.2.12 observé ne convient pas. Aucun changement global de PHP, Docker ou VS Code n'est nécessaire à cette intégration.
-
-## Données initiales et repères
-
-Une inscription crée **10 comptes** : 1111, 1117, 3421, 3455, 4411, 4455, 5141, 5161, 6111, 7111 ; **5 journaux** : AC, BQ, CA, OD, VE ; **aucune écriture fictive ni aucun solde initial**. Aucun rétablissement automatique des comptes supprimés. La fixture historique synthétique garde volontairement ses huit comptes.
-
-- [Backend](backend/README.md) : API et persistance.
-- [Frontend](frontend/README.md) : interface et contrats actuels.
-- [Procédure](V2_ISOLATION.md) : démarrage sans migrations, gardes et vérifications ciblées.
-
-Les audits locaux sont conservés. Le [plan COR](COR_CHECKLIST.md) permet de poursuivre les corrections applicatives restantes, sans les considérer toutes validées par l’intégration. `frontend/scripts/live-api-flow.mjs` reste historique et non supporté ; les anciens tests mock restent désactivés.
+À l'inscription, KONTA initialise **10 comptes** (1111, 1117, 3421, 3455, 4411, 4455, 5141, 5161, 6111, 7111) et **5 journaux** (AC, BQ, CA, OD, VE), sans écriture fictive ni solde initial.
