@@ -116,11 +116,8 @@ export function AuthPage({ inscription = false }) {
         <LoginNetwork />
         <Logo />
         <div className="auth-copy">
-          <span>Comptabilité des PME · Maroc</span>
+          <span>Comptabilité simplifiée · Maroc</span>
           <h2>Une vision claire de votre comptabilité.</h2>
-          <p>
-            Gérez vos écritures, vos journaux et vos états comptables dans un espace dédié.
-          </p>
         </div>
       </section>
       <section className="auth-panel">

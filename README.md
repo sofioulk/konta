@@ -20,7 +20,7 @@ Voir les documentations du [frontend](frontend/README.md), du [backend](backend/
 Prérequis : Git et Docker avec Docker Compose (Docker Desktop sous Windows). PHP, Composer et Node s'exécutent dans les conteneurs. Les commandes PowerShell suivantes se lancent à la racine du dépôt cloné :
 
 ```powershell
-git clone <URL_DU_DEPOT> konta
+git clone https://github.com/sofioulk/konta.git konta
 cd konta
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
