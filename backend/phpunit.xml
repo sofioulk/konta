@@ -18,7 +18,15 @@
         </include>
     </source>
     <php>
-        <env name="APP_ENV" value="testing"/>
+        <!-- Laravel also reads inherited $_SERVER values; keep test settings consistent. -->
+        <server name="APP_ENV" value="testing"/>
+        <server name="APP_LOCALE" value="fr"/>
+        <server name="APP_FALLBACK_LOCALE" value="fr"/>
+        <server name="SANCTUM_STATEFUL_DOMAINS" value="localhost:5173,localhost:8000"/>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_LOCALE" value="fr" force="true"/>
+        <env name="APP_FALLBACK_LOCALE" value="fr" force="true"/>
+        <env name="SANCTUM_STATEFUL_DOMAINS" value="localhost:5173,localhost:8000" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>

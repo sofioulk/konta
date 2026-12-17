@@ -8,16 +8,19 @@ final class AccountingRules
 
     public static function isCanonicalId(mixed $value): bool
     {
-        if (! is_string($value) && ! is_int($value)) {
+        if (is_int($value)) {
+            return $value > 0 && $value <= self::MAX;
+        }
+        if (! is_string($value) || preg_match('/^[1-9][0-9]*$/D', $value) !== 1) {
             return false;
         }
-        if (is_int($value) && $value > self::MAX) {
-            return false;
-        }
-        $id = (string) $value;
-        return preg_match('/^[1-9][0-9]*$/D', $id) === 1
-            && (strlen($id) < strlen((string) PHP_INT_MAX)
-                || (strlen($id) === strlen((string) PHP_INT_MAX) && strcmp($id, (string) PHP_INT_MAX) <= 0));
+
+        // String IDs may exceed JavaScript's exact integer range, but not PHP's.
+        $maximum = (string) PHP_INT_MAX;
+        $length = strlen($value);
+
+        return $length < strlen($maximum)
+            || ($length === strlen($maximum) && strcmp($value, $maximum) <= 0);
     }
 
     public static function entryFieldRules(bool $requireDocument): array
@@ -55,6 +58,7 @@ final class AccountingRules
             $c = $line['creditCentimes'] ?? null;
             if (! is_int($d) || ! is_int($c) || $d < 0 || $c < 0 || $d > self::MAX || $c > self::MAX) {
                 $errors["lignes.$index.debitCentimes"] = 'Chaque montant doit être positif ou nul et respecter la limite autorisée.';
+
                 continue;
             }
             if (($d > 0) === ($c > 0)) {
@@ -62,6 +66,7 @@ final class AccountingRules
             }
             if ($d > self::MAX - $debit || $c > self::MAX - $credit) {
                 $errors['equilibre'] = 'Les totaux de l’écriture dépassent la limite monétaire autorisée.';
+
                 continue;
             }
             $debit += $d;
@@ -91,6 +96,7 @@ final class AccountingRules
                 && strcmp($decimal, (string) self::MAX) > 0)) {
             return null;
         }
+
         return (int) $decimal;
     }
 }

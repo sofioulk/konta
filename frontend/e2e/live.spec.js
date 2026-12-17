@@ -2,9 +2,9 @@ import { test, expect } from "@playwright/test";
 import { requireIsolatedLiveTestTarget } from "../scripts/live-test-safety.mjs";
 import { fillSalesEntry } from "./helpers/entry-form.js";
 
-test.beforeEach(async ({}, testInfo) => {
+test.beforeEach(async ({ baseURL }) => {
   const { frontendUrl } = await requireIsolatedLiveTestTarget();
-  if (new URL(testInfo.project.use.baseURL).origin !== frontendUrl)
+  if (new URL(baseURL).origin !== frontendUrl)
     throw new Error("Live tests refused: Playwright must use the verified isolated frontend.");
 });
 
@@ -17,7 +17,7 @@ test("navigateur réel : inscription, écriture persistée, balance et TVA", asy
   await page.getByLabel("Adresse e-mail").fill(`browser-${Date.now()}@example.ma`);
   await page.getByLabel("Mot de passe", { exact: true }).fill("KontaSecure2026!");
   await page.getByLabel("Confirmer le mot de passe").fill("KontaSecure2026!");
-  await page.getByRole("button", { name: "Créer mon espace" }).click();
+  await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page.getByRole("heading", { name: "Bonjour, Intégration" })).toBeVisible({ timeout: 20000 });
   await page.getByRole("link", { name: "Écritures", exact: true }).first().click();
   await page.locator(".topbar").getByRole("button", { name: "Nouvelle écriture", exact: true }).click();
@@ -60,7 +60,7 @@ test("navigateur réel : CRUD, contrôles, rapports, récapitulatif et profil", 
   await page.getByLabel("Adresse e-mail").fill(email);
   await page.getByLabel("Mot de passe", { exact: true }).fill(password);
   await page.getByLabel("Confirmer le mot de passe").fill(password);
-  await page.getByRole("button", { name: "Créer mon espace" }).click();
+  await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page.getByRole("heading", { name: "Bonjour, Parcours" })).toBeVisible({ timeout: 20000 });
 
   await page.getByRole("link", { name: "Plan comptable", exact: true }).first().click();
@@ -205,7 +205,7 @@ test.describe("navigation mobile réelle", () => {
     await page.getByLabel("Adresse e-mail").fill(`mobile-${Date.now()}@example.ma`);
     await page.getByLabel("Mot de passe", { exact: true }).fill("KontaSecure2026!");
     await page.getByLabel("Confirmer le mot de passe").fill("KontaSecure2026!");
-    await page.getByRole("button", { name: "Créer mon espace" }).click();
+    await page.getByRole("button", { name: "Créer mon compte" }).click();
     await expect(page.getByRole("heading", { name: "Bonjour, Mobile" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Navigation mobile" })).toBeVisible();
     await page.locator(".mobile-fab").click();
@@ -233,9 +233,9 @@ test("COR-2 : sessions croisées et reprise de déconnexion après rechargement"
     await tab.getByLabel("Adresse e-mail").fill(email);
     await tab.getByLabel("Mot de passe", { exact: true }).fill(password);
     await tab.getByLabel("Confirmer le mot de passe").fill(password);
-    await expect(tab.getByRole("button", { name: "Créer mon espace" })).toBeEnabled();
+    await expect(tab.getByRole("button", { name: "Créer mon compte" })).toBeEnabled();
     const response = tab.waitForResponse((r) => r.url().endsWith("/api/register") && r.request().method() === "POST", { timeout: 20000 });
-    await tab.getByRole("button", { name: "Créer mon espace" }).click();
+    await tab.getByRole("button", { name: "Créer mon compte" }).click();
     const registered = await response;
     expect(registered.status()).toBe(201);
     const user = await registered.json();

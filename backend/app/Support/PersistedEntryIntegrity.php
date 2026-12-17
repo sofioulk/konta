@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\Account;
 use App\Models\Entry;
+use App\Models\EntryLine;
 use App\Models\Journal;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
@@ -11,8 +13,8 @@ use Illuminate\Validation\ValidationException;
 final class PersistedEntryIntegrity
 {
     /**
-     * @param Collection<array-key, \App\Models\EntryLine> $lines
-     * @param Collection<array-key, \App\Models\Account> $accounts Accounts keyed by ID.
+     * @param  Collection<array-key, EntryLine>  $lines
+     * @param  Collection<array-key, Account>  $accounts  Accounts keyed by ID.
      * @return array{debit: int, credit: int}
      */
     public static function check(Entry $entry, ?Journal $journal, Collection $lines, Collection $accounts): array
@@ -69,12 +71,13 @@ final class PersistedEntryIntegrity
         if ($assessment['errors'] !== []) {
             throw ValidationException::withMessages($assessment['errors']);
         }
+
         return ['debit' => $assessment['debit'], 'credit' => $assessment['credit']];
     }
 
     /**
-     * @param Collection<array-key, \App\Models\EntryLine> $lines
-     * @param Collection<array-key, \App\Models\EntryLine> $originalLines
+     * @param  Collection<array-key, EntryLine>  $lines
+     * @param  Collection<array-key, EntryLine>  $originalLines
      */
     public static function checkInverse(Entry $reversal, Collection $lines, Entry $original, Collection $originalLines): void
     {
@@ -82,8 +85,7 @@ final class PersistedEntryIntegrity
             || (string) $reversal->getRawOriginal('user_id') !== (string) $original->getRawOriginal('user_id')
             || (string) $reversal->getRawOriginal('contrepassation_de_id') !== (string) $original->getRawOriginal('id')
             || $original->validated_at === null
-            || AccountingRules::storedAmount($original->numero_ecriture) === null
-            || (int) $original->numero_ecriture < 1
+            || ! $original->hasValidNumber()
             || $lines->count() !== $originalLines->count()) {
             throw ValidationException::withMessages(['contrepassationDeId' => 'Le lien de contrepassation enregistré est invalide.']);
         }

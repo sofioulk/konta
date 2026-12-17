@@ -41,7 +41,7 @@ test("isolated draft CRUD and explicit stale revision review", async ({ page, co
   await page.getByLabel("Adresse e-mail").fill(`draft-${Date.now()}@example.ma`);
   await page.getByLabel("Mot de passe", { exact: true }).fill("KontaSecure2026!");
   await page.getByLabel("Confirmer le mot de passe").fill("KontaSecure2026!");
-  await page.getByRole("button", { name: "Créer mon espace" }).click();
+  await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page.getByRole("heading", { name: /Bonjour, Integration/ })).toBeVisible();
 
   await page.goto("/comptes");
@@ -147,7 +147,7 @@ test("new account protection preserves an editable label after conflict", async 
   await page.getByLabel("Adresse e-mail").fill(`protection-${Date.now()}@example.ma`);
   await page.getByLabel("Mot de passe", { exact: true }).fill("KontaSecure2026!");
   await page.getByLabel("Confirmer le mot de passe").fill("KontaSecure2026!");
-  await page.getByRole("button", { name: "Créer mon espace" }).click();
+  await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page.getByRole("heading", { name: /Bonjour, Protection/ })).toBeVisible();
   await page.goto("/comptes");
   await page.getByRole("button", { name: "Nouveau compte" }).click();
@@ -275,7 +275,7 @@ test("ordinary draft requires a document, explicit validation and stale revision
   await page.getByLabel("Adresse e-mail").fill(`validation-${Date.now()}@example.ma`);
   await page.getByLabel("Mot de passe", { exact: true }).fill("KontaSecure2026!");
   await page.getByLabel("Confirmer le mot de passe").fill("KontaSecure2026!");
-  await page.getByRole("button", { name: "Créer mon espace" }).click();
+  await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page.getByRole("heading", { name: /Bonjour, Validation/ })).toBeVisible();
 
   await page.goto("/comptes");
@@ -384,7 +384,7 @@ test("linked reversal draft stays separate, editable only as metadata, and valid
   await page.getByLabel("Adresse e-mail").fill(`reversal-${Date.now()}@example.ma`);
   await page.getByLabel("Mot de passe", { exact: true }).fill("KontaSecure2026!");
   await page.getByLabel("Confirmer le mot de passe").fill("KontaSecure2026!");
-  await page.getByRole("button", { name: "Créer mon espace" }).click();
+  await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page.getByRole("heading", { name: /Bonjour, Contrepassation/ })).toBeVisible();
 
   const current = new Date();

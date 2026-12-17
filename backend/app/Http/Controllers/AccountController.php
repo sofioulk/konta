@@ -17,7 +17,7 @@ class AccountController extends Controller
 {
     public function index(Request $request)
     {
-        return Account::where('user_id', $request->user()->id)
+        return $request->user()->accounts()
             ->orderBy('numero_compte')
             ->get()
             ->map(fn (Account $account) => AccountingDto::accountForRead($account));
@@ -28,6 +28,7 @@ class AccountController extends Controller
         $account = DB::transaction(function () use ($request) {
             $this->lockOwner($request);
             $data = $this->validated($request);
+
             return Account::create($this->columns($data, $request->user()->id));
         });
 
@@ -44,15 +45,16 @@ class AccountController extends Controller
             $numberChanged = $model->numero_compte !== $data['numeroCompte'];
             $labelChanged = $model->libelle_compte !== $data['libelleCompte'];
 
-            abort_if($numberChanged && $this->protectedRoot($model), 409, 'Ce compte TVA ne peut pas être renuméroté.');
-            if ($numberChanged || $labelChanged) {
-                abort_if($this->hasValidatedUsage($model), 409, 'Un compte lié à une écriture validée est immuable.');
+            if (! $numberChanged && ! $labelChanged) {
+                return $model;
             }
+
+            abort_if($numberChanged && $this->protectedRoot($model), 409, 'Ce compte TVA ne peut pas être renuméroté.');
+            abort_if($this->hasValidatedUsage($model), 409, 'Un compte lié à une écriture validée est immuable.');
             abort_if($numberChanged && $model->entryLines()->exists(), 409, 'Un compte utilisé ne peut pas être renuméroté.');
 
-            if ($numberChanged || $labelChanged) {
-                $model->update($this->columns($data, $request->user()->id));
-            }
+            $model->update($this->columns($data, $request->user()->id));
+
             return $model;
         });
 
@@ -69,6 +71,7 @@ class AccountController extends Controller
                 abort_if($this->protectedRoot($model), 409, 'Ce compte TVA ne peut pas être supprimé.');
                 abort_if($model->entryLines()->exists(), 409, 'Un compte utilisé ne peut pas être supprimé.');
                 $model->delete();
+
                 return response()->noContent();
             });
         } catch (QueryException $exception) {
@@ -86,7 +89,7 @@ class AccountController extends Controller
 
     private function owned(Request $request, string $id): Account
     {
-        return Account::where('user_id', $request->user()->id)
+        return $request->user()->accounts()
             ->whereKey($id)
             ->lockForUpdate()
             ->firstOrFail();
@@ -112,6 +115,7 @@ class AccountController extends Controller
                 $validator->addFailure($field, 'Missing');
             }
         });
+
         return $validator->validate();
     }
 
@@ -132,10 +136,8 @@ class AccountController extends Controller
 
     private function hasValidatedUsage(Account $account): bool
     {
-        return DB::table('entry_lines')
-            ->join('entries', 'entries.id', '=', 'entry_lines.entry_id')
-            ->where('entry_lines.account_id', $account->id)
-            ->whereNotNull('entries.validated_at')
+        return $account->entryLines()
+            ->whereHas('entry', fn ($query) => $query->whereNotNull('validated_at'))
             ->exists();
     }
 }

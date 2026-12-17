@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreVatSnapshotRequest;
 use App\Models\Account;
 use App\Models\Entry;
 use App\Models\EntryLine;
@@ -11,10 +12,9 @@ use App\Models\VatSnapshot;
 use App\Support\AccountClassification;
 use App\Support\AccountingRules;
 use App\Support\PersistedEntryIntegrity;
-use DateTimeImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class VatController extends Controller
@@ -23,14 +23,15 @@ class VatController extends Controller
 
     public function index(Request $request)
     {
-        return VatSnapshot::where('user_id', $request->user()->id)
+        return $request->user()->vatSnapshots()
             ->orderByDesc('date_generation')->orderByDesc('id')->get()
             ->map(fn (VatSnapshot $snapshot) => $this->item($snapshot));
     }
 
-    public function store(Request $request)
+    public function store(StoreVatSnapshotRequest $request)
     {
-        $data = $this->validateRequest($request);
+        $data = $request->validated();
+
         return DB::transaction(function () use ($request, $data) {
             $ownerId = $request->user()->id;
             User::whereKey($ownerId)->lockForUpdate()->firstOrFail();
@@ -56,42 +57,13 @@ class VatController extends Controller
                 'montant_net_centimes' => $amounts['montantNetCentimes'],
                 'date_generation' => now(),
             ]);
+
             return response()->json($this->item($snapshot), 201);
         });
     }
 
-    private function validateRequest(Request $request): array
-    {
-        $data = $request->isJson() ? $request->json()->all() : [];
-        $dateMessage = 'La date doit être une date valide au format AAAA-MM-JJ, entre 1900 et 2099.';
-        $amountMessage = 'Le montant attendu doit être un entier JSON signé exact dans la limite monétaire autorisée.';
-        $validator = Validator::make($data, [
-            'periodeDebut' => ['bail', 'present', 'required', 'string', 'date_format:Y-m-d', 'after_or_equal:1900-01-01', 'before_or_equal:2099-12-31'],
-            'periodeFin' => ['bail', 'present', 'required', 'string', 'date_format:Y-m-d', 'after_or_equal:1900-01-01', 'before_or_equal:2099-12-31'],
-            'tvaFactureeAttendueCentimes' => ['bail', 'present', 'required', 'integer:strict', 'min:'.(-self::MAX), 'max:'.self::MAX],
-            'tvaRecuperableAttendueCentimes' => ['bail', 'present', 'required', 'integer:strict', 'min:'.(-self::MAX), 'max:'.self::MAX],
-        ], [
-            'present' => __('validation.required'),
-            'periodeDebut' => $dateMessage, 'periodeFin' => $dateMessage,
-            'tvaFactureeAttendueCentimes' => $amountMessage, 'tvaRecuperableAttendueCentimes' => $amountMessage,
-        ]);
-        $validator->after(function ($validator) use ($data) {
-            foreach (array_diff(array_keys($data), array_keys($validator->getRules())) as $key) {
-                $validator->errors()->add($key, 'Ce champ est géré par le serveur ou n’est pas pris en charge.');
-            }
-            if ($validator->errors()->hasAny(['periodeDebut', 'periodeFin'])) {
-                return;
-            }
-            $start = DateTimeImmutable::createFromFormat('!Y-m-d', $data['periodeDebut']);
-            if ($start->format('d') !== '01' || $data['periodeFin'] !== $start->format('Y-m-t')) {
-                $validator->errors()->add('periodeFin', 'La période doit couvrir exactement un mois civil complet.');
-            }
-        });
-        return $validator->validate();
-    }
-
     /**
-     * @param \Illuminate\Database\Eloquent\Collection<int, \App\Models\Account> $accounts
+     * @param  Collection<int, Account>  $accounts
      * @return array{tvaCollecteeCentimes: int, tvaDeductibleCentimes: int, montantNetCentimes: int}
      */
     private function calculate(int $ownerId, string $start, string $end, $accounts): array
@@ -145,19 +117,18 @@ class VatController extends Controller
             ->groupBy(fn (EntryLine $line) => (string) $line->getRawOriginal('entry_id'));
         $accountMap = $accounts->keyBy(fn (Account $account) => (string) $account->getRawOriginal('id'));
         $historicalDebitCentimes = 0;
-        $billedDebit = $billedCredit = $recoverableDebit = $recoverableCredit = 0;
+        $vatTotals = [
+            '4455' => ['debit' => 0, 'credit' => 0],
+            '3455' => ['debit' => 0, 'credit' => 0],
+        ];
         foreach ($entriesToVerify as $id => $entry) {
-            if ($entry->validated_at === null || AccountingRules::storedAmount($entry->numero_ecriture) === null
-                || (int) $entry->numero_ecriture < 1) {
+            if ($entry->validated_at === null || ! $entry->hasValidNumber()) {
                 throw ValidationException::withMessages(['historique' => 'Les informations de l’écriture validée sont invalides.']);
             }
             $entryLines = $lines->get((string) $id, collect());
             $totals = PersistedEntryIntegrity::check($entry, $journals->get((string) $entry->journal_id), $entryLines, $accountMap);
             if ($entry->contrepassation_de_id !== null) {
                 $original = $entriesToVerify->get((string) $entry->contrepassation_de_id);
-                if ($original === null) {
-                    throw ValidationException::withMessages(['historique' => 'L’écriture d’origine d’une contrepassation est indisponible.']);
-                }
                 PersistedEntryIntegrity::checkInverse($entry, $entryLines, $original,
                     $lines->get((string) $original->getRawOriginal('id'), collect()));
             }
@@ -172,24 +143,25 @@ class VatController extends Controller
             }
             foreach ($entryLines as $line) {
                 $number = $accountMap->get((string) $line->account_id)->numero_compte;
+                if (! preg_match('/^(4455|3455)[0-9]{0,6}$/D', $number, $matches)) {
+                    continue;
+                }
+
+                $root = $matches[1];
                 $debit = AccountingRules::storedAmount($line->debit_centimes);
                 $credit = AccountingRules::storedAmount($line->credit_centimes);
-                if (preg_match('/^4455[0-9]{0,6}$/D', $number)) {
-                    $billedDebit = $this->add($billedDebit, $debit);
-                    $billedCredit = $this->add($billedCredit, $credit);
-                } elseif (preg_match('/^3455[0-9]{0,6}$/D', $number)) {
-                    $recoverableDebit = $this->add($recoverableDebit, $debit);
-                    $recoverableCredit = $this->add($recoverableCredit, $credit);
-                }
+                $vatTotals[$root]['debit'] = $this->add($vatTotals[$root]['debit'], $debit);
+                $vatTotals[$root]['credit'] = $this->add($vatTotals[$root]['credit'], $credit);
             }
         }
         // Keep signed amounts: reversals can produce negative TVA.
-        $billedNet = $billedCredit - $billedDebit;
-        $recoverableNet = $recoverableDebit - $recoverableCredit;
+        $billedNet = $vatTotals['4455']['credit'] - $vatTotals['4455']['debit'];
+        $recoverableNet = $vatTotals['3455']['debit'] - $vatTotals['3455']['credit'];
         $netVat = $billedNet - $recoverableNet;
         if ($netVat < -self::MAX || $netVat > self::MAX) {
             throw ValidationException::withMessages(['capacite' => 'La TVA calculée dépasse la limite monétaire autorisée.']);
         }
+
         return ['tvaCollecteeCentimes' => $billedNet, 'tvaDeductibleCentimes' => $recoverableNet, 'montantNetCentimes' => $netVat];
     }
 
@@ -198,6 +170,7 @@ class VatController extends Controller
         if ($amount < 0 || $amount > self::MAX - $total) {
             throw ValidationException::withMessages(['capacite' => 'L’historique des écritures validées dépasse la limite monétaire autorisée.']);
         }
+
         return $total + $amount;
     }
 

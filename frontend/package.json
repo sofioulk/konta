@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "test": "vitest run",
+    "test": "vitest run && npm run test:safety",
+    "test:safety": "node --test scripts/live-test-safety.test.mjs",
     "test:e2e": "playwright test",
     "format": "prettier --write src",
     "preview": "vite preview"

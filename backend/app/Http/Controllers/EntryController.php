@@ -4,11 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Account;
 use App\Models\Entry;
+use App\Models\EntryLine;
 use App\Models\Journal;
 use App\Models\User;
-use App\Support\AccountingRules;
 use App\Support\AccountingDto;
 use App\Support\AccountingRead;
+use App\Support\AccountingRules;
 use App\Support\PersistedEntryIntegrity;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class EntryController extends Controller
 
     public function index(Request $request)
     {
-        return AccountingRead::consistent(fn () => Entry::where('user_id', $request->user()->id)
+        return AccountingRead::consistent(fn () => $request->user()->entries()
             ->with('lines')->orderBy('date_ecriture')->orderBy('id')->get()
             ->map(fn (Entry $entry) => AccountingDto::entry($entry))->all());
     }
@@ -32,6 +33,7 @@ class EntryController extends Controller
     {
         $item = AccountingRead::consistent(fn () => AccountingDto::entry(
             $this->owned($request, $entry)->load('lines')));
+
         return response()->json($item)->header('ETag', '"'.$item['revision'].'"');
     }
 
@@ -45,8 +47,10 @@ class EntryController extends Controller
             $entry->user_id = $request->user()->id;
             $entry->save();
             $this->replaceLines($entry, $data['lignes']);
+
             return $entry->load('lines');
         });
+
         return response()->json(AccountingDto::entry($entry), 201);
     }
 
@@ -57,24 +61,25 @@ class EntryController extends Controller
             $model = $this->owned($request, $entry, true);
             $this->requireDraft($model);
             $this->requireRevision($request, $model);
-            $linked = $model->contrepassation_de_id !== null;
-            $data = $linked ? $this->validatedMetadata($request, true) : $this->validated($request);
-            if ($linked) {
+            if ($model->contrepassation_de_id !== null) {
+                $data = $this->validatedMetadata($request, true);
                 Journal::where('user_id', $request->user()->id)
                     ->whereKey($data['journalId'])->lockForUpdate()->firstOrFail();
-            } else {
-                $this->lockDependencies($request, $data);
+                $model->update($this->columns($data));
+
+                return $model->load('lines');
             }
+
+            $data = $this->validated($request);
+            $this->lockDependencies($request, $data);
             $model->fill($this->columns($data));
-            if (! $linked) {
-                $model->updateTimestamps();
-            }
+            $model->updateTimestamps();
             $model->save();
-            if (! $linked) {
-                $this->replaceLines($model, $data['lignes']);
-            }
+            $this->replaceLines($model, $data['lignes']);
+
             return $model->load('lines');
         });
+
         return AccountingDto::entry($entry);
     }
 
@@ -87,6 +92,7 @@ class EntryController extends Controller
             $this->requireRevision($request, $model);
             $model->delete();
         });
+
         return response()->noContent();
     }
 
@@ -105,9 +111,8 @@ class EntryController extends Controller
                     ->orderBy('id')->lockForUpdate()->get();
                 abort_unless($journals->count() === count(array_unique([(string) $original->journal_id, (string) $journalId])), 409);
                 $original = $this->owned($request, $entry, true);
-                abort_if($original->validated_at === null
-                    || AccountingRules::storedAmount($original->numero_ecriture) === null
-                    || (int) $original->numero_ecriture < 1, 409, 'Seules les écritures validées peuvent être contrepassées.');
+                abort_if($original->validated_at === null || ! $original->hasValidNumber(), 409,
+                    'Seules les écritures validées peuvent être contrepassées.');
                 abort_if(Entry::where('contrepassation_de_id', $original->id)->exists(), 409, 'Une contrepassation directe existe déjà.');
                 $lines = $original->lines()->reorder()->orderBy('ordre')->orderBy('id')->lockForUpdate()->get();
                 $accountIds = $lines->pluck('account_id')->unique()->values()->all();
@@ -130,8 +135,10 @@ class EntryController extends Controller
                     $inverse->ordre = $line->ordre;
                     $inverse->save();
                 }
+
                 return $reversal->load('lines');
             });
+
             return response()->json(AccountingDto::entry($reversal), 201);
         } catch (QueryException $exception) {
             $driverCode = $exception->errorInfo[1] ?? null;
@@ -156,14 +163,15 @@ class EntryController extends Controller
                 $journalIds = [];
                 $nextId = $entry;
                 while ($nextId !== null) {
-                    abort_if(in_array((string) $nextId, $chainIds, true), 422, 'La chaîne de contrepassation contient un cycle.');
+                    abort_if(isset($chainIds[$nextId]), 422, 'La chaîne de contrepassation contient un cycle.');
                     $snapshot = Entry::where('user_id', $request->user()->id)
                         ->whereKey($nextId)->first(['id', 'journal_id', 'contrepassation_de_id']);
                     abort_if($snapshot === null, $nextId === $entry ? 404 : 422, 'L’écriture d’origine de la contrepassation est indisponible.');
-                    $chainIds[] = (string) $snapshot->id;
+                    $chainIds[$nextId] = (string) $snapshot->id;
                     $journalIds[] = (string) $snapshot->journal_id;
                     $nextId = $snapshot->contrepassation_de_id;
                 }
+                $chainIds = array_values($chainIds);
                 $journals = Journal::where('user_id', $request->user()->id)
                     ->whereIn('id', $journalIds)->orderBy('id')->lockForUpdate()->get()
                     ->keyBy(fn (Journal $journal) => (string) $journal->getRawOriginal('id'));
@@ -177,9 +185,7 @@ class EntryController extends Controller
                     abort_if($node === null || (string) ($node->contrepassation_de_id ?? '') !== ($chainIds[$index + 1] ?? ''), 422,
                         'Le lien de contrepassation a changé ou est invalide.');
                     if ($index > 0) {
-                        abort_if($node->validated_at === null
-                            || AccountingRules::storedAmount($node->numero_ecriture) === null
-                            || (int) $node->numero_ecriture < 1, 422,
+                        abort_if($node->validated_at === null || ! $node->hasValidNumber(), 422,
                             'L’écriture d’origine de la contrepassation doit être validée.');
                     }
                 }
@@ -187,7 +193,7 @@ class EntryController extends Controller
                 // Detail checks concern the candidate and its direct original only.
                 // TVA separately verifies the full relevant validated history.
                 $detailEntryIds = array_slice($chainIds, 0, 2);
-                $localLines = \App\Models\EntryLine::whereIn('entry_id', $detailEntryIds)
+                $localLines = EntryLine::whereIn('entry_id', $detailEntryIds)
                     ->orderBy('entry_id')->orderBy('ordre')->orderBy('id')->lockForUpdate()->get();
                 $candidateLines = $localLines->where('entry_id', $candidate->id)->values();
                 $accountIds = $candidateLines->pluck('account_id')->unique()->values()->all();
@@ -202,11 +208,10 @@ class EntryController extends Controller
                     throw ValidationException::withMessages(['entry' => 'La validation n’accepte aucun champ modifiable.']);
                 }
                 if ($candidate->validated_at !== null) {
-                    if ($candidate->numero_ecriture === null
-                        || AccountingRules::storedAmount($candidate->numero_ecriture) === null
-                        || (int) $candidate->numero_ecriture < 1) {
+                    if (! $candidate->hasValidNumber()) {
                         throw ValidationException::withMessages(['numeroEcriture' => 'L’état enregistré de l’écriture validée est incohérent.']);
                     }
+
                     return AccountingDto::entry($candidate);
                 }
                 if ($candidate->numero_ecriture !== null) {
@@ -234,6 +239,7 @@ class EntryController extends Controller
                 $candidate->numero_ecriture = $lastNumber + 1;
                 $candidate->validated_at = now();
                 $candidate->save();
+
                 return AccountingDto::entry($candidate);
             });
         } catch (QueryException $exception) {
@@ -254,10 +260,11 @@ class EntryController extends Controller
     private function owned(Request $request, string $id, bool $lock = false): Entry
     {
         abort_unless(AccountingRules::isCanonicalId($id), 404);
-        $query = Entry::where('user_id', $request->user()->id)->where('id', $id);
+        $query = $request->user()->entries()->whereKey($id);
         if ($lock) {
             $query->lockForUpdate();
         }
+
         return $query->firstOrFail();
     }
 
@@ -272,10 +279,7 @@ class EntryController extends Controller
         if ($header === null || $header === '') {
             abort(428, 'La révision de l’écriture est requise dans l’en-tête If-Match.');
         }
-        if (! is_string($header)) {
-            abort(412, 'Cette version de l’écriture ne peut pas être confirmée. Actualisez-la.');
-        }
-        if (preg_match('/^"([0-9a-f]{64})"$/D', $header, $matches) !== 1) {
+        if (! is_string($header) || preg_match('/^"([0-9a-f]{64})"$/D', $header, $matches) !== 1) {
             abort(412, 'Cette version de l’écriture ne peut pas être confirmée. Actualisez-la.');
         }
         $current = AccountingDto::entry($entry->loadMissing('lines'))['revision'];
@@ -296,13 +300,13 @@ class EntryController extends Controller
             ->select('l.debit_centimes', 'l.credit_centimes')
             ->cursor();
         foreach ($history as $line) {
-            $d = AccountingRules::storedAmount($line->debit_centimes);
-            $c = AccountingRules::storedAmount($line->credit_centimes);
-            if ($d === null || $c === null || $d > self::MAX - $debit || $c > self::MAX - $credit) {
+            $lineDebit = AccountingRules::storedAmount($line->debit_centimes);
+            $lineCredit = AccountingRules::storedAmount($line->credit_centimes);
+            if ($lineDebit === null || $lineCredit === null || $lineDebit > self::MAX - $debit || $lineCredit > self::MAX - $credit) {
                 throw ValidationException::withMessages(['capacite' => 'L’historique des écritures validées dépasse la limite monétaire autorisée.']);
             }
-            $debit += $d;
-            $credit += $c;
+            $debit += $lineDebit;
+            $credit += $lineCredit;
         }
         if ($candidateDebit > self::MAX - $debit || $candidateCredit > self::MAX - $credit) {
             throw ValidationException::withMessages(['capacite' => 'La validation dépasserait la limite monétaire autorisée.']);
@@ -325,6 +329,7 @@ class EntryController extends Controller
         if ($this->hasExplicitBlankReference($request)) {
             throw ValidationException::withMessages(['referencePiece' => __('validation.required', ['attribute' => __('validation.attributes.referencePiece')])]);
         }
+
         return $data;
     }
 
@@ -355,6 +360,7 @@ class EntryController extends Controller
                 $validator->errors()->add($field, $message);
             }
         });
+
         return $validator->validate();
     }
 
@@ -363,6 +369,7 @@ class EntryController extends Controller
         // Raw JSON distinguishes an explicit blank from middleware-converted null.
         $raw = json_decode($request->getContent(), true);
         $reference = is_array($raw) ? ($raw['referencePiece'] ?? null) : $request->input('referencePiece');
+
         return is_string($reference) && trim($reference) === '';
     }
 
@@ -410,5 +417,4 @@ class EntryController extends Controller
         }
         $entry->unsetRelation('lines');
     }
-
 }

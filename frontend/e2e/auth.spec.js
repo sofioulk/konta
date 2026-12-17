@@ -50,11 +50,11 @@ test("auth : Unicode, profil privé, changement d'onglet et reprise du logout", 
   await page.getByLabel("Adresse e-mail").fill(emails[0]);
   await page.getByLabel("Mot de passe", { exact: true }).fill("Mot trop court");
   await page.getByLabel("Confirmer le mot de passe").fill("Mot trop court");
-  await page.getByRole("button", { name: "Créer mon espace" }).click();
+  await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page.getByLabel("Mot de passe", { exact: true })).toHaveAttribute("aria-invalid", "true");
   await page.getByLabel("Mot de passe", { exact: true }).fill(password);
   await page.getByLabel("Confirmer le mot de passe").fill("Confirmation différente");
-  await page.getByRole("button", { name: "Créer mon espace" }).click();
+  await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page.getByLabel("Confirmer le mot de passe")).toHaveAttribute("aria-invalid", "true");
   await page.getByLabel("Confirmer le mot de passe").fill(password);
   const registered = page.waitForResponse((r) => r.url().endsWith("/api/register") && r.request().method() === "POST");
@@ -68,7 +68,7 @@ test("auth : Unicode, profil privé, changement d'onglet et reprise du logout", 
   try {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.clock.pauseAt(new Date(Date.now() + 1000));
-    await page.getByRole("button", { name: "Créer mon espace" }).click();
+    await page.getByRole("button", { name: "Créer mon compte" }).click();
     const response = await registered;
     expect(response.status()).toBe(201);
     const first = await response.json();
@@ -76,9 +76,10 @@ test("auth : Unicode, profil privé, changement d'onglet et reprise du logout", 
     const form = page.locator("form.auth-card");
     await expect(form).toHaveClass(/dissolving/);
     await expect(form).toHaveAttribute("inert", "");
-    await expect(form.locator('button[type="submit"]')).toHaveText("Créer mon espace");
+    await expect(form.locator('button[type="submit"]')).toHaveText("Créer mon compte");
     await expect(form.locator('button[type="submit"]')).toBeDisabled();
     await expect(page.locator(".particle-flight")).toHaveCount(1);
+    await expect(page.locator(".particle-flight circle")).toHaveCount(170);
     await form.locator('input[type="email"]').evaluate((input) => input.focus());
     expect(await form.evaluate((element) => element.contains(document.activeElement))).toBe(false);
     await page.keyboard.press("Tab");
@@ -95,6 +96,7 @@ test("auth : Unicode, profil privé, changement d'onglet et reprise du logout", 
     await page.clock.resume();
   }
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator(".particle-flight")).toHaveCount(0);
   await page.goto("/parametres");
   await expect(page.getByLabel("Adresse e-mail")).toHaveAttribute("readonly", "");
   await page.getByLabel("Nom complet").fill("Élodie Example");
@@ -127,7 +129,7 @@ test("auth : Unicode, profil privé, changement d'onglet et reprise du logout", 
   await other.getByLabel("Adresse e-mail").fill(emails[1]);
   await other.getByLabel("Mot de passe", { exact: true }).fill(password);
   await other.getByLabel("Confirmer le mot de passe").fill(password);
-  await other.getByRole("button", { name: "Créer mon espace" }).click();
+  await other.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(other).toHaveURL(/\/$/);
 
   // The first tab still intends account A; the shared browser cookie now belongs to B.

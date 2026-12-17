@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Support\AccountingRules;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Entry extends Model
 {
@@ -35,8 +37,15 @@ class Entry extends Model
         return $this->belongsTo(self::class, 'contrepassation_de_id');
     }
 
-    public function reversal(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function reversal(): HasOne
     {
         return $this->hasOne(self::class, 'contrepassation_de_id');
+    }
+
+    public function hasValidNumber(): bool
+    {
+        $number = AccountingRules::storedAmount($this->numero_ecriture);
+
+        return $number !== null && $number > 0;
     }
 }

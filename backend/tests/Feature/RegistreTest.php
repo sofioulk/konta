@@ -292,6 +292,9 @@ class RegistreTest extends TestCase
     public function test_unsafe_mysql_read_isolation_is_refused_without_debug_details(): void
     {
         config(['app.debug' => true]);
+        // Keep the configured session handler on its real connection before
+        // replacing DB with a mock limited to the accounting read below.
+        $this->app->make('session')->driver();
         DB::shouldReceive('transaction')->once()->andReturnUsing(fn ($read) => $read());
         DB::shouldReceive('getDriverName')->once()->andReturn('mysql');
         DB::shouldReceive('selectOne')->once()->with('SELECT @@session.transaction_isolation AS isolation_level')

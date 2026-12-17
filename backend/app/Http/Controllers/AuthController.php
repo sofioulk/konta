@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\LoginRequest;
+use App\Http\Requests\RegisterRequest;
+use App\Http\Requests\UpdateProfileRequest;
 use App\Models\User;
 use App\Support\InitialLedger;
 use Illuminate\Database\QueryException;
@@ -10,34 +13,15 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Str;
 use Illuminate\Support\Timebox;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    public function register(Request $request)
+    public function register(RegisterRequest $request)
     {
-        abort_unless($request->hasSession(), 403, 'Une session de navigateur est requise.');
-        $this->normalizeEmail($request);
-        $data = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
-            'password' => ['required', 'string', 'min:15', 'max:128', 'confirmed', function ($attribute, $value, $fail) {
-                if (is_string($value) && (in_array(Str::lower($value), [
-                    'passwordpassword', 'password123456789', '123456789012345',
-                    '12345678901234567890', 'qwertyuiopasdfgh', 'azertyuiopqsdfgh',
-                ], true) || preg_match('/^(.{1,4})\1+$/usD', $value) === 1)) {
-                    $fail('Ce mot de passe est trop prévisible. Choisissez une phrase de passe moins courante.');
-                }
-            }],
-        ], [
-            'email.unique' => 'Cette adresse e-mail est déjà utilisée.',
-            'password.confirmed' => 'Les mots de passe ne correspondent pas.',
-            'password.min' => 'Le mot de passe doit contenir au moins 15 caractères.',
-            'password.max' => 'Le mot de passe ne doit pas dépasser 128 caractères.',
-        ]);
+        $data = $request->validated();
+
         // Request passwords are always plaintext, including strings that resemble hashes.
         $data['password'] = Hash::driver('argon2id')->make($data['password']);
         try {
@@ -62,15 +46,9 @@ class AuthController extends Controller
         return response()->json($this->profile($user), 201);
     }
 
-    public function login(Request $request)
+    public function login(LoginRequest $request)
     {
-        abort_unless($request->hasSession(), 403, 'Une session de navigateur est requise.');
-        $this->normalizeEmail($request);
-        $data = $request->validate([
-            'email' => ['required', 'email', 'max:255'],
-            // Login keeps accepting legacy passwords outside the registration limits.
-            'password' => ['required', 'string', 'max:4096'],
-        ]);
+        $data = $request->validated();
 
         $failureKey = 'login-failure:'.hash('sha256', $data['email'].'|'.$request->ip());
         if (RateLimiter::tooManyAttempts($failureKey, 5)) {
@@ -123,16 +101,9 @@ class AuthController extends Controller
         return $this->profile($request->user());
     }
 
-    public function update(Request $request)
+    public function update(UpdateProfileRequest $request)
     {
-        if ($request->exists('email')) {
-            throw ValidationException::withMessages(['email' => 'L’adresse e-mail ne peut pas être modifiée ici.']);
-        }
-
-        $data = $request->validate([
-            'nom' => ['sometimes', 'required', 'string', 'min:2', 'max:255'],
-            'nomEntreprise' => ['sometimes', 'nullable', 'string', 'max:255'],
-        ]);
+        $data = $request->validated();
 
         $changes = [];
         if (array_key_exists('nom', $data)) {
@@ -155,12 +126,5 @@ class AuthController extends Controller
             'email' => $user->email,
             'nomEntreprise' => $user->nom_entreprise,
         ];
-    }
-
-    private function normalizeEmail(Request $request): void
-    {
-        if (is_string($request->input('email'))) {
-            $request->merge(['email' => Str::lower(trim($request->input('email')))]);
-        }
     }
 }

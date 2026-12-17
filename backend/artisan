@@ -17,6 +17,7 @@ $app = require_once __DIR__.'/bootstrap/app.php';
 $input = new ArgvInput;
 try {
     require_once __DIR__.'/scripts/IsolatedDatabaseGuard.php';
+    /** @var \Illuminate\Foundation\Console\Kernel $kernel */
     $kernel = $app->make(\Illuminate\Contracts\Console\Kernel::class);
     $kernel->bootstrap();
     $kernel->rerouteSymfonyCommandEvents();

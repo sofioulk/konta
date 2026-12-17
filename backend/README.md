@@ -1,26 +1,31 @@
 # KONTA — API Laravel
 
-Le backend Laravel de KONTA expose l'API comptable, authentifie les utilisateurs avec Sanctum et conserve les données dans MySQL. Il applique les validations, l'appartenance des données, les transactions et les règles d'intégrité. Les commandes d'installation et de démarrage figurent dans le [README principal](../README.md) ; les vérifications isolées sont décrites dans [docs/TESTING.md](../docs/TESTING.md).
+Le backend expose l'API comptable, authentifie les utilisateurs avec Sanctum et conserve les données dans MySQL. Il contrôle les validations, l'appartenance des données, les transactions et l'intégrité comptable.
 
-## Organisation et API
+## Organisation
 
-- [routes/api.php](routes/api.php) définit l'authentification, le profil, les comptes, les journaux, le registre, les écritures et les récapitulatifs de TVA.
-- `app/Http/Controllers/` traite les requêtes et réponses JSON ; `app/Models/` définit les modèles et leurs relations.
-- `app/Support/` porte les règles comptables, la classification, l'intégrité et les lectures cohérentes.
-- `database/migrations/` conserve l'historique du schéma ; `tests/` contient les vérifications unitaires et fonctionnelles.
+- [routes/api.php](routes/api.php) : authentification, profil, comptes, journaux, registre, écritures et récapitulatifs de TVA.
+- `app/Http/Controllers/` : traitement des opérations et réponses JSON.
+- `app/Http/Requests/` : validation de l'authentification, du profil et des récapitulatifs de TVA.
+- `app/Http/Middleware/` : vérification de l'utilisateur attendu.
+- `app/Models/` : modèles et relations.
+- `app/Support/` : règles comptables, classification, intégrité et lectures cohérentes.
+- `database/migrations/` : historique du schéma ; `tests/` : tests unitaires et fonctionnels.
 
-Les routes protégées exigent la session Sanctum et vérifient l'utilisateur attendu. L'inscription crée atomiquement un utilisateur, **10 comptes**, **5 journaux** et aucune écriture fictive. Le profil permet de modifier le nom et l'entreprise ; l'adresse e-mail reste en lecture seule.
+Les validations liées à l'état comptable restent dans les transactions, après les vérifications de propriété et les verrous nécessaires.
 
-Les écritures sont enregistrées comme brouillons, puis validées après contrôle des lignes et de l'équilibre débit/crédit. Une écriture validée ne se modifie pas directement : sa correction passe par une contrepassation liée. Les révisions `If-Match` protègent les modifications concurrentes des brouillons. Le serveur attribue les propriétaires, identifiants, ordres de lignes et numéros définitifs. Les identifiants JSON sont des chaînes décimales canoniques et les montants des entiers exacts en centimes.
+## Comportement de l'API
 
-La TVA est un **suivi indicatif**. L'API calcule les composantes à partir des écritures comptabilisées et enregistre des instantanés historiques immuables, limités à leur propriétaire. La page React permet actuellement de confirmer, enregistrer, consulter et imprimer ces récapitulatifs ; KONTA ne génère pas de déclaration fiscale officielle.
+Les routes protégées exigent une session Sanctum et vérifient l'utilisateur attendu. L'inscription crée atomiquement un utilisateur, 10 comptes et 5 journaux. Le profil permet de modifier le nom et l'entreprise ; l'adresse e-mail reste en lecture seule.
 
-## Installation et protection des données
+Les écritures sont enregistrées comme brouillons, puis validées après contrôle des lignes et de l'équilibre débit/crédit. Une écriture validée se corrige par une contrepassation liée. Les révisions `If-Match` protègent les modifications concurrentes des brouillons. Le serveur attribue les propriétaires, identifiants, ordres de lignes et numéros définitifs. Les identifiants JSON sont des chaînes décimales canoniques et les montants des entiers exacts en centimes.
 
-L'image Docker exécute PHP 8.4 ; [composer.json](composer.json) demande PHP `>=8.4.1 <8.7`. Installer les dépendances depuis `composer.lock` avec `composer install`, dans le conteneur prévu. Le script `composer setup` n'initialise ni la clé ni la base ; il ne remplace pas la [procédure de première installation](../README.md#première-installation-sur-un-nouvel-ordinateur).
+Le suivi de TVA utilise les écritures comptabilisées et conserve des récapitulatifs historiques immuables, propres à chaque utilisateur. Il ne produit aucune déclaration fiscale officielle.
 
-Sur une **base neuve entièrement vide**, `php artisan app:install konta_db` vérifie la connexion, le principal et le nom de la base, conserve une clé existante ou génère la clé manquante, puis applique les migrations existantes. La commande refuse toute base déjà préparée, même partiellement. Le démarrage normal ne lance ni migration, ni seed, ni installation automatique.
+## Installation et tests
 
-Les commandes Artisan d'information, dont `migrate:status`, restent disponibles. Les migrations, seeds, wipes et rollbacks ordinaires contre `konta_db` sont refusés par les gardes ; ne pas les contourner. Une évolution d'une base existante requiert une sauvegarde restaurable, une vérification de cible et une opération de maintenance explicitement autorisée. MySQL peut valider implicitement des modifications DDL : après un échec, inspecter la base avant toute reprise. Ne jamais supprimer un volume ou réinitialiser des données pour contourner un refus.
+Suivre le [guide d'installation](../docs/INSTALLATION.md) et le [guide des tests isolés](../docs/TESTING.md). L'image utilise PHP 8.4 ; [composer.json](composer.json) exige PHP `>=8.4.1 <8.7`. Installer les dépendances avec `composer install` depuis le lockfile, dans le conteneur prévu.
 
-Les tests compatibles utilisent SQLite en mémoire ; les tests nécessitant les contraintes ou verrous MySQL utilisent uniquement la base isolée vérifiée. Les variables héritées d'un conteneur peuvent prévaloir sur `phpunit.xml` : utiliser les commandes explicites et les gardes de [docs/TESTING.md](../docs/TESTING.md). Aucune exécution de test n'est affirmée par cette documentation.
+Sur une base neuve entièrement vide, `php artisan app:install konta_db` vérifie la cible, conserve ou génère la clé puis applique les migrations existantes. Le démarrage normal ne lance aucune installation, migration ou génération de clé. Une évolution d'une base existante exige une sauvegarde restaurable et une maintenance distincte.
+
+Les gardes Artisan et PHPUnit refusent les opérations destructives contre la base normale. Ne jamais contourner un refus ni supprimer un volume pour résoudre un problème.

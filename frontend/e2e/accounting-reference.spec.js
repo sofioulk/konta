@@ -17,7 +17,7 @@ test("reference sale and purchase reconcile reports, periods, reversal and immut
   await page.getByLabel("Mot de passe", { exact: true }).fill(password);
   await page.getByLabel("Confirmer le mot de passe").fill(password);
   const registered = page.waitForResponse(r => r.url().endsWith("/api/register") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Créer mon espace" }).click();
+  await page.getByRole("button", { name: "Créer mon compte" }).click();
   expect((await registered).status()).toBe(201);
   const owner = (await (await registered).json()).id;
   await expect(page.getByRole("heading", { name: /Bonjour, Référence/ })).toBeVisible();
@@ -52,11 +52,11 @@ test("reference sale and purchase reconcile reports, periods, reversal and immut
   };
   const dashboard = async (debit, credit, net, period = month) => {
     await open("/", period);
-    const values = page.locator(".situation-kpis > div .number-ticker-screen");
+    const values = page.locator(".summary-metric__value .number-ticker-screen");
     await expect(values).toHaveCount(3);
     expect(await cents(values.nth(0))).toBe(debit);
     expect(await cents(values.nth(1))).toBe(credit);
-    expect(await cents(page.locator(".dashboard-tva .number-ticker-screen"))).toBe(net);
+    expect(await cents(page.locator(".dashboard-tva__net-amount"))).toBe(net);
   };
   await dashboard(180000, 180000, 10000);
   await open("/journaux");
@@ -85,7 +85,8 @@ test("reference sale and purchase reconcile reports, periods, reversal and immut
   expect(await cents(page.locator("tfoot .mono").nth(2))).toBe(180000);
   expect(await cents(page.locator("tfoot .mono").nth(3))).toBe(180000);
   await open("/tva");
-  const amounts = page.getByRole("region", { name: "Aperçu du calcul TVA" }).locator("dd");
+  const amounts = page.getByRole("region", { name: "Aperçu du calcul TVA" }).locator("dd.mono, dd > strong.mono");
+  await expect(amounts).toHaveCount(3);
   expect(await cents(amounts.nth(0))).toBe(20000);
   expect(await cents(amounts.nth(1))).toBe(10000);
   expect(await cents(amounts.nth(2))).toBe(10000);
@@ -104,7 +105,7 @@ test("reference sale and purchase reconcile reports, periods, reversal and immut
   await open("/tva");
   expect(await cents(amounts.nth(2))).toBe(15000);
   await page.getByRole("button", { name: new RegExp(`ID ${snapshot.id}$`) }).click();
-  expect(await cents(page.getByRole("dialog").locator("dd").nth(2))).toBe(10000);
+  expect(await cents(page.getByRole("dialog").locator(".tva-net-card strong.mono"))).toBe(10000);
   await page.keyboard.press("Escape");
   expect((await call("listerDeclarationsTva", owner)).find(s => s.id === snapshot.id)).toEqual(snapshot);
   const reversal = await call("contrepasserEcriture", sale.id, { dateEcriture:`${next}-05`,datePiece:`${next}-05`,referencePiece:"B64-REVERSAL",libelleEcriture:"B64-REVERSAL" });

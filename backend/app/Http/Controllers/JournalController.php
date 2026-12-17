@@ -10,7 +10,7 @@ class JournalController extends Controller
 {
     public function index(Request $request)
     {
-        return Journal::where('user_id', $request->user()->id)
+        return $request->user()->journals()
             ->orderBy('code_journal')
             ->get()
             ->map(fn (Journal $journal) => AccountingDto::journal($journal));

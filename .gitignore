@@ -4,3 +4,41 @@
 !.env.example
 
 .private-archive/
+.private-archive*.zip
+/konta-selected-backend-files*.zip
+
+# Local secrets, backups and generated files.
+**/auth.json
+*.pem
+*.key
+*.sql.gz
+*.sql.zip
+*.dump
+*.tgz
+*.tar.gz
+*.sqlite
+*.sqlite3
+/backups/
+/tmp/
+/temp/
+*.bak
+*.backup
+*.tmp
+*.temp
+*.log
+**/vendor/
+**/node_modules/
+**/dist/
+**/.phpunit.cache/
+**/.phpunit.result.cache
+**/test-results/
+**/playwright-report/
+/.vscode/
+/.idea/
+/.github/modernize/.runtime/
+.DS_Store
+Thumbs.db
+!.env.v2.example
+
+# Keep Codex instructions local.
+AGENTS.md
