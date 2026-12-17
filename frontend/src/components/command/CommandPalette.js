@@ -6,31 +6,25 @@ import { useTheme } from "@/context/ThemeContext";
 import { Dialog } from "@/components/ui/Dialog";
 import { libelleRechercheEcriture } from "@/domain/selectors";
 import { normaliserRecherche } from "@/utils/search";
-const routes = [
+import { mainNavigation } from "@/routes/navigation";
+const quickRoutes = [
   ["Créer une écriture", "/ecritures/nouvelle"],
-  ["Tableau de bord", "/"],
-  ["Plan comptable", "/comptes"],
-  ["Journaux", "/journaux"],
-  ["Écritures", "/ecritures"],
-  ["Journal comptable", "/journal-comptable"],
-  ["Grand livre", "/grand-livre"],
-  ["Balance générale", "/balance-generale"],
-  ["TVA", "/tva"],
+  ...mainNavigation.map(({ label, searchLabel, to }) => [searchLabel ?? label, to]),
   ["Paramètres", "/parametres"],
 ];
 export function CommandPalette({ fermer }) {
   const listRef = useRef(null);
-  const [q, setQ] = useState(""),
-    [i, setI] = useState(0),
-    nav = useNavigate(),
+  const [query, setQuery] = useState(""),
+    [activeIndex, setActiveIndex] = useState(0),
+    navigate = useNavigate(),
     { toggle } = useTheme(),
     { comptes, ecritures, journaux } = useData(),
-    search = normaliserRecherche(q),
+    search = normaliserRecherche(query),
     items = useMemo(
       () =>
         [
           ["Basculer le thème", "#theme"],
-          ...routes,
+          ...quickRoutes,
           ...comptes.map((c) => [
             c.numeroCompte + " — " + c.libelleCompte,
             "/grand-livre?compte=" + c.id,
@@ -47,14 +41,14 @@ export function CommandPalette({ fermer }) {
     );
   const go = (to) => {
     if (to === "#theme") toggle();
-    else nav(to);
+    else navigate(to);
     fermer();
   };
   useEffect(() => {
     listRef.current
       ?.querySelector('[aria-selected="true"]')
       ?.scrollIntoView({ block: "nearest" });
-  }, [i, items.length]);
+  }, [activeIndex, items.length]);
   return (
     <Dialog
       titre="Recherche rapide"
@@ -71,25 +65,25 @@ export function CommandPalette({ fermer }) {
           aria-expanded="true"
           aria-controls="command-results"
           aria-describedby="command-instructions"
-          aria-activedescendant={items[i] ? "command-" + i : undefined}
-          value={q}
+          aria-activedescendant={items[activeIndex] ? "command-" + activeIndex : undefined}
+          value={query}
           placeholder="Rechercher un compte, une écriture, un écran…"
           onChange={(e) => {
-            setQ(e.target.value);
-            setI(0);
+            setQuery(e.target.value);
+            setActiveIndex(0);
           }}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") {
               e.preventDefault();
-              setI((v) => items.length ? Math.min(items.length - 1, v + 1) : 0);
+              setActiveIndex((index) => items.length ? Math.min(items.length - 1, index + 1) : 0);
             }
             if (e.key === "ArrowUp") {
               e.preventDefault();
-              setI((v) => Math.max(0, v - 1));
+              setActiveIndex((index) => Math.max(0, index - 1));
             }
-            if (e.key === "Enter" && items[i]) {
+            if (e.key === "Enter" && items[activeIndex]) {
               e.preventDefault();
-              go(items[i][1]);
+              go(items[activeIndex][1]);
             }
           }}
         />
@@ -102,14 +96,15 @@ export function CommandPalette({ fermer }) {
       >
         {items.map(([label, to], n) => (
           <button
+            type="button"
             id={"command-" + n}
             role="option"
-            aria-selected={i === n}
+            aria-selected={activeIndex === n}
             tabIndex={-1}
             key={label + to}
-            className={"command-item " + (i === n ? "active" : "")}
+            className={"command-item " + (activeIndex === n ? "active" : "")}
             onClick={() => go(to)}
-            onMouseEnter={() => setI(n)}
+            onMouseEnter={() => setActiveIndex(n)}
           >
             {label}
           </button>

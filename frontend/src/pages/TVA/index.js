@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Save, Printer, History, Info, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -98,13 +98,15 @@ function TvaSession({ utilisateur, generation }) {
     journaux: d.journaux,
     ecritures: d.ecritures,
   };
-  const latest = useRef();
-  latest.current = { ...reviewed, valid, mutationEnCours: d.mutationEnCours, actualisation: d.actualisation };
-  const matches = (review) =>
+  const currentReview = { ...reviewed, valid,
+    mutationEnCours: d.mutationEnCours, actualisation: d.actualisation };
+  const latest = useRef(currentReview);
+  useLayoutEffect(() => { latest.current = currentReview; });
+  const matches = (review, current) =>
     review &&
-    latest.current.valid &&
+    current.valid &&
     ["periode", "comptes", "journaux", "ecritures"].every(
-      (key) => review[key] === latest.current[key],
+      (key) => review[key] === current[key],
     );
   const canGenerate = valid && !busy && !recovering && !recoveryRequired && !d.mutationEnCours;
 
@@ -157,7 +159,7 @@ function TvaSession({ utilisateur, generation }) {
       recoveryInFlight.current ||
       !active() ||
       recoveryRequired ||
-      !matches(confirmation) ||
+      !matches(confirmation, latest.current) ||
       latest.current.mutationEnCours
     )
       return;
@@ -381,7 +383,7 @@ function TvaSession({ utilisateur, generation }) {
           <p className="muted">Aucun récapitulatif enregistré.</p>
         )}
       </section>
-      {confirmation && matches(confirmation) && !busy && (
+      {confirmation && matches(confirmation, currentReview) && !busy && (
         <Dialog
           className="tva-dialog"
           titre="Confirmer l’enregistrement du récapitulatif"

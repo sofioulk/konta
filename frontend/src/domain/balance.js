@@ -24,25 +24,25 @@ import { historiqueValide } from "./selectors";
 
 export function calculerBalance(comptes, ecritures, periode, journaux, anomalies) {
   const validees = historiqueValide(ecritures, periode.fin);
+  const totauxParCompte = new Map(comptes.map((compte) => [compte.id, {
+    initial: 0, debit: 0, credit: 0,
+  }]));
+  for (const ecriture of validees) {
+    for (const ligne of ecriture.lignes) {
+      const compte = totauxParCompte.get(ligne.compteId);
+      if (!compte) continue;
+      if (ecriture.dateEcriture < periode.debut) {
+        compte.initial = additionnerCentimes(compte.initial,
+          ligne.debitCentimes - ligne.creditCentimes);
+      } else {
+        compte.debit = additionnerCentimes(compte.debit, ligne.debitCentimes);
+        compte.credit = additionnerCentimes(compte.credit, ligne.creditCentimes);
+      }
+    }
+  }
   const lignes = comptes
     .map((compte) => {
-      let initial = 0;
-      let debit = 0;
-      let credit = 0;
-      for (const ecriture of validees) {
-        for (const ligne of ecriture.lignes) {
-          if (ligne.compteId !== compte.id) continue;
-          if (ecriture.dateEcriture < periode.debut) {
-            initial = additionnerCentimes(
-              initial,
-              ligne.debitCentimes - ligne.creditCentimes,
-            );
-          } else if (ecriture.dateEcriture <= periode.fin) {
-            debit = additionnerCentimes(debit, ligne.debitCentimes);
-            credit = additionnerCentimes(credit, ligne.creditCentimes);
-          }
-        }
-      }
+      const { initial, debit, credit } = totauxParCompte.get(compte.id);
       const solde = additionnerCentimes(
         additionnerCentimes(initial, debit),
         -credit,

@@ -44,6 +44,16 @@ test("auth : Unicode, profil privé, changement d'onglet et reprise du logout", 
   await page.clock.install();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/inscription");
+  const passwordInput = page.getByLabel("Mot de passe", { exact: true });
+  const showPassword = page.getByRole("button", { name: "Afficher le mot de passe" });
+  await expect(passwordInput).toHaveAttribute("type", "password");
+  expect(await passwordInput.evaluate((input) => input.labels?.length)).toBe(1);
+  await showPassword.click();
+  await expect(passwordInput).toHaveAttribute("type", "text");
+  await expect(page.getByRole("button", { name: "Masquer le mot de passe" })).toBeFocused();
+  await page.getByRole("button", { name: "Masquer le mot de passe" }).click();
+  await expect(passwordInput).toHaveAttribute("type", "password");
+  expect(await page.getByLabel("Confirmer le mot de passe").evaluate((input) => input.labels?.length)).toBe(1);
   const unicodeName = "😀".repeat(255);
   await page.getByLabel("Nom complet").fill(unicodeName);
   await expect(page.getByLabel("Nom complet")).toHaveValue(unicodeName);

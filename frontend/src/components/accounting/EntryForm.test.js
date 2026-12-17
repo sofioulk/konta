@@ -29,6 +29,10 @@ describe("entry form presentation", () => {
     expect(html.match(/requises pour la validation/g)).toHaveLength(1);
     expect(html).toContain('id="entry-document-help"');
     expect(html).toContain('class="entry-column-headings muted"');
+    expect(html).toContain('<label for="entry-date">Date comptable</label>');
+    expect(html).toContain('id="entry-date"');
+    expect(html).toContain('<label for="entry-document-date">Date de pièce</label>');
+    expect(html).toContain('id="entry-document-date"');
   });
   it.each([
     [[line("1", "c3421", 120000), line("2", "", 0, 120000)], "Certaines lignes sont incomplètes"],

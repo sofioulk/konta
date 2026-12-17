@@ -1,15 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  BookOpen,
-  BookText,
-  PenLine,
-  LayoutDashboard,
-  Library,
   Ellipsis,
   Moon,
-  Receipt,
-  Scale,
-  ScrollText,
   Settings,
   Sun,
   Building2,
@@ -32,31 +24,8 @@ import { Dialog } from "@/components/ui/Dialog";
 import { MagneticButton } from "@/components/motion/MagneticButton";
 import { periodLabel } from "@/utils/dates";
 import { Logo } from "@/components/brand/Logo";
-const nav = [
-  {
-    to: "/",
-    label: "Tableau de bord",
-    Icon: LayoutDashboard,
-    group: "Pilotage",
-  },
-  {
-    to: "/comptes",
-    label: "Plan comptable",
-    Icon: Library,
-    group: "Référentiels",
-  },
-  { to: "/journaux", label: "Journaux", Icon: BookOpen, group: "Référentiels" },
-  { to: "/ecritures", label: "Écritures", Icon: PenLine, group: "Saisie" },
-  {
-    to: "/journal-comptable",
-    label: "Journal comptable",
-    Icon: ScrollText,
-    group: "États",
-  },
-  { to: "/grand-livre", label: "Grand livre", Icon: BookText, group: "États" },
-  { to: "/balance-generale", label: "Balance", Icon: Scale, group: "États" },
-  { to: "/tva", label: "TVA", Icon: Receipt, group: "Fiscalité" },
-];
+import { mainNavigation } from "@/routes/navigation";
+const nav = mainNavigation;
 const years = Array.from({ length: 200 }, (_, index) => 2099 - index);
 export function AppShell() {
   const { theme, toggle } = useTheme();
@@ -226,7 +195,7 @@ export function AppShell() {
               </strong>
             </nav>
             <div className="top-actions">
-              {!settingsPage && <label
+              {!settingsPage && <div
                 className={"period-select" + (erreurPeriode ? " invalid" : "")}
               >
                 <Calendar size={15} />
@@ -262,7 +231,7 @@ export function AppShell() {
                     );
                   })}
                 </select>
-              </label>}
+              </div>}
               <button
                 className="btn search-trigger"
                 aria-label="Rechercher (Ctrl+K ou Commande+K)"

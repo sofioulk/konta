@@ -11,7 +11,7 @@ import { ServiceError, traduireErreur, lireErreurFormulaire } from "@/services/e
 import { currentSessionGeneration } from "@/services/api/httpClient";
 import { useAuth } from "./AuthContext";
 
-const C = createContext(null);
+const DataContext = createContext(null);
 const emptyRegister = { comptes: [], journaux: [], ecritures: [] };
 
 export function DataProvider({ children }) {
@@ -295,11 +295,11 @@ function DataSession({ children, ownerId, generation }) {
     contrepasserEcriture: (id, metadata) => mutate(() => accountingService.contrepasserEcriture(id, metadata)),
     creerDeclarationTva,
   };
-  return <C.Provider value={value}>{children}</C.Provider>;
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
 
 export const useData = () => {
-  const value = useContext(C);
+  const value = useContext(DataContext);
   if (!value) throw new Error("DataProvider manquant");
   return value;
 };

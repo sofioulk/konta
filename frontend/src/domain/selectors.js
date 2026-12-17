@@ -34,6 +34,11 @@ export const activiteJournaux = (js, es) =>
     };
   });
 export function mouvementsQuotidiens(es, p) {
+  const parDate = new Map();
+  for (const ecriture of es) {
+    if (!parDate.has(ecriture.dateEcriture)) parDate.set(ecriture.dateEcriture, []);
+    parDate.get(ecriture.dateEcriture).push(ecriture);
+  }
   let cumul = 0,
     nombre = 0;
   return Array.from(
@@ -42,7 +47,7 @@ export function mouvementsQuotidiens(es, p) {
     },
     (_, i) => {
       const date = p + "-" + String(i + 1).padStart(2, "0"),
-        entries = es.filter((e) => e.dateEcriture === date),
+        entries = parDate.get(date) ?? [],
         jourCentimes = totaux(entries).debitCentimes;
       cumul = additionnerCentimes(cumul, jourCentimes);
       nombre += entries.length;
@@ -107,6 +112,32 @@ export const utilisationCompte = (compte, ecritures) => {
     valide,
   };
 };
+export function indexerUtilisationComptes(comptes, ecritures) {
+  const usage = new Map(comptes.map((compte) => [compte.id, {
+    lignes: 0,
+    valide: false,
+  }]));
+  for (const ecriture of ecritures) {
+    for (const ligne of ecriture.lignes) {
+      const compte = usage.get(ligne.compteId);
+      if (!compte) continue;
+      compte.lignes++;
+      if (ecriture.validatedAt !== null) compte.valide = true;
+    }
+  }
+  return new Map(comptes.map((compte) => {
+    const { lignes, valide } = usage.get(compte.id);
+    const racineTva = compte.numeroCompte === "3455" || compte.numeroCompte === "4455";
+    return [compte.id, {
+      lignes,
+      numeroVerrouille: racineTva || lignes > 0,
+      libelleVerrouille: valide,
+      suppressionVerrouillee: racineTva || lignes > 0,
+      racineTva,
+      valide,
+    }];
+  }));
+}
 export const ecrituresValidees = (ecritures, bornes) =>
   ecritures.filter((ecriture) => ecriture.validatedAt !== null &&
     (!bornes || (ecriture.dateEcriture >= bornes.debut && ecriture.dateEcriture <= bornes.fin)));

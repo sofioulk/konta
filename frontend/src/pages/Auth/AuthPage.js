@@ -190,10 +190,11 @@ export function AuthPage({ inscription = false }) {
                 </small>
               )}
             </label>
-            <label className="label">
-              Mot de passe
+            <div className="label">
+              <label htmlFor="auth-password">Mot de passe</label>
               <div className="password-field">
                 <input
+                  id="auth-password"
                   className="input"
                   aria-label="Mot de passe"
                   type={show ? "text" : "password"}
@@ -235,12 +236,13 @@ export function AuthPage({ inscription = false }) {
                   {fieldErrors.pwd}
                 </small>
               )}
-            </label>
+            </div>
             {inscription && (
-              <label className="label">
-                Confirmer le mot de passe
+              <div className="label">
+                <label htmlFor="auth-confirmation">Confirmer le mot de passe</label>
                 <div className="password-field">
                   <input
+                    id="auth-confirmation"
                     className="input"
                     aria-label="Confirmer le mot de passe"
                     type={showConfirmation ? "text" : "password"}
@@ -270,7 +272,7 @@ export function AuthPage({ inscription = false }) {
                     {fieldErrors.confirmation}
                   </small>
                 )}
-              </label>
+              </div>
             )}
             {(error || auth.erreur) && !auth.deconnexionEnCours && (
               <div className="error" role="alert" tabIndex={-1}>

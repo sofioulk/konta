@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useNavigate } from "react-router-dom";
 import { BookText, Lock, Plus, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -6,7 +6,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { useData } from "@/context/DataContext";
 import { lireErreurFormulaire, traduireErreur } from "@/services/errors";
-import { typePourNumero, typesCompte, utilisationCompte } from "@/domain/selectors";
+import { typePourNumero, typesCompte, indexerUtilisationComptes } from "@/domain/selectors";
 import { currentSessionGeneration } from "@/services/api/httpClient";
 import { normaliserRecherche } from "@/utils/search";
 export default function Comptes() {
@@ -32,7 +32,8 @@ export default function Comptes() {
     [conflict, setConflict] = useState(false),
     [pendingClose, setPendingClose] = useState(false),
     [discardRequested, setDiscardRequested] = useState(false),
-    protections = new Map(d.comptes.map((compte) => [compte.id, utilisationCompte(compte, d.ecritures)])),
+    protections = useMemo(() => indexerUtilisationComptes(d.comptes, d.ecritures),
+      [d.comptes, d.ecritures]),
     original = selected?.id ? d.comptes.find((c) => c.id === selected.id) : null,
     protection = original ? protections.get(original.id) : null,
     typeDerive = typePourNumero(selected?.numeroCompte),
@@ -168,6 +169,21 @@ export default function Comptes() {
       if (active()) setBusy(false);
     }
   };
+  const openForm = (account) => {
+    if (!active() || actionInFlight.current || pendingClosure.current || actionsLocked) return;
+    initialValues.current = {
+      numeroCompte: account.numeroCompte,
+      libelleCompte: account.libelleCompte,
+    };
+    setDiscardRequested(false);
+    setSelected({ ...account });
+    setError("");
+    setFieldErrors({});
+    setConfirm(false);
+    setConflict(false);
+    pendingClosure.current = false;
+    setPendingClose(false);
+  };
   return (
     <div className="page accounts-page">
       <PageHeader
@@ -177,21 +193,7 @@ export default function Comptes() {
           <Button
             variant="primary"
             disabled={actionsLocked}
-            onClick={() => {
-              if (!active() || actionInFlight.current || pendingClosure.current || actionsLocked) return;
-              setError("");
-              setFieldErrors({});
-              setConfirm(false);
-              setConflict(false);
-              pendingClosure.current = false;
-              setPendingClose(false);
-              initialValues.current = { numeroCompte: "", libelleCompte: "" };
-              setDiscardRequested(false);
-              setSelected({
-                numeroCompte: "",
-                libelleCompte: "",
-              });
-            }}
+            onClick={() => openForm({ numeroCompte: "", libelleCompte: "" })}
           >
             <Plus size={16} />
             Nouveau compte
@@ -283,18 +285,7 @@ export default function Comptes() {
                     className="icon-btn"
                     aria-label={"Détail " + c.numeroCompte}
                     disabled={actionsLocked}
-                    onClick={() => {
-                      if (!active() || actionInFlight.current || pendingClosure.current || actionsLocked) return;
-                      initialValues.current = { numeroCompte: c.numeroCompte, libelleCompte: c.libelleCompte };
-                      setDiscardRequested(false);
-                      setSelected({ ...c });
-                      setError("");
-                      setFieldErrors({});
-                      setConfirm(false);
-                      setConflict(false);
-                      pendingClosure.current = false;
-                      setPendingClose(false);
-                    }}
+                    onClick={() => openForm(c)}
                   >
                     <ChevronRight size={16} />
                   </button>

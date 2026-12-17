@@ -1,9 +1,10 @@
 import { Calendar } from "lucide-react";
 import { dateFrVersIso, dateValide, formatDate } from "@/utils/dates";
-export function DateInput({ value, onChange, errorId, descriptionId, invalid = false, label = "Date", calendarLabel = "Choisir une date dans le calendrier" }) {
+export function DateInput({ id, value, onChange, errorId, descriptionId, invalid = false, label = "Date", calendarLabel = "Choisir une date dans le calendrier" }) {
   return (
     <div className="date-input">
       <input
+        id={id}
         className="input"
         type="text"
         aria-label={label}

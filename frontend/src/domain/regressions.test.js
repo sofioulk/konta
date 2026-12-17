@@ -12,7 +12,7 @@ import {
   ecrituresDemo,
   journauxDemo,
 } from "@/test/fixtures/accounting";
-import { validerEcriture } from "./entryValidation";
+import { validerEcriture, verifierIntegrite } from "./entryValidation";
 import { calculerGrandLivre } from "./ledger";
 import { calculerBalance } from "./balance";
 import { calculerTva } from "./tva";
@@ -24,7 +24,7 @@ import {
 } from "@/utils/money";
 import { dateValide } from "@/utils/dates";
 import { periodeVersBornes } from "@/context/PeriodContext";
-import { dansPeriode, ecrituresValidees, libelleRechercheEcriture, mouvementsQuotidiens, utilisationCompte } from "./selectors";
+import { dansPeriode, ecrituresValidees, indexerUtilisationComptes, libelleRechercheEcriture, mouvementsQuotidiens, utilisationCompte } from "./selectors";
 const p = { debut: "2026-11-01", fin: "2026-11-30" },
   entry = () => structuredClone(ecrituresDemo[0]),
   validate = (e) =>
@@ -139,6 +139,22 @@ describe("saisie et précision", () => {
       message ? [{ champ: "libelleEcriture", message }] : [],
     );
   });
+  it.each([
+    ["a".repeat(255), false],
+    ["é".repeat(255), false],
+    ["😀".repeat(255), false],
+    ["a".repeat(254) + "😀", false],
+    ["a".repeat(256), true],
+    ["é".repeat(256), true],
+    ["😀".repeat(256), true],
+    ["a".repeat(255) + "😀", true],
+  ])("valide la référence de pièce %j à la limite Unicode", (reference, invalid) => {
+    const e = entry();
+    e.referencePiece = reference;
+    expect(validate(e).some((error) => error.champ === "referencePiece")).toBe(invalid);
+    expect(verifierIntegrite([e], comptesDemo, journauxDemo, "2026-11-30", "u1").length > 0)
+      .toBe(invalid);
+  });
   it.each(["abc", "1,234", "-5", "Infinity", "90071992547410"])(
     "refuse le montant %s sans casser la saisie",
     (v) => expect(parseMoneyInput(v)).toBeNull(),
@@ -239,6 +255,22 @@ describe("rapports sans perte de lignes", () => {
     expect(calculerTva(comptesDemo, entries, p).tvaCollecteeCentimes).toBe(40000);
     expect(utilisationCompte(comptesDemo[0], [draft]).lignes).toBe(1);
   });
+  it("indexe la protection des comptes comme la vérification individuelle", () => {
+    const draft = { ...entry(), id: "draft", validatedAt: null,
+      lignes: [entry().lignes[0], entry().lignes[0]] };
+    const validated = entry();
+    const accounts = [...comptesDemo, { id: "unused", numeroCompte: "2222" }];
+    const entries = [draft, validated, {
+      ...entry(), id: "orphan", validatedAt: null,
+      lignes: [{ compteId: "missing" }],
+    }];
+    const indexed = indexerUtilisationComptes(accounts, entries);
+    for (const account of accounts)
+      expect(indexed.get(account.id)).toEqual(utilisationCompte(account, entries));
+    expect(indexed.get("c3421")).toMatchObject({ lignes: 3, valide: true });
+    expect(indexed.get("c4455")).toMatchObject({ racineTva: true, suppressionVerrouillee: true });
+    expect(indexed.get("unused")).toMatchObject({ lignes: 0, suppressionVerrouillee: false });
+  });
   it("conserve deux mouvements opposés du même compte", () => {
     const e = entry();
     e.lignes = [
@@ -273,6 +305,28 @@ describe("rapports sans perte de lignes", () => {
     );
     expect(gl.soldeOuvertureCentimes).toBe(120000);
     expect(gl.soldeClotureCentimes).toBe(240000);
+  });
+  it("calcule les mêmes soldes par compte avec une ouverture et plusieurs lignes", () => {
+    const old = { ...entry(), id: "old", dateEcriture: "2026-10-31" };
+    const current = { ...entry(), id: "current", lignes: [
+      { ...entry().lignes[0], id: "first", debitCentimes: 100 },
+      { ...entry().lignes[0], id: "second", debitCentimes: 200 },
+      { ...entry().lignes[1], id: "third", creditCentimes: 300 },
+    ] };
+    const future = { ...entry(), id: "future", dateEcriture: "2026-12-01" };
+    const result = calculerBalance(comptesDemo, [old, current, future], p, journauxDemo);
+    expect(result.lignes.find((line) => line.compte.id === "c3421")).toMatchObject({
+      soldeInitialCentimes: 120000,
+      mouvementDebitCentimes: 300,
+      mouvementCreditCentimes: 0,
+      soldeDebiteurCentimes: 120300,
+    });
+    expect(result.lignes.find((line) => line.compte.id === "c7111")).toMatchObject({
+      soldeInitialCentimes: -100000,
+      mouvementDebitCentimes: 0,
+      mouvementCreditCentimes: 300,
+      soldeCrediteurCentimes: 100300,
+    });
   });
   it("détecte deux écritures erronées qui se compensent globalement", () => {
     const a = entry(),

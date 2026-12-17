@@ -414,20 +414,6 @@ tbody tr:hover {
   width: 112px;
   height: 112px;
 }
-.command-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 80;
-  background: rgba(7, 8, 13, 0.55);
-  backdrop-filter: blur(6px);
-  padding: 12vh 16px;
-}
-.command {
-  width: min(620px, 100%);
-  margin: auto;
-  border-radius: 20px;
-  overflow: hidden;
-}
 .command-list {
   padding: 8px;
   max-height: 50vh;

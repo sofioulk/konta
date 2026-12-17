@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useBlocker, useLocation, useNavigate } from "react-router-dom";
 import { Plus, Trash2, Check } from "lucide-react";
 import { AccountCombobox } from "@/components/accounting/AccountCombobox";
@@ -42,7 +42,6 @@ export function EntryForm({ existing, currentEntry, mode }) {
   const generation = useRef(currentSessionGeneration()).current;
   const location = useLocation();
   const latestLocation = useRef(location.key);
-  latestLocation.current = location.key;
   const active = () => mounted.current && generation === currentSessionGeneration();
   const savedLocation = useRef(null);
   useEffect(() => {
@@ -53,7 +52,10 @@ export function EntryForm({ existing, currentEntry, mode }) {
   const reviewedRevision = useRef(existing?.revision);
   const { periode, setPeriode } = usePeriod();
   const latestPeriod = useRef(periode);
-  latestPeriod.current = periode;
+  useLayoutEffect(() => {
+    latestLocation.current = location.key;
+    latestPeriod.current = periode;
+  }, [location.key, periode]);
   const nav = useNavigate();
   const reduced = useReducedMotion();
   const linked = mode === "edit" && existing?.contrepassationDeId !== null && existing?.contrepassationDeId !== undefined;
@@ -158,8 +160,9 @@ export function EntryForm({ existing, currentEntry, mode }) {
     setLignesSaisie((ls) =>
       ls.map((line, index) => {
         if (index !== i) return line;
-        const updated = { ...line, [k]: v };
-        return k === "debit" || k === "credit" ? changerMontant(line, k, v) : updated;
+        return k === "debit" || k === "credit"
+          ? changerMontant(line, k, v)
+          : { ...line, [k]: v };
       }),
     );
     setFieldErrors((errors) => ({
@@ -297,9 +300,10 @@ export function EntryForm({ existing, currentEntry, mode }) {
                   </small>
                 )}
               </label>
-              <label className="label">
-                Date comptable
+              <div className="label">
+                <label htmlFor="entry-date">Date comptable</label>
                 <DateInput
+                  id="entry-date"
                   label="Date comptable"
                   calendarLabel="Choisir la date comptable dans le calendrier"
                   value={date}
@@ -318,7 +322,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
                     {fieldErrors.dateEcriture}
                   </small>
                 )}
-              </label>
+              </div>
               <label className="label">
                 Référence de pièce
                 <input
@@ -342,9 +346,10 @@ export function EntryForm({ existing, currentEntry, mode }) {
                   </small>
                 )}
               </label>
-              <label className="label">
-                Date de pièce
+              <div className="label">
+                <label htmlFor="entry-document-date">Date de pièce</label>
                 <DateInput
+                  id="entry-document-date"
                   label="Date de pièce"
                   calendarLabel="Choisir la date de pièce dans le calendrier"
                   descriptionId="entry-document-help"
@@ -359,7 +364,7 @@ export function EntryForm({ existing, currentEntry, mode }) {
                 {fieldErrors.datePiece && (
                   <small id="entry-document-date-error" className="field-error">{fieldErrors.datePiece}</small>
                 )}
-              </label>
+              </div>
             </div>
             <p id="entry-document-help" className="muted entry-document-help">
               La référence et la date de pièce sont facultatives pour le brouillon, requises pour la validation.

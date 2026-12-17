@@ -24,7 +24,7 @@ export function validerEcriture(ecriture, comptes, journaux) {
   if (ecriture.datePiece != null && !dateValide(ecriture.datePiece))
     erreurs.push({ champ: "datePiece", message: "La date de pièce est invalide." });
   if (ecriture.referencePiece != null &&
-      (typeof ecriture.referencePiece !== "string" || !ecriture.referencePiece.trim() || ecriture.referencePiece.length > 255))
+      (typeof ecriture.referencePiece !== "string" || !ecriture.referencePiece.trim() || [...ecriture.referencePiece].length > 255))
     erreurs.push({ champ: "referencePiece", message: "La référence de pièce est invalide (255 caractères maximum)." });
   if (typeof ecriture.libelleEcriture !== "string" || !ecriture.libelleEcriture.trim())
     erreurs.push({

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useData } from "@/context/DataContext";
 import { useAuth } from "@/context/AuthContext";
 import { usePeriod, periodeVersBornes } from "@/context/PeriodContext";
@@ -42,18 +43,25 @@ export function calculerRapports(data, bornes, periode, utilisateurId) {
 export function useRapports() {
   const data = useData(),
     { utilisateur } = useAuth(),
-    { periode } = usePeriod(),
-    bornes = periodeVersBornes(periode);
+    { periode } = usePeriod();
+  const bornes = useMemo(() => periodeVersBornes(periode), [periode]);
+  const ready = data.fraicheur === "fresh" && !data.reviewRequired &&
+    !data.actualisation && !data.mutationEnCours;
+  const calculated = useMemo(() => {
+    if (!ready) return null;
+    try {
+      return { etatRapport: "valid",
+        ...calculerRapports(data, bornes, periode, utilisateur?.id) };
+    } catch (error) {
+      return {
+        etatRapport: error instanceof MonetaryLimitError ? "limit" : "invalid",
+        erreurRapport: error.message,
+      };
+    }
+  }, [ready, data.comptes, data.journaux, data.ecritures, bornes, periode, utilisateur?.id]);
   if (data.fraicheur !== "fresh" || data.reviewRequired || data.actualisation || data.mutationEnCours)
     return { ...data, periode, bornes,
       etatRapport: data.fraicheur === "loading" || data.actualisation || data.mutationEnCours ? "loading" :
         data.fraicheur === "error" ? "error" : "stale" };
-  try {
-    return { ...data, periode, bornes, etatRapport: "valid",
-      ...calculerRapports(data, bornes, periode, utilisateur?.id) };
-  } catch (error) {
-    return { ...data, periode, bornes,
-      etatRapport: error instanceof MonetaryLimitError ? "limit" : "invalid",
-      erreurRapport: error.message };
-  }
+  return { ...data, periode, bornes, ...calculated };
 }
