@@ -169,7 +169,7 @@ function TvaSession({ utilisateur, generation }) {
     const request = confirmation.request;
     setConfirmation(null);
     try {
-      const saved = await d.creerDeclarationTva(request);
+      const saved = await d.creerRecapitulatifTva(request);
       if (!active()) return;
       setSelected(saved);
       setMessage("Récapitulatif TVA enregistré.");

@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Account;
 use App\Models\Entry;
 use App\Models\Journal;
-use App\Support\AccountingDto;
+use App\Support\AccountingResponseMapper;
 use App\Support\AccountingRead;
 use Illuminate\Http\Request;
 
@@ -23,9 +23,9 @@ class RegistreController extends Controller
 
             return [
                 'utilisateurId' => (string) $owner->getRawOriginal('id'),
-                'comptes' => $accounts->map(fn (Account $account) => AccountingDto::accountForRead($account))->all(),
-                'journaux' => $journals->map(fn (Journal $journal) => AccountingDto::journal($journal))->all(),
-                'ecritures' => $entries->map(fn (Entry $entry) => AccountingDto::entry($entry))->all(),
+                'comptes' => $accounts->map(fn (Account $account) => AccountingResponseMapper::accountForRead($account))->all(),
+                'journaux' => $journals->map(fn (Journal $journal) => AccountingResponseMapper::journal($journal))->all(),
+                'ecritures' => $entries->map(fn (Entry $entry) => AccountingResponseMapper::entry($entry))->all(),
             ];
         });
     }

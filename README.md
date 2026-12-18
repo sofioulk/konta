@@ -22,7 +22,7 @@ frontend/       Interface React et tests
 docker/         Image PHP
 docs/           Installation et procédures de test
 compose.yaml    Environnement de développement
-compose.v2.yaml Environnement de test isolé
+compose.isolated.yaml Environnement de test isolé
 ```
 
 Laravel contrôle les mutations et l'intégrité comptable ; React présente les données et les rapports. Voir les documentations [backend](backend/README.md) et [frontend](frontend/README.md).

@@ -301,8 +301,8 @@ test("keyboard navigation, theme reveal and intermediate layouts remain usable",
   }
 });
 
-// Legacy presentation regressions use current wire contracts and never persist fixtures.
-test.describe("migrated legacy regressions", () => {
+// Presentation regression tests use current wire contracts and never persist fixtures.
+test.describe("presentation regressions", () => {
   const api = process.env.API_URL;
   const month = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Casablanca", year: "numeric", month: "2-digit" }).format(new Date());
   const register = {

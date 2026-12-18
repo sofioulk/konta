@@ -1,5 +1,5 @@
 export default {
-  content: ["./index.html", "./src/**/*.js"],
+  content: ["./index.html", "./src/**/*.{js,jsx}"],
   theme: {
     extend: {
       colors: {

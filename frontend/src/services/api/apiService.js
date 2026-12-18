@@ -1,16 +1,16 @@
 import { ServiceError } from "@/services/errors";
 import {
   compteMutation,
-  declarationTvaMutation,
+  recapitulatifTvaMutation,
   ecritureMutation,
   metadataMutation,
-} from "@/services/mutationDtos";
+} from "@/services/requestPayloads";
 import { csrf, http } from "./httpClient";
 import { chargerCollection, verifierCollection } from "./collections";
 import {
   id,
   normaliserCompte,
-  normaliserDeclarationTva,
+  normaliserRecapitulatifTva,
   normaliserEcriture,
   normaliserJournal,
   normaliserUtilisateur,
@@ -91,19 +91,19 @@ export const apiAccountingService = {
       entryPath(id) + "/contrepasser", metadataMutation(metadata),
     )));
   },
-  async listerDeclarationsTva(utilisateurId) {
+  async listerRecapitulatifsTva(utilisateurId) {
     const owner = id(utilisateurId, "utilisateur.id");
     const history = (await chargerCollection("/api/declarations-tva")).map(
-      normaliserDeclarationTva,
+      normaliserRecapitulatifTva,
     );
     if (history.some((snapshot) => snapshot.utilisateurId !== owner))
       throw new ServiceError("Impossible de vérifier votre historique TVA.", 502);
     return history;
   },
-  async creerDeclarationTva(d, utilisateurId) {
+  async creerRecapitulatifTva(d, utilisateurId) {
     const owner = id(utilisateurId, "utilisateur.id");
-    const request = declarationTvaMutation(d);
-    const snapshot = normaliserDeclarationTva(
+    const request = recapitulatifTvaMutation(d);
+    const snapshot = normaliserRecapitulatifTva(
       data(await http.post("/api/declarations-tva", request)),
     );
     if (snapshot.utilisateurId !== owner ||

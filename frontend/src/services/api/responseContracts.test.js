@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { apiAccountingService as accounting, apiAuthService as auth } from "./apiService";
 import { http } from "./httpClient";
 import { ServiceError } from "../errors";
-import { id, normaliserCompte, normaliserDeclarationTva, normaliserEcriture, normaliserUtilisateur } from "./normalize";
+import { id, normaliserCompte, normaliserRecapitulatifTva, normaliserEcriture, normaliserUtilisateur } from "./normalize";
 
 beforeEach(() => vi.restoreAllMocks());
 const base = {
@@ -51,10 +51,10 @@ it("refuse les périodes TVA inversées, les totaux incohérents et les écarts 
     tvaCollecteeCentimes: -500, tvaDeductibleCentimes: -200,
     montantNetCentimes: -300, dateGeneration: "2026-12-31T10:00:00+00:00",
   };
-  expect(normaliserDeclarationTva(snapshot)).toEqual(snapshot);
-  expect(() => normaliserDeclarationTva({ ...snapshot, periodeFin: "2026-09-30" })).toThrow();
-  expect(() => normaliserDeclarationTva({ ...snapshot, montantNetCentimes: -299 })).toThrow();
-  expect(() => normaliserDeclarationTva({ ...snapshot,
+  expect(normaliserRecapitulatifTva(snapshot)).toEqual(snapshot);
+  expect(() => normaliserRecapitulatifTva({ ...snapshot, periodeFin: "2026-09-30" })).toThrow();
+  expect(() => normaliserRecapitulatifTva({ ...snapshot, montantNetCentimes: -299 })).toThrow();
+  expect(() => normaliserRecapitulatifTva({ ...snapshot,
     tvaCollecteeCentimes: Number.MAX_SAFE_INTEGER, tvaDeductibleCentimes: -1,
     montantNetCentimes: Number.MAX_SAFE_INTEGER,
   })).toThrow();
@@ -109,7 +109,7 @@ it("aligne les identifiants sur la plage exacte du backend sans conversion numé
       .toThrow(ServiceError);
   }
   const get = vi.spyOn(http, "get").mockResolvedValue({ data: [{ id: "9223372036854775808" }] });
-  await expect(accounting.listerDeclarationsTva("8")).rejects.toMatchObject({ statut: 502 });
+  await expect(accounting.listerRecapitulatifsTva("8")).rejects.toMatchObject({ statut: 502 });
   expect(get).toHaveBeenCalledOnce();
 });
 
@@ -134,11 +134,11 @@ it("isole l’historique TVA sans transformer les périodes ni les montants sign
   };
   const get = vi.spyOn(http, "get");
   get.mockResolvedValueOnce({ data: [snapshot] });
-  await expect(accounting.listerDeclarationsTva("8")).resolves.toEqual([snapshot]);
+  await expect(accounting.listerRecapitulatifsTva("8")).resolves.toEqual([snapshot]);
   get.mockResolvedValueOnce({ data: [snapshot, { ...snapshot, id: "2", utilisateurId: "9" }] });
-  await expect(accounting.listerDeclarationsTva("8")).rejects.toMatchObject({ statut: 502 });
+  await expect(accounting.listerRecapitulatifsTva("8")).rejects.toMatchObject({ statut: 502 });
   get.mockResolvedValueOnce({ data: [] });
-  await expect(accounting.listerDeclarationsTva("8")).resolves.toEqual([]);
+  await expect(accounting.listerRecapitulatifsTva("8")).resolves.toEqual([]);
   get.mockRejectedValueOnce(new Error("Network unavailable"));
-  await expect(accounting.listerDeclarationsTva("8")).rejects.toThrow("Network unavailable");
+  await expect(accounting.listerRecapitulatifsTva("8")).rejects.toThrow("Network unavailable");
 });

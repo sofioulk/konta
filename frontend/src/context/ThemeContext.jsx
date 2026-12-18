@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { useThemeReveal } from "@/components/motion/ThemeReveal";
+import { useThemeReveal } from "@/hooks/useThemeReveal";
 const C = createContext({ theme: "dark", toggle: () => {} });
 export function ThemeProvider({ children }) {
   const { reveal, mask } = useThemeReveal();

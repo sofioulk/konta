@@ -10,7 +10,7 @@ const mock = vi.hoisted(() => ({
     chargerRegistre: vi.fn(), enregistrerCompte: vi.fn(), supprimerCompte: vi.fn(),
     creerEcriture: vi.fn(), modifierEcriture: vi.fn(), supprimerEcriture: vi.fn(),
     validerEcriture: vi.fn(), contrepasserEcriture: vi.fn(),
-    creerDeclarationTva: vi.fn(),
+    creerRecapitulatifTva: vi.fn(),
   },
 }));
 vi.mock("@/services", () => ({ accountingService: mock.service }));
@@ -32,12 +32,12 @@ it("shares the accounting write lock with TVA generation and validates its owner
   try {
   const data = await loaded();
   const pending = deferred();
-  mock.service.creerDeclarationTva.mockReturnValueOnce(pending.promise);
+  mock.service.creerRecapitulatifTva.mockReturnValueOnce(pending.promise);
   const request = { periodeDebut: "2026-12-01" };
-  const creating = data.creerDeclarationTva(request);
-  await expect(data.creerDeclarationTva(request)).rejects.toMatchObject({ statut: 409 });
+  const creating = data.creerRecapitulatifTva(request);
+  await expect(data.creerRecapitulatifTva(request)).rejects.toMatchObject({ statut: 409 });
   await expect(data.creerEcriture({})).rejects.toMatchObject({ statut: 409 });
-  expect(mock.service.creerDeclarationTva).toHaveBeenCalledExactlyOnceWith(request, "7");
+  expect(mock.service.creerRecapitulatifTva).toHaveBeenCalledExactlyOnceWith(request, "7");
   expect(randomUUID).toHaveBeenCalledTimes(1);
   expect(storage.get("konta-tva-pending:7")).toBe(marker);
   pending.resolve({ id: "saved" });

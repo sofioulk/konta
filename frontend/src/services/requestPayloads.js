@@ -1,4 +1,4 @@
-/** @import { CompteSaisie, DeclarationTvaSaisie, EcritureSaisie } from "@/types" */
+/** @import { CompteSaisie, RecapitulatifTvaSaisie, EcritureSaisie } from "@/types" */
 import { ServiceError } from "./errors";
 const required = (value, fields) => {
   if (!value || fields.some((field) => value[field] === undefined))
@@ -10,7 +10,7 @@ const required = (value, fields) => {
  * line IDs, the acting user and the amounts of frozen TVA snapshots.
  * @typedef {Pick<CompteSaisie, "numeroCompte" | "libelleCompte">} CompteRequest
  * @typedef {Pick<EcritureSaisie, "dateEcriture" | "referencePiece" | "datePiece" | "libelleEcriture" | "journalId"> & {lignes: Array<{compteId: string, debitCentimes: number, creditCentimes: number}>}} EcritureRequest
- * @typedef {DeclarationTvaSaisie} DeclarationTvaRequest
+ * @typedef {RecapitulatifTvaSaisie} RecapitulatifTvaRequest
  */
 
 /** @param {CompteSaisie} compte @returns {CompteRequest} */
@@ -55,13 +55,13 @@ export const metadataMutation = (entry, requireJournal = false) => {
   };
 };
 
-/** @param {DeclarationTvaSaisie} declaration @returns {DeclarationTvaRequest} */
-export const declarationTvaMutation = (declaration) => {
-  required(declaration, ["periodeDebut", "periodeFin", "tvaFactureeAttendueCentimes", "tvaRecuperableAttendueCentimes"]);
+/** @param {RecapitulatifTvaSaisie} recapitulatif @returns {RecapitulatifTvaRequest} */
+export const recapitulatifTvaMutation = (recapitulatif) => {
+  required(recapitulatif, ["periodeDebut", "periodeFin", "tvaFactureeAttendueCentimes", "tvaRecuperableAttendueCentimes"]);
   return ({
-  periodeDebut: declaration.periodeDebut,
-  periodeFin: declaration.periodeFin,
-  tvaFactureeAttendueCentimes: declaration.tvaFactureeAttendueCentimes,
-  tvaRecuperableAttendueCentimes: declaration.tvaRecuperableAttendueCentimes,
+  periodeDebut: recapitulatif.periodeDebut,
+  periodeFin: recapitulatif.periodeFin,
+  tvaFactureeAttendueCentimes: recapitulatif.tvaFactureeAttendueCentimes,
+  tvaRecuperableAttendueCentimes: recapitulatif.tvaRecuperableAttendueCentimes,
   });
 };

@@ -7,7 +7,7 @@ use App\Models\Entry;
 use App\Models\EntryLine;
 use App\Models\Journal;
 use App\Models\User;
-use App\Support\AccountingDto;
+use App\Support\AccountingResponseMapper;
 use App\Support\AccountingRead;
 use App\Support\AccountingRules;
 use App\Support\PersistedEntryIntegrity;
@@ -26,12 +26,12 @@ class EntryController extends Controller
     {
         return AccountingRead::consistent(fn () => $request->user()->entries()
             ->with('lines')->orderBy('date_ecriture')->orderBy('id')->get()
-            ->map(fn (Entry $entry) => AccountingDto::entry($entry))->all());
+            ->map(fn (Entry $entry) => AccountingResponseMapper::entry($entry))->all());
     }
 
     public function show(Request $request, string $entry)
     {
-        $item = AccountingRead::consistent(fn () => AccountingDto::entry(
+        $item = AccountingRead::consistent(fn () => AccountingResponseMapper::entry(
             $this->owned($request, $entry)->load('lines')));
 
         return response()->json($item)->header('ETag', '"'.$item['revision'].'"');
@@ -51,7 +51,7 @@ class EntryController extends Controller
             return $entry->load('lines');
         });
 
-        return response()->json(AccountingDto::entry($entry), 201);
+        return response()->json(AccountingResponseMapper::entry($entry), 201);
     }
 
     public function update(Request $request, string $entry)
@@ -80,7 +80,7 @@ class EntryController extends Controller
             return $model->load('lines');
         });
 
-        return AccountingDto::entry($entry);
+        return AccountingResponseMapper::entry($entry);
     }
 
     public function destroy(Request $request, string $entry)
@@ -139,7 +139,7 @@ class EntryController extends Controller
                 return $reversal->load('lines');
             });
 
-            return response()->json(AccountingDto::entry($reversal), 201);
+            return response()->json(AccountingResponseMapper::entry($reversal), 201);
         } catch (QueryException $exception) {
             $driverCode = $exception->errorInfo[1] ?? null;
             if (in_array($driverCode, [1062, 1205, 1213], true)
@@ -212,7 +212,7 @@ class EntryController extends Controller
                         throw ValidationException::withMessages(['numeroEcriture' => 'L’état enregistré de l’écriture validée est incohérent.']);
                     }
 
-                    return AccountingDto::entry($candidate);
+                    return AccountingResponseMapper::entry($candidate);
                 }
                 if ($candidate->numero_ecriture !== null) {
                     throw ValidationException::withMessages(['numeroEcriture' => 'L’état enregistré du brouillon est incohérent.']);
@@ -240,7 +240,7 @@ class EntryController extends Controller
                 $candidate->validated_at = now();
                 $candidate->save();
 
-                return AccountingDto::entry($candidate);
+                return AccountingResponseMapper::entry($candidate);
             });
         } catch (QueryException $exception) {
             $driverCode = $exception->errorInfo[1] ?? null;
@@ -282,7 +282,7 @@ class EntryController extends Controller
         if (! is_string($header) || preg_match('/^"([0-9a-f]{64})"$/D', $header, $matches) !== 1) {
             abort(412, 'Cette version de l’écriture ne peut pas être confirmée. Actualisez-la.');
         }
-        $current = AccountingDto::entry($entry->loadMissing('lines'))['revision'];
+        $current = AccountingResponseMapper::entry($entry->loadMissing('lines'))['revision'];
         if (! hash_equals($current, $matches[1])) {
             abort(412, 'La révision de l’écriture a changé. Rechargez-la avant de continuer.');
         }

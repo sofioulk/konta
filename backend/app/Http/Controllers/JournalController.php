@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Journal;
-use App\Support\AccountingDto;
+use App\Support\AccountingResponseMapper;
 use Illuminate\Http\Request;
 
 class JournalController extends Controller
@@ -13,6 +13,6 @@ class JournalController extends Controller
         return $request->user()->journals()
             ->orderBy('code_journal')
             ->get()
-            ->map(fn (Journal $journal) => AccountingDto::journal($journal));
+            ->map(fn (Journal $journal) => AccountingResponseMapper::journal($journal));
     }
 }

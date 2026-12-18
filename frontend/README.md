@@ -1,6 +1,6 @@
 # KONTA — frontend React
 
-L'interface utilise React, JavaScript, Vite, React Router, Tailwind CSS et Framer Motion. Les fichiers `.js` peuvent contenir du JSX grâce à [vite.config.js](vite.config.js). Le frontend utilise l'API Laravel comme source de données.
+L'interface utilise React, JavaScript, Vite, React Router, Tailwind CSS et Framer Motion. Les composants contenant du JSX utilisent l'extension `.jsx` ; les modules JavaScript sans JSX utilisent `.js`. Le frontend utilise l'API Laravel comme source de données.
 
 ## Installation et configuration
 

@@ -190,7 +190,7 @@ function DataSession({ children, ownerId, generation }) {
       matchingMarker = observedMarker === null || observedMarker === recovery.marker;
     }
     catch { /* History remains consultable even when browser storage is unavailable. */ }
-    const items = await accountingService.listerDeclarationsTva(ownerId);
+    const items = await accountingService.listerRecapitulatifsTva(ownerId);
     if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
     if (requestVersion === tvaHistoryVersion.current && recovery === tvaOutcome.current &&
         recovery.kind !== "none" && recovery.kind !== "pending" && !mutationInFlight.current && matchingMarker) {
@@ -225,7 +225,7 @@ function DataSession({ children, ownerId, generation }) {
     }
   };
 
-  const creerDeclarationTva = async (request) => {
+  const creerRecapitulatifTva = async (request) => {
     if (tvaOutcome.current.kind !== "none")
       throw new ServiceError("Vérifiez l’historique TVA avant une nouvelle génération.", 409);
     let submitted = false;
@@ -249,7 +249,7 @@ function DataSession({ children, ownerId, generation }) {
         }
         changeTvaRecovery({ kind: "pending", marker });
         submitted = true;
-        const saved = await accountingService.creerDeclarationTva(request, ownerId);
+        const saved = await accountingService.creerRecapitulatifTva(request, ownerId);
         if (!active()) throw new ServiceError("La session a changé. Réessayez.", 409);
         const cleared = clearTvaMarker(marker);
         changeTvaRecovery({ kind: cleared ? "none" : "cleanup", marker: cleared ? null : marker });
@@ -293,7 +293,7 @@ function DataSession({ children, ownerId, generation }) {
     supprimerEcriture: (id, revision) => mutate(() => accountingService.supprimerEcriture(id, revision)),
     validerEcriture: (id, revision) => mutate(() => accountingService.validerEcriture(id, revision)),
     contrepasserEcriture: (id, metadata) => mutate(() => accountingService.contrepasserEcriture(id, metadata)),
-    creerDeclarationTva,
+    creerRecapitulatifTva,
   };
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

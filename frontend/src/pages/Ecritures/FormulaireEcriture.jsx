@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useData } from "@/context/DataContext";
 import { EntryForm } from "@/components/accounting/EntryForm";
 import { StateView } from "@/components/ui/StateView";
-export default function Formulaire({ reverse = false }) {
+export default function FormulaireEcriture({ reverse = false }) {
   const { id } = useParams(),
     d = useData(),
     existing = d.ecritures.find((e) => e.id === id);

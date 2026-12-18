@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Account;
 use App\Models\User;
 use App\Support\AccountClassification;
-use App\Support\AccountingDto;
+use App\Support\AccountingResponseMapper;
 use App\Support\AccountingRules;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -20,7 +20,7 @@ class AccountController extends Controller
         return $request->user()->accounts()
             ->orderBy('numero_compte')
             ->get()
-            ->map(fn (Account $account) => AccountingDto::accountForRead($account));
+            ->map(fn (Account $account) => AccountingResponseMapper::accountForRead($account));
     }
 
     public function store(Request $request)
@@ -32,7 +32,7 @@ class AccountController extends Controller
             return Account::create($this->columns($data, $request->user()->id));
         });
 
-        return response()->json(AccountingDto::account($account), 201);
+        return response()->json(AccountingResponseMapper::account($account), 201);
     }
 
     public function update(Request $request, string $account)
@@ -58,7 +58,7 @@ class AccountController extends Controller
             return $model;
         });
 
-        return AccountingDto::accountForRead($model);
+        return AccountingResponseMapper::accountForRead($model);
     }
 
     public function destroy(Request $request, string $account)

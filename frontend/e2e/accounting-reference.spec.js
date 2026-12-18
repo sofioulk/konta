@@ -107,7 +107,7 @@ test("reference sale and purchase reconcile reports, periods, reversal and immut
   await page.getByRole("button", { name: new RegExp(`ID ${snapshot.id}$`) }).click();
   expect(await cents(page.getByRole("dialog").locator(".tva-net-card strong.mono"))).toBe(10000);
   await page.keyboard.press("Escape");
-  expect((await call("listerDeclarationsTva", owner)).find(s => s.id === snapshot.id)).toEqual(snapshot);
+  expect((await call("listerRecapitulatifsTva", owner)).find(s => s.id === snapshot.id)).toEqual(snapshot);
   const reversal = await call("contrepasserEcriture", sale.id, { dateEcriture:`${next}-05`,datePiece:`${next}-05`,referencePiece:"B64-REVERSAL",libelleEcriture:"B64-REVERSAL" });
   expect(reversal.contrepassationDeId).toBe(sale.id);
   expect(reversal.validatedAt).toBeNull();
@@ -118,6 +118,6 @@ test("reference sale and purchase reconcile reports, periods, reversal and immut
   expect(await cents(page.locator("tbody tr").first().locator("td").last())).toBe(150000);
   expect(await cents(page.locator("tfoot tr").last().locator("th").last())).toBe(30000);
   await dashboard(210000, 210000, 15000);
-  expect((await call("listerDeclarationsTva", owner)).find(s => s.id === snapshot.id)).toEqual(snapshot);
+  expect((await call("listerRecapitulatifsTva", owner)).find(s => s.id === snapshot.id)).toEqual(snapshot);
   await info.attach("accounting-reference-values", { contentType:"application/json",body:JSON.stringify({owner,month,next,sale:sale.id,purchase:purchase.id,excludedDraft:excluded.id,snapshot:snapshot.id,reversal:reversal.id,base:{debit:180000,credit:180000,collected:20000,deductible:10000,net:10000},afterAdditional:{debit:210000,credit:210000,net:15000,savedNet:10000},nextPeriod:{debit:120000,credit:120000,net:-20000,clientOpening:150000,clientClosing:30000}}) });
 });

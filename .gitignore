@@ -38,7 +38,10 @@
 /.github/modernize/.runtime/
 .DS_Store
 Thumbs.db
-!.env.v2.example
-
+!.env.isolated.example
+# Local database exports
+*.sql
+!backend/scripts/v2-synthetic-legacy.sql
 # Keep Codex instructions local.
 AGENTS.md
+

@@ -154,7 +154,7 @@ describe("services Laravel", () => {
 
   it("conserve les montants TVA signés et les données du conflit de prévisualisation", async () => {
     const post = vi.spyOn(http, "post").mockResolvedValue({ data: snapshot });
-    expect(await accounting.creerDeclarationTva({
+    expect(await accounting.creerRecapitulatifTva({
       periodeDebut: snapshot.periodeDebut, periodeFin: snapshot.periodeFin,
       tvaFactureeAttendueCentimes: -500, tvaRecuperableAttendueCentimes: -200,
     }, owner)).toEqual(snapshot);
@@ -178,7 +178,7 @@ describe("services Laravel", () => {
     { montantNetCentimes: 300 },
   ])("refuse un instantané qui ne correspond pas à la confirmation : %j", async (changes) => {
     const post = vi.spyOn(http, "post").mockResolvedValue({ data: { ...snapshot, ...changes } });
-    await expect(accounting.creerDeclarationTva({
+    await expect(accounting.creerRecapitulatifTva({
       periodeDebut: snapshot.periodeDebut, periodeFin: snapshot.periodeFin,
       tvaFactureeAttendueCentimes: -500, tvaRecuperableAttendueCentimes: -200,
     }, owner)).rejects.toMatchObject({ statut: 502 });

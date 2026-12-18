@@ -8,7 +8,7 @@ use App\Models\Journal;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
-final class AccountingDto
+final class AccountingResponseMapper
 {
     public static function accountForRead(Account $account): array
     {

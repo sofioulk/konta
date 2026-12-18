@@ -6,7 +6,7 @@ import { calculerRapports, useRapports } from "@/hooks/useRapports";
 import Dashboard from "@/pages/Dashboard";
 import Balance from "@/pages/Balance";
 import GrandLivre from "@/pages/GrandLivre";
-import Liste from "@/pages/Ecritures/Liste";
+import ListeEcritures from "@/pages/Ecritures/ListeEcritures";
 import { EntryDetail } from "@/components/accounting/EntryDetail";
 import { FlowBeams } from "@/components/motion/FlowBeams";
 import { preparerFlux } from "./flow";
@@ -384,7 +384,7 @@ describe("corrections 4.3a", () => {
     draft.lignes[0].debitCentimes = amount;
     draft.lignes[1].debitCentimes = 1;
     contexte.data = { ...contexte.data, ecritures: [...ecrituresReference, draft] };
-    const list = markup(<Liste />);
+    const list = markup(<ListeEcritures />);
     expect(list).toContain("Totaux indisponibles");
     expect(list).toContain("Modifier le brouillon broken");
     expect(list).toContain("1 200,00");

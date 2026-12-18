@@ -128,21 +128,21 @@ export function normaliserEcriture(value) {
   return result;
 }
 
-export function normaliserDeclarationTva(value) {
-  const declaration = record(value, "declarationTva");
+export function normaliserRecapitulatifTva(value) {
+  const recapitulatif = record(value, "recapitulatifTva");
   const result = {
-    id: id(declaration.id, "declarationTva.id"),
-    utilisateurId: id(declaration.utilisateurId, "declarationTva.utilisateurId"),
-    periodeDebut: date(declaration.periodeDebut, "declarationTva.periodeDebut"),
-    periodeFin: date(declaration.periodeFin, "declarationTva.periodeFin"),
-    tvaCollecteeCentimes: signedCents(declaration.tvaCollecteeCentimes, "declarationTva.tvaCollecteeCentimes"),
-    tvaDeductibleCentimes: signedCents(declaration.tvaDeductibleCentimes, "declarationTva.tvaDeductibleCentimes"),
-    montantNetCentimes: signedCents(declaration.montantNetCentimes, "declarationTva.montantNetCentimes"),
-    dateGeneration: timestamp(declaration.dateGeneration, "declarationTva.dateGeneration"),
+    id: id(recapitulatif.id, "recapitulatifTva.id"),
+    utilisateurId: id(recapitulatif.utilisateurId, "recapitulatifTva.utilisateurId"),
+    periodeDebut: date(recapitulatif.periodeDebut, "recapitulatifTva.periodeDebut"),
+    periodeFin: date(recapitulatif.periodeFin, "recapitulatifTva.periodeFin"),
+    tvaCollecteeCentimes: signedCents(recapitulatif.tvaCollecteeCentimes, "recapitulatifTva.tvaCollecteeCentimes"),
+    tvaDeductibleCentimes: signedCents(recapitulatif.tvaDeductibleCentimes, "recapitulatifTva.tvaDeductibleCentimes"),
+    montantNetCentimes: signedCents(recapitulatif.montantNetCentimes, "recapitulatifTva.montantNetCentimes"),
+    dateGeneration: timestamp(recapitulatif.dateGeneration, "recapitulatifTva.dateGeneration"),
   };
   if (result.periodeDebut > result.periodeFin ||
       BigInt(result.tvaCollecteeCentimes) - BigInt(result.tvaDeductibleCentimes) !==
         BigInt(result.montantNetCentimes))
-    throw invalid("declarationTva.montantNetCentimes");
+    throw invalid("recapitulatifTva.montantNetCentimes");
   return result;
 }

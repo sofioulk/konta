@@ -85,7 +85,7 @@
  */
 
 /**
- * @typedef {Object} DeclarationTva
+ * @typedef {Object} RecapitulatifTva
  * @property {string} id
  * @property {string} periodeDebut
  * @property {string} periodeFin
@@ -98,7 +98,7 @@
 
 /**
  * Snapshot creation request. The server calculates and freezes all amounts.
- * @typedef {Object} DeclarationTvaSaisie
+ * @typedef {Object} RecapitulatifTvaSaisie
  * @property {string} periodeDebut
  * @property {string} periodeFin
  * @property {number} tvaFactureeAttendueCentimes

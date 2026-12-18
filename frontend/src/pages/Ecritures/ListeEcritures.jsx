@@ -10,7 +10,7 @@ import { formatDate, periodLabel } from "@/utils/dates";
 import { formatAmount } from "@/utils/money";
 import { filtrerEcritures, identificationEcriture, journalColor, statutEcriture, totaux } from "@/domain/selectors";
 
-export default function Liste() {
+export default function ListeEcritures() {
   const d = useData();
   const { periode } = usePeriod();
   const [params, setParams] = useSearchParams();

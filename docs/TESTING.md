@@ -8,7 +8,7 @@ Cette procédure décrit les commandes et les protections, sans attester une ex�
 
 | Ressource | Application normale | Tests isolés |
 |---|---|---|
-| Compose / projet | `compose.yaml` / `konta` | `compose.v2.yaml` / `konta-phase3-test` |
+| Compose / projet | `compose.yaml` / `konta` | `compose.isolated.yaml` / `konta-phase3-test` |
 | Backend | `konta-backend-1` | `konta-phase3-test-backend-1` |
 | MySQL | `konta-mysql-1` | `konta-phase3-test-mysql-1` |
 | API / interface | `localhost:8000` / `localhost:5173` | `127.0.0.1:18000` / `127.0.0.1:15173` |
@@ -19,26 +19,26 @@ Cette procédure décrit les commandes et les protections, sans attester une ex�
 
 Utiliser PHP et Composer dans le conteneur prévu, avec les dépendances déjà installées depuis `backend/composer.lock`. Le PHP hôte peut être incompatible. La pile isolée doit avoir été préparée séparément, avec son propre volume MySQL, sa clé et ses identifiants. `.env.v2` fournit notamment `KONTA_TEST_DB_PASSWORD`, `KONTA_TEST_ROOT_PASSWORD`, `KONTA_TEST_APP_KEY` et l'UUID attendu `KONTA_TEST_MYSQL_UUID`. Ne jamais y recopier les secrets de l'application normale ni remplacer une clé existante.
 
-Le modèle [.env.v2.example](../.env.v2.example) énumère les variables privées nécessaires. Les sources peuvent être communes, mais pas les bases, réseaux ou volumes vendor. Les noms techniques ci-dessus, le namespace `Konta\V2` et les variables `KONTA_TEST_*` font partie des gardes : ne pas les renommer. Préparer une pile absente avec la section suivante ; arrêter avant tout test si son identité ne peut pas être confirmée.
+Le modèle [.env.isolated.example](../.env.isolated.example) énumère les variables privées nécessaires. Les sources peuvent être communes, mais pas les bases, réseaux ou volumes vendor. Les noms techniques ci-dessus, le namespace `Konta\V2` et les variables `KONTA_TEST_*` font partie des gardes : ne pas les renommer. Préparer une pile absente avec la section suivante ; arrêter avant tout test si son identité ne peut pas être confirmée.
 
 ## Préparer une nouvelle pile de test
 
 Cette préparation concerne uniquement un nouvel environnement isolé, après l'installation normale. Ne pas la réutiliser pour réinitialiser une pile existante.
 
-1. Copier `.env.v2.example` dans `.env.v2`, sans écraser un fichier existant. Choisir deux mots de passe distincts de ceux de l'application normale. Générer une nouvelle clé avec la commande suivante, puis conserver sa sortie uniquement dans `KONTA_TEST_APP_KEY`. L'option `--show` ne remplace pas la clé normale.
+1. Copier `.env.isolated.example` dans `.env.v2`, sans écraser un fichier existant. Choisir deux mots de passe distincts de ceux de l'application normale. Générer une nouvelle clé avec la commande suivante, puis conserver sa sortie uniquement dans `KONTA_TEST_APP_KEY`. L'option `--show` ne remplace pas la clé normale.
 
 ```powershell
-if (!(Test-Path .env.v2)) { Copy-Item .env.v2.example .env.v2 }
+if (!(Test-Path .env.v2)) { Copy-Item .env.isolated.example .env.v2 }
 docker compose --env-file .env -f compose.yaml -p konta run --rm --no-deps backend php artisan key:generate --show
 ```
 
 2. Construire l'image et installer les dépendances isolées depuis le lockfile, puis démarrer seulement MySQL. Ces commandes utilisent les volumes propres au projet de test.
 
 ```powershell
-docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test build backend
-docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test run --rm --no-deps backend composer install --no-scripts --no-plugins --no-interaction --prefer-dist
-docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test run --rm --no-deps frontend npm ci
-docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test up -d mysql
+docker compose --env-file .env.v2 -f compose.isolated.yaml -p konta-phase3-test build backend
+docker compose --env-file .env.v2 -f compose.isolated.yaml -p konta-phase3-test run --rm --no-deps backend composer install --no-scripts --no-plugins --no-interaction --prefer-dist
+docker compose --env-file .env.v2 -f compose.isolated.yaml -p konta-phase3-test run --rm --no-deps frontend npm ci
+docker compose --env-file .env.v2 -f compose.isolated.yaml -p konta-phase3-test up -d mysql
 ```
 
 3. Inspecter les montages, le réseau et l'absence de port MySQL publié comme indiqué ci-dessous. Une fois MySQL prêt, relever son identité et les droits de son utilisateur par cette lecture seule. Si la connexion n'est pas encore disponible, attendre son démarrage avant de réessayer.
@@ -51,7 +51,7 @@ docker inspect --format '{{.Name}} {{json .Config.Labels}} {{json .Mounts}} {{js
 $pdo = new PDO('mysql:host='.getenv('DB_HOST').';port='.getenv('DB_PORT').';dbname='.getenv('DB_DATABASE'), getenv('DB_USERNAME'), getenv('DB_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 echo json_encode($pdo->query('SELECT @@server_uuid AS uuid, DATABASE() AS db, CURRENT_USER() AS principal')->fetch(PDO::FETCH_ASSOC)), PHP_EOL;
 echo json_encode($pdo->query('SHOW GRANTS FOR CURRENT_USER()')->fetchAll(PDO::FETCH_COLUMN)), PHP_EOL;
-'@ | docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test run --rm -T --no-deps backend php
+'@ | docker compose --env-file .env.v2 -f compose.isolated.yaml -p konta-phase3-test run --rm -T --no-deps backend php
 if ($LASTEXITCODE -ne 0) { throw 'Identité isolée non vérifiée.' }
 ```
 
@@ -60,8 +60,8 @@ Confirmer `konta_phase3_test`, le principal `konta_phase3`, les seuls droits sur
 4. Finaliser la découverte des paquets et démarrer les services HTTP. La découverte n'applique aucune migration. Les tests backend initialiseront eux-mêmes le schéma isolé après le preflight ; exécuter la suite MySQL avant les scénarios navigateur sur une base neuve.
 
 ```powershell
-docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test run --rm --no-deps backend php artisan package:discover
-docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test up -d --no-deps backend frontend
+docker compose --env-file .env.v2 -f compose.isolated.yaml -p konta-phase3-test run --rm --no-deps backend php artisan package:discover
+docker compose --env-file .env.v2 -f compose.isolated.yaml -p konta-phase3-test up -d --no-deps backend frontend
 ```
 
 Reprendre ensuite les vérifications ci-dessous. Aucune suppression de volume, migration manuelle ou copie de données normales n'est nécessaire.
@@ -71,8 +71,8 @@ Reprendre ensuite les vérifications ci-dessous. Aucune suppression de volume, m
 Toutes les commandes backend suivantes partent de la racine du dépôt, dans PowerShell. Ne pas afficher `docker compose config` sans `--services`, ni un `docker inspect` complet : leurs sorties peuvent contenir des secrets.
 
 ```powershell
-docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test config --services
-docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test ps -a
+docker compose --env-file .env.v2 -f compose.isolated.yaml -p konta-phase3-test config --services
+docker compose --env-file .env.v2 -f compose.isolated.yaml -p konta-phase3-test ps -a
 docker inspect --format '{{.Name}} {{json .Config.Labels}}' konta-backend-1 konta-mysql-1 konta-phase3-test-backend-1 konta-phase3-test-mysql-1
 docker inspect --format '{{.Name}} {{json .Mounts}} {{json .NetworkSettings.Networks}} {{json .NetworkSettings.Ports}}' konta-backend-1 konta-mysql-1 konta-phase3-test-backend-1 konta-phase3-test-mysql-1
 docker exec konta-phase3-test-backend-1 php scripts/v2-preflight.php
@@ -118,7 +118,7 @@ Si les UUID affichés sont identiques, si les droits dépassent la seule base de
 Si les serveurs isolés doivent être redémarrés, après vérification de leurs identités et d'un MySQL déjà disponible :
 
 ```powershell
-docker compose --env-file .env.v2 -f compose.v2.yaml -p konta-phase3-test up -d --no-deps --no-build --pull never backend frontend
+docker compose --env-file .env.v2 -f compose.isolated.yaml -p konta-phase3-test up -d --no-deps --no-build --pull never backend frontend
 ```
 
 Le [démarrage isolé](../backend/scripts/v2-backend-start.sh) vérifie la cible puis sert l'API ; il n'installe rien et ne lance aucune migration. Refaire le preflight après redémarrage.
@@ -142,7 +142,7 @@ docker exec -e APP_ENV=testing -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: -
 if ($LASTEXITCODE -ne 0) { throw 'Échec de la suite SQLite : examiner les résultats.' }
 ```
 
-La garde exige exactement `:memory:`, l'opt-in SQLite et le stockage session/cache en tableaux. Les contraintes propres à MySQL et les scénarios multiprocessus sont volontairement ignorés ici. La locale et les domaines HTTP viennent désormais de PHPUnit ; aucun changement de `.env`, CORS ou Sanctum de l'application n'est nécessaire.
+La garde exige exactement `:memory:`, l'opt-in SQLite et le stockage session/cache en tableaux. Les contraintes propres à MySQL et les scénarios multiprocessus sont volontairement ignorés ici. La locale et les domaines HTTP sont définis par PHPUnit ; aucun changement de `.env`, CORS ou Sanctum de l'application n'est nécessaire.
 
 ## Suite complète MySQL isolée
 

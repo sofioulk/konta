@@ -9,8 +9,8 @@ const AuthPage = lazy(() =>
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const Comptes = lazy(() => import("@/pages/Comptes"));
 const Journaux = lazy(() => import("@/pages/Journaux"));
-const Liste = lazy(() => import("@/pages/Ecritures/Liste"));
-const Formulaire = lazy(() => import("@/pages/Ecritures/Formulaire"));
+const ListeEcritures = lazy(() => import("@/pages/Ecritures/ListeEcritures"));
+const FormulaireEcriture = lazy(() => import("@/pages/Ecritures/FormulaireEcriture"));
 const Journal = lazy(() => import("@/pages/JournalComptable"));
 const GrandLivre = lazy(() => import("@/pages/GrandLivre"));
 const Balance = lazy(() => import("@/pages/Balance"));
@@ -101,7 +101,7 @@ export const router = createBrowserRouter([
             path: "ecritures",
             element: (
               <S>
-                <Liste />
+                <ListeEcritures />
               </S>
             ),
           },
@@ -109,7 +109,7 @@ export const router = createBrowserRouter([
             path: "ecritures/nouvelle",
             element: (
               <S>
-                <Formulaire />
+                <FormulaireEcriture />
               </S>
             ),
           },
@@ -117,7 +117,7 @@ export const router = createBrowserRouter([
             path: "ecritures/:id/modifier",
             element: (
               <S>
-                <Formulaire />
+                <FormulaireEcriture />
               </S>
             ),
           },
@@ -125,7 +125,7 @@ export const router = createBrowserRouter([
             path: "ecritures/:id/contrepasser",
             element: (
               <S>
-                <Formulaire reverse />
+                <FormulaireEcriture reverse />
               </S>
             ),
           },
